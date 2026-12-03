@@ -1,0 +1,356 @@
+// Kino prototype: the 3D shelf engine.
+// Each title is a box: its spine faces you on the shelf, its cover is its right side.
+// The selected box turns -90° so its cover faces you. One requestAnimationFrame loop drives
+// every shelf on the page with a spring, so moves glide through the titles in between.
+// Two layouts: 'straight' (a shelf) and 'arc' (a shelf bent into depth, for the home hero).
+// The shelf loops forever when it holds 4 titles or more.
+(function () {
+  'use strict';
+
+  const { esc, coverHTML, spineHTML } = window.KinoArt;
+  const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ICON_LEFT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M6 1L1 6l5 5M1 6h22"/></svg>';
+  const ICON_RIGHT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M18 1l5 5-5 5M23 6H1"/></svg>';
+  const SPRING = 5.2;          // settle speed of the shelf
+  const SPRING_DRAG = 18;      // while the user drags
+  const DRAG_START = 5;        // px before a press becomes a drag
+  const WHEEL_SNAP_MS = 160;   // snap to a title after the wheel stops
+  const MIN_LOOP = 4;          // fewer titles than this: no infinite loop
+
+  const live = new Set();
+  let rafId = 0;
+  let lastTime = 0;
+
+  const smoothstep = (x) => x * x * (3 - 2 * x);
+  const approach = (rate, dt) => 1 - Math.exp(-rate * dt);
+  // Smooth step used to open a gap for the cover around the centre (continuous, so no jumps).
+  const gapStep = (r) => (Math.abs(r) < 1 ? (r + Math.sin(Math.PI * r) / Math.PI) / 2 : Math.sign(r) * 0.5);
+
+  function measure(mode) {
+    const W = window.innerWidth;
+    const Hh = window.innerHeight;
+    const phone = W < 768;
+    let H;
+    if (mode === 'arc') H = phone ? Math.min(W * 0.62, Hh * 0.42) : Math.min(Hh * 0.52, W * 0.3);
+    else H = phone ? Math.min(W * 0.5, Hh * 0.32) : Math.min(Hh * 0.36, W * 0.2);
+    H = Math.max(H, 170);
+    return {
+      W, H,
+      d: H * (2 / 3),          // cover width = box depth (2:3 poster)
+      ws: H * 0.15,            // spine width
+      gap: H * 0.03,
+      U: H * (phone ? 1.05 : 1.3),
+      P: mode === 'arc' ? 1400 : 2200,
+    };
+  }
+
+  // Arc only: on-screen scale and position along the bent shelf.
+  function arcTables(m) {
+    const xs = [0];
+    let acc = 0;
+    for (let u = 0; u < m.U * 3; u += 2) {
+      acc += 2 / (1 + Math.pow(u / m.U, 1.6));
+      xs.push(acc);
+    }
+    const scale = (u) => 1 / (1 + Math.pow(Math.abs(u) / m.U, 1.6));
+    const screenX = (u) => Math.sign(u) * xs[Math.min(xs.length - 1, Math.floor(Math.abs(u) / 2))];
+    return { scale, screenX };
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+    lastTime = now;
+    for (const shelf of live) {
+      if (!shelf.connected()) { live.delete(shelf); continue; }
+      shelf.frame(dt);
+    }
+    rafId = live.size ? requestAnimationFrame(tick) : 0;
+  }
+  function startLoop() {
+    if (rafId) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  /**
+   * Mounts a shelf in `el`.
+   * @param {HTMLElement} el
+   * @param {Array<object>} items titles, in shelf order
+   * @param {{mode?: 'straight'|'arc', label: string, directors: object, memory?: {s?: number},
+   *          start?: number, caption?: (item: object) => string,
+   *          onChange?: (item: object) => void, onOpen: (item: object) => void}} opts
+   */
+  function mountShelf(el, items, opts) {
+    const mode = opts.mode || 'straight';
+    const n = items.length;
+    el.className = `shelf shelf--${mode}`;
+    if (!n) {
+      el.innerHTML = '<p class="shelf-empty">Aucun titre ne correspond.</p>';
+      return { focus() {} };
+    }
+
+    const m = measure(mode);
+    const arc = mode === 'arc' ? arcTables(m) : null;
+    const loop = n >= MIN_LOOP;
+    const reach = mode === 'arc' ? m.U * 1.95 : m.W / 2 + m.d;
+    const perSide = Math.ceil(reach / (m.ws + m.gap)) + 2;
+    const copies = loop ? Math.max(3, Math.ceil((2 * perSide + 2) / n)) : 1;
+    const N = n * copies;
+    const home = loop ? n * Math.floor(copies / 2) : 0;
+    const height = Math.round(mode === 'arc' ? m.H * 1.32 + 40 : m.H * 1.22 + 30);
+
+    const memory = opts.memory || {};
+    let T = memory.s ?? home + (opts.start || 0);
+    let s = T;
+    let dragging = false;
+    let suppressClick = false;
+    let hover = -1;
+    let active = -1;
+    let tiltX = 0;
+    let tiltY = 0;
+    let pointer = null;        // pointer position relative to the viewport centre
+    let dirty = true;
+
+    el.innerHTML = `
+      <div class="shelf-viewport" tabindex="0" role="group" aria-roledescription="carrousel" aria-label="${esc(opts.label)}"
+        style="height:${height}px;perspective:${m.P}px;--H:${m.H}px;--d:${m.d}px;--ws:${m.ws}px">
+        <div class="shelf-floor"></div>
+        <div class="shelf-stage">
+          ${Array.from({ length: N }, (_, v) => {
+            const it = items[v % n];
+            const d = opts.directors[it.dir];
+            return `<div class="tape${it.owned ? '' : ' is-missing'}" data-v="${v}" aria-hidden="true">
+              <div class="face sp">${spineHTML(it, d)}</div>
+              <div class="face cv">${coverHTML(it, d)}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="shelf-caption" aria-live="polite">
+        <button class="shelf-arrow prev" type="button" aria-label="Titre précédent">${ICON_LEFT}</button>
+        <div class="cap-mask"></div>
+        <button class="shelf-arrow next" type="button" aria-label="Titre suivant">${ICON_RIGHT}</button>
+      </div>`;
+
+    const viewport = el.querySelector('.shelf-viewport');
+    const floor = el.querySelector('.shelf-floor');
+    const tapes = [...el.querySelectorAll('.tape')];
+    const faces = tapes.map((t) => [t.querySelector('.sp'), t.querySelector('.cv')]);
+    const lift = new Float32Array(N);
+    const capMask = el.querySelector('.cap-mask');
+
+    floor.style.cssText = mode === 'arc'
+      ? `top:${height / 2 + m.H * 0.4}px;width:min(96vw,${m.H * 3.6}px);height:${m.H * 0.28}px`
+      : `top:${height / 2 + m.H * 0.42}px;width:min(90vw,${m.H * 3}px);height:${m.H * 0.2}px`;
+
+    const rel = (v) => {
+      if (!loop) return v - s;
+      let r = (((v - s) % N) + N) % N;
+      if (r >= N / 2) r -= N;
+      return r;
+    };
+    const clampT = (t) => (loop ? t : Math.min(Math.max(t, 0), n - 1));
+    const setTarget = (t) => { T = clampT(t); memory.s = Math.round(T); startLoop(); };
+    const activeItem = () => items[((Math.round(s) % n) + n) % n];
+
+    // ---- Caption: lines slide through a mask in the direction of travel ----
+    function swapCaption(item, dir) {
+      const node = document.createElement('div');
+      node.className = 'cap-item';
+      node.innerHTML = (opts.caption || defaultCaption)(item);
+      capMask.appendChild(node);
+      const old = [...capMask.children].filter((c) => c !== node && !c.dataset.leaving);
+      if (REDUCE || active === -1) { old.forEach((c) => c.remove()); return; }
+      const timing = { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+      node.animate([{ transform: `translateY(${dir * 105}%)` }, { transform: 'translateY(0)' }], timing);
+      old.forEach((c) => {
+        c.dataset.leaving = '1';
+        const from = getComputedStyle(c).transform;
+        c.animate([{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: `translateY(${-dir * 105}%)` }], timing)
+          .onfinish = () => c.remove();
+      });
+    }
+
+    function defaultCaption(it) {
+      const d = opts.directors[it.dir];
+      const orig = it.original ? `${it.original}${it.script ? ' / ' + it.script : ''}` : d.country;
+      const years = it.kind === 'serie' ? `${it.year}–${it.yearEnd ?? ''}` : it.year;
+      return `<button class="cap-title" type="button" data-open>${esc(it.title)}</button>
+        <span class="cap-orig">${esc(orig)}</span>
+        <span class="cap-meta">${years} — ${esc(it.genre)} · ${esc(d.name)}${it.owned ? '' : ' · absent de ta collection'}</span>`;
+    }
+
+    // ---- One frame ----
+    function frame(dt) {
+      const k = REDUCE ? 1000 : dragging ? SPRING_DRAG : SPRING;
+      let moving = false;
+      if (Math.abs(T - s) < 1e-4) s = T;
+      else { s += (T - s) * approach(k, dt); moving = true; }
+      if (loop && (s > 2 * N || s < -N)) {           // keep numbers small; shifting by N changes nothing visible
+        const shift = Math.floor(s / N) * N;
+        s -= shift; T -= shift;
+      }
+
+      const now = activeItem();
+      if (now !== items[active]) {
+        const dir = Math.sign(T - s) || 1;
+        swapCaption(now, dir);
+        active = items.indexOf(now);
+        if (opts.onChange) opts.onChange(now);
+      }
+
+      // Tilt the open cover towards the pointer
+      const settled = Math.abs(T - s) < 0.3;
+      let tx = 0;
+      let ty = 0;
+      if (pointer) {
+        const onCover = settled && Math.abs(pointer.x) < 0.55 * m.d && Math.abs(pointer.y) < 0.55 * m.H;
+        ty = onCover ? (pointer.x / (0.55 * m.d)) * 9 : (pointer.x / m.W) * 5;
+        tx = onCover ? -(pointer.y / (m.H / 2)) * 6 : 0;
+      }
+      if (REDUCE) { tx = 0; ty = 0; }
+      const kt = approach(7, dt);
+      if (Math.abs(tx - tiltX) > 0.01 || Math.abs(ty - tiltY) > 0.01) {
+        tiltX += (tx - tiltX) * kt; tiltY += (ty - tiltY) * kt; moving = true;
+      }
+
+      const kl = REDUCE ? 1 : approach(12, dt);
+      for (let v = 0; v < N; v++) {
+        const target = v === hover && Math.abs(rel(v)) > 0.5 ? 1 : 0;
+        if (Math.abs(target - lift[v]) > 0.002) { lift[v] += (target - lift[v]) * kl; moving = true; }
+      }
+
+      if (!moving && !dirty) return;
+      dirty = false;
+      layout();
+    }
+
+    function layout() {
+      for (let v = 0; v < N; v++) {
+        const r = rel(v);
+        const o = smoothstep(Math.max(0, 1 - Math.abs(r)));
+        const u = r * (m.ws + m.gap) + (m.d - m.ws + 1.6 * m.gap) * gapStep(r);
+        const tape = tapes[v];
+        const [sp, cv] = faces[v];
+        let transform;
+        let z;
+        let spShade;
+        let cvShade;
+        if (arc) {
+          if (Math.abs(u) > m.U * 1.95) { tape.style.visibility = 'hidden'; continue; }
+          const sc = arc.scale(u);
+          const kk = 1 / sc;
+          z = m.P * (1 - kk) + o * m.H * 0.1;
+          const x = arc.screenX(u) * kk;
+          const y = (m.H * 0.5 * (1 - sc) * 0.42 + o * m.H * 0.012 - lift[v] * m.H * 0.05) * kk;
+          const ry = Math.sign(u) * Math.min(1, Math.abs(u) / m.U) * 26 * (1 - o) - 90 * o + tiltY * o;
+          transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${tiltX * o}deg) rotateY(${ry}deg)`;
+          spShade = Math.min(0.6, o * 0.55 + (1 - sc) * 0.32);
+          cvShade = (1 - o) * 0.82;
+          tape.style.zIndex = String(Math.round(3000 + z));
+        } else {
+          if (Math.abs(u) > m.W / 2 + 1.5 * m.d) { tape.style.visibility = 'hidden'; continue; }
+          z = o * 0.2 * m.H;
+          const y = -o * 0.025 * m.H - lift[v] * 0.045 * m.H;
+          transform = `translate3d(${u}px,${y}px,${z}px) rotateZ(${-4.5 * o}deg) rotateX(${tiltX * o}deg) rotateY(${-90 * o + tiltY * o}deg)`;
+          spShade = o * 0.55;
+          cvShade = (1 - o) * 0.5;
+          tape.style.zIndex = String(Math.round(100 - Math.abs(r) * 4));
+        }
+        tape.style.visibility = '';
+        tape.style.transform = transform;
+        sp.style.setProperty('--shade', spShade.toFixed(3));
+        cv.style.setProperty('--shade', cvShade.toFixed(3));
+      }
+    }
+
+    // ---- Input ----
+    const step = (delta) => setTarget(Math.round(T) + delta);
+    el.querySelector('.prev').addEventListener('click', () => step(-1));
+    el.querySelector('.next').addEventListener('click', () => step(1));
+    capMask.addEventListener('click', (e) => { if (e.target.closest('[data-open]')) opts.onOpen(activeItem()); });
+
+    tapes.forEach((tape) => {
+      const v = Number(tape.dataset.v);
+      tape.addEventListener('pointerenter', () => { hover = v; startLoop(); });
+      tape.addEventListener('pointerleave', () => { if (hover === v) hover = -1; startLoop(); });
+      tape.addEventListener('click', () => {
+        if (suppressClick) return;
+        const r = rel(v);
+        if (Math.abs(r) < 0.5) opts.onOpen(items[v % n]);
+        else setTarget(Math.round(T + r));
+      });
+    });
+
+    viewport.addEventListener('keydown', (e) => {
+      const keys = {
+        ArrowLeft: () => step(-1),
+        ArrowRight: () => step(1),
+        Home: () => !loop && setTarget(0),
+        End: () => !loop && setTarget(n - 1),
+        Enter: () => opts.onOpen(activeItem()),
+        ' ': () => opts.onOpen(activeItem()),
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    // Horizontal wheel / trackpad only: vertical scrolling keeps scrolling the page.
+    let wheelTimer = 0;
+    viewport.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      setTarget(T + (e.deltaX / (m.ws + m.gap)) * 0.5);
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => setTarget(Math.round(T)), WHEEL_SNAP_MS);
+    }, { passive: false });
+
+    viewport.addEventListener('pointermove', (e) => {
+      const rect = viewport.getBoundingClientRect();
+      pointer = { x: e.clientX - (rect.left + rect.width / 2), y: e.clientY - (rect.top + rect.height / 2) };
+      startLoop();
+    });
+    viewport.addEventListener('pointerleave', () => { pointer = null; startLoop(); });
+
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const x0 = e.clientX;
+      const t0 = T;
+      const move = (ev) => {
+        const dx = ev.clientX - x0;
+        if (!dragging && Math.abs(dx) > DRAG_START) dragging = true;
+        if (dragging) setTarget(t0 - dx / (m.ws + m.gap));
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        if (!dragging) return;
+        dragging = false;
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 0);
+        setTarget(Math.round(T));
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+
+    const shelf = { frame, connected: () => el.isConnected && viewport.isConnected };
+    live.add(shelf);
+    frame(0);
+    startLoop();
+    /** Glides to item i by the shortest way round. */
+    function goTo(i) {
+      if (!loop) { setTarget(i); return; }
+      const base = Math.round(T);
+      let diff = i - (((base % n) + n) % n);
+      if (diff > n / 2) diff -= n;
+      if (diff < -n / 2) diff += n;
+      setTarget(base + diff);
+    }
+
+    return { focus: () => viewport.focus(), goTo, viewport };
+  }
+
+  window.KinoShelf = { mountShelf };
+})();

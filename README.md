@@ -29,6 +29,7 @@ Kino must always be **usable and intuitive for as many people as possible**: no 
 
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture decisions](docs/DECISIONS.md)
+- [UI prototype](prototype/README.md)
 
 ## License
 

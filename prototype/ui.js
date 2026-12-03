@@ -1,0 +1,128 @@
+// Kino prototype: page shell (top bar, footer), icons, thumbnails and overlays (search, player).
+(function () {
+  'use strict';
+
+  const S = window.KinoStore;
+  const { esc, coverHTML, motif } = window.KinoArt;
+
+  const stroke = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    search: stroke('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+    gear: stroke('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2L5.5 5.5"/>'),
+    back: stroke('<path d="M15 5l-7 7 7 7"/>'),
+    plus: stroke('<path d="M12 5v14M5 12h14"/>'),
+    close: stroke('<path d="M6 6l12 12M18 6L6 18"/>'),
+    up: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+    down: stroke('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15"/><rect x="14" y="4.5" width="4" height="15"/></svg>',
+  };
+
+  function thumb(f) {
+    return `<div class="thumb">${coverHTML(f, S.dirById[f.dir])}</div>`;
+  }
+
+  function gridItem(f) {
+    return `<a class="grid-item${f.owned ? '' : ' is-missing'}" href="#/film/${f.id}">${thumb(f)}
+      <h3>${esc(f.title)}</h3><span class="small">${S.years(f)} · ${esc(S.dirById[f.dir].name)}${f.owned ? '' : ' · absent'}</span></a>`;
+  }
+
+  function topbar(active) {
+    const p = S.profile();
+    const link = (hash, label, key) => `<a href="${hash}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`;
+    return `<header class="topbar">
+      <a class="brand" href="#/home" aria-label="Kino, accueil"><span class="brand-mark">Kino</span><span class="brand-sub">Vidéothèque</span></a>
+      <nav class="mainnav" aria-label="Navigation principale">
+        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/directors', 'Réalisateurs', 'directors')}
+      </nav>
+      <div class="top-actions">
+        <button class="icon-btn" type="button" data-action="search" aria-label="Rechercher (raccourci /)">${ICONS.search}</button>
+        <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
+        <button class="avatar" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
+      </div>
+    </header>`;
+  }
+
+  const FOOTER = '<footer class="footer">Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.</footer>';
+
+  /** Renders a page inside the shell. `body` is HTML built with escaped values. */
+  function page(active, body) {
+    document.getElementById('app').innerHTML = `${topbar(active)}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
+  }
+
+  // ---------- Overlays ----------
+
+  function closeOverlay() {
+    if (!S.state.overlay) return;
+    const { opener } = S.state.overlay;
+    document.getElementById('overlay-root').innerHTML = '';
+    S.state.overlay = null;
+    if (opener && document.contains(opener)) opener.focus();
+  }
+
+  function openSearch() {
+    S.state.overlay = { type: 'search', opener: document.activeElement };
+    const root = document.getElementById('overlay-root');
+    root.innerHTML = `<div class="overlay search" role="dialog" aria-modal="true" aria-label="Recherche">
+      <div class="search-top">
+        <label class="visually-hidden" for="search-input">Rechercher un titre ou un réalisateur</label>
+        <input id="search-input" type="search" autocomplete="off" placeholder="Titre, titre original, réalisateur…">
+        <button class="icon-btn" type="button" data-close aria-label="Fermer la recherche">${ICONS.close}</button>
+      </div>
+      <div class="search-results" aria-live="polite"></div>
+    </div>`;
+    const input = root.querySelector('input');
+    const results = root.querySelector('.search-results');
+    const update = () => {
+      const q = S.normalize(input.value.trim());
+      if (!q) { results.innerHTML = '<p class="muted">Essaie « phare », « Arakawa », « Svart is » ou « série ».</p>'; return; }
+      const fs = S.visible(S.films).filter((f) => S.normalize([f.title, f.original || '', f.script || '', S.dirById[f.dir].name, f.genre].join(' ')).includes(q));
+      const ds = S.directors.filter((d) => S.normalize(d.name + ' ' + (d.original || '')).includes(q));
+      results.innerHTML = (ds.length ? `<div class="search-dirs">${ds.map((d) => `<a class="pill" href="#/director/${d.id}">${esc(d.name)}</a>`).join('')}</div>` : '')
+        + (fs.length ? `<div class="cover-grid small">${fs.map(gridItem).join('')}</div>` : '')
+        + (!fs.length && !ds.length ? '<p class="muted">Aucun résultat.</p>' : '');
+    };
+    input.addEventListener('input', update);
+    results.addEventListener('click', (e) => { if (e.target.closest('a')) closeOverlay(); });
+    root.querySelector('[data-close]').addEventListener('click', closeOverlay);
+    update();
+    input.focus();
+  }
+
+  /** Mock player. `episode` is { season, episode } for a series. */
+  function openPlayer(f, { restart = false, episode = null } = {}) {
+    S.state.overlay = { type: 'player', opener: document.activeElement };
+    const d = S.dirById[f.dir];
+    const at = restart ? 0 : (episode ? 0 : f.progress || 0);
+    const tech = S.techInfo(f);
+    const sub = episode ? `Saison ${episode.season} · Épisode ${episode.episode}` : `${esc(d.name)} · ${f.year}`;
+    const root = document.getElementById('overlay-root');
+    root.innerHTML = `<div class="overlay player" role="dialog" aria-modal="true" aria-label="Lecteur : ${esc(f.title)}">
+      <div class="player-screen" style="background:${f.color}">
+        <svg viewBox="0 0 100 100" aria-hidden="true">${motif(f)}</svg>
+      </div>
+      <div class="player-bar">
+        <h2>${esc(f.title)}</h2>
+        <p class="small" style="color:inherit;opacity:.75">${sub}</p>
+        <div class="progress"><span style="width:${(at / f.runtime) * 100}%"></span></div>
+        <div class="player-times"><span>${S.duration(at)}</span><span>${S.duration(f.runtime)}</span></div>
+        <div class="player-controls">
+          <button class="icon-btn" type="button" data-pause>${ICONS.pause}<span>Pause</span></button>
+          <button class="icon-btn" type="button">Audio : ${esc(tech.audio)}</button>
+          <button class="icon-btn" type="button">Sous-titres : Français</button>
+          <button class="icon-btn" type="button" data-close>${ICONS.close}<span>Fermer</span></button>
+        </div>
+        <p class="player-note">Prototype : aucune vidéo n'est lue. <kbd>Échap</kbd> pour fermer.</p>
+      </div>
+    </div>`;
+    const pause = root.querySelector('[data-pause]');
+    pause.addEventListener('click', () => {
+      const paused = pause.textContent.includes('Lecture');
+      pause.innerHTML = paused ? `${ICONS.pause}<span>Pause</span>` : `${ICONS.play}<span>Lecture</span>`;
+    });
+    root.querySelector('[data-close]').addEventListener('click', closeOverlay);
+    pause.focus();
+  }
+
+  window.KinoUI = { ICONS, thumb, gridItem, page, closeOverlay, openSearch, openPlayer };
+})();

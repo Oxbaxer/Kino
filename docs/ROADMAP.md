@@ -11,7 +11,8 @@ Phases are ordered by priority. Each phase must leave Kino usable.
 
 ## Phase 1: Kino Web, first usable version
 
-- [ ] Visual identity and design system
+- [x] Clickable UI prototype (baseline, see `prototype/`)
+- [ ] Visual identity and design system (themes still to be made more distinctive)
 - [ ] Sign-in and profile selection
 - [ ] Home screen, library browsing
 - [ ] Film page

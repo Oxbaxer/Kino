@@ -29,6 +29,7 @@ Kino doit toujours rester **utilisable et intuitif pour le plus grand nombre** :
 
 - [Feuille de route](docs/ROADMAP.md) (en anglais)
 - [Décisions d'architecture](docs/DECISIONS.md) (en anglais)
+- [Prototype d'interface](prototype/README.md) (en anglais)
 
 ## Licence
 

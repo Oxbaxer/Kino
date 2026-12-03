@@ -1,0 +1,35 @@
+# Kino
+
+**The media server for film lovers.** Kino is an open-source fork of [Jellyfin](https://jellyfin.org), built around one idea: your film collection deserves a home that is beautiful, simple and entirely yours.
+
+🇫🇷 [Lire en français](README.fr.md)
+
+> **Status:** early development. Nothing is ready to install yet.
+
+## Golden rule
+
+Kino must always be **usable and intuitive for as many people as possible**: no feature ships if it makes the experience harder for a non-technical user.
+
+## What Kino aims to be
+
+- **A cinephile interface**: rich film pages, directors and filmographies, sagas, curated collections, and a library you actually enjoy browsing.
+- **Easy sharing**: profiles, parental controls, simple invitations and secure remote access for family and friends.
+- **Turnkey installation**: one Docker command on a NAS or any server.
+- **Everywhere**: web browser first, then Android / Google TV, then more platforms.
+- **Compatible**: Kino keeps Jellyfin's API, so existing Jellyfin apps keep working with a Kino server.
+
+## Repositories
+
+| Repository | Content |
+|---|---|
+| [Kino](https://github.com/Oxbaxer/Kino) (this one) | Kino web client, Docker packaging, documentation |
+| Kino-Server *(coming soon)* | Server, a fork of [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) kept close to upstream |
+
+## Documentation
+
+- [Roadmap](docs/ROADMAP.md)
+- [Architecture decisions](docs/DECISIONS.md)
+
+## License
+
+Kino is licensed under the [GNU General Public License v2.0](LICENSE), like Jellyfin, on which it is based. Kino is not affiliated with the Jellyfin project.

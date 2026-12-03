@@ -1,0 +1,24 @@
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+
+# .NET
+bin/
+obj/
+*.user
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json

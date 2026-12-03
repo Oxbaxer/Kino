@@ -23,7 +23,7 @@ Kino must always be **usable and intuitive for as many people as possible**: no 
 | Repository | Content |
 |---|---|
 | [Kino](https://github.com/Oxbaxer/Kino) (this one) | Kino web client, Docker packaging, documentation |
-| Kino-Server *(coming soon)* | Server, a fork of [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) kept close to upstream |
+| [Kino-Server](https://github.com/Oxbaxer/Kino-Server) | Server, a fork of [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) kept close to upstream |
 
 ## Documentation
 

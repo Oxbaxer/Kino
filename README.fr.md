@@ -23,7 +23,7 @@ Kino doit toujours rester **utilisable et intuitif pour le plus grand nombre** :
 | Dépôt | Contenu |
 |---|---|
 | [Kino](https://github.com/Oxbaxer/Kino) (celui-ci) | Client web Kino, packaging Docker, documentation |
-| Kino-Server *(bientôt)* | Serveur, fork de [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) gardé proche de l'original |
+| [Kino-Server](https://github.com/Oxbaxer/Kino-Server) | Serveur, fork de [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) gardé proche de l'original |
 
 ## Documentation
 

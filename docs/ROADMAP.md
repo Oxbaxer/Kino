@@ -5,7 +5,7 @@ Phases are ordered by priority. Each phase must leave Kino usable.
 ## Phase 0: Foundations
 
 - [x] Main repository and license
-- [ ] Kino-Server repository (fork of jellyfin/jellyfin)
+- [x] Kino-Server repository (fork of jellyfin/jellyfin)
 - [ ] Kino Docker image (server + Kino web client), installable on a NAS with one command
 - [ ] Continuous integration (build and tests on every change)
 

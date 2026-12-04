@@ -19,6 +19,13 @@
     return d;
   }
 
+  /** Replaces one title with a patched copy (watched, favourite…) and returns it. */
+  function updateFilm(id, patch) {
+    const f = { ...lib.filmById[id], ...patch };
+    setLibrary({ directors: lib.directors, films: lib.films.map((x) => (x.id === id ? f : x)) });
+    return f;
+  }
+
   const KINDS = [
     { id: 'film', label: 'Films' },
     { id: 'serie', label: 'Séries' },
@@ -30,14 +37,20 @@
   const SECTIONS = [
     { id: 'kind:film', label: 'Films', desc: 'Tous tes films, les derniers ajoutés en premier.' },
     { id: 'resume', label: 'Reprendre', desc: 'Les films et épisodes commencés.' },
+    { id: 'top', label: 'Les plus vus chez toi', desc: 'Les titres que tu as le plus regardés, du plus vu au moins vu.' },
     { id: 'kind:serie', label: 'Séries', desc: 'Tes séries, en coffrets.' },
     { id: 'kind:doc', label: 'Documentaires', desc: 'Tes documentaires.' },
     { id: 'kind:anim', label: 'Animation', desc: "Tes films d'animation." },
     { id: 'recent', label: 'Ajouts récents', desc: 'Les 20 derniers titres ajoutés, toutes catégories confondues.' },
+    { id: 'mood:week', label: 'Ajoutés cette semaine', desc: 'Les titres arrivés dans ta collection ces 7 derniers jours.' },
+    { id: 'mood:unseen', label: 'Jamais vus', desc: 'Les films que tu n’as encore jamais regardés.' },
+    { id: 'mood:short', label: 'Moins de 1 h 30', desc: 'Des films courts, pour un soir où il est déjà tard.' },
+    { id: 'mood:family', label: 'En famille', desc: 'Des titres tous publics, à regarder avec les enfants.' },
   ];
   const DEFAULT_HOME = [
-    { id: 'kind:film', on: true }, { id: 'resume', on: true }, { id: 'kind:serie', on: true },
+    { id: 'kind:film', on: true }, { id: 'resume', on: true }, { id: 'top', on: true }, { id: 'kind:serie', on: true },
     { id: 'kind:doc', on: true }, { id: 'kind:anim', on: true }, { id: 'recent', on: false },
+    { id: 'mood:week', on: true }, { id: 'mood:unseen', on: true }, { id: 'mood:short', on: true }, { id: 'mood:family', on: true },
   ];
 
   // Each theme lives in themes/<id>.css (contract: docs/design/themes-contract.md).
@@ -62,11 +75,26 @@
   const state = {
     source: 'demo',   // 'demo' or 'server'
     theme: DEFAULT_THEME, ambient: true, profile: null, home: DEFAULT_HOME,
-    libView: 'shelf', kind: 'all', decade: 'all', format: 'all', overlay: null,
+    libView: 'shelf', kind: 'all', decade: 'all', genre: 'all', format: 'all', overlay: null,
   };
   const shelfMemory = {};   // position of each shelf, kept while the page is open
 
   // ---------- Persistence (one viewer's browser only) ----------
+
+  /**
+   * The saved home order, minus unknown sections, plus sections added since it was saved:
+   * each new one goes right after the section that precedes it by default (or first).
+   */
+  function mergeHome(savedHome) {
+    const known = savedHome
+      .filter((h) => h && SECTIONS.some((s) => s.id === h.id))
+      .map((h) => ({ id: h.id, on: Boolean(h.on) }));
+    return DEFAULT_HOME.reduce((home, d, i) => {
+      if (home.some((h) => h.id === d.id)) return home;
+      const prev = i > 0 ? home.findIndex((h) => h.id === DEFAULT_HOME[i - 1].id) : -1;
+      return [...home.slice(0, prev + 1), d, ...home.slice(prev + 1)];
+    }, known);
+  }
 
   function load() {
     try {
@@ -76,11 +104,7 @@
       if (typeof saved.ambient === 'boolean') state.ambient = saved.ambient;
       if (PROFILES.some((p) => p.id === saved.profile)) state.profile = saved.profile;
       if (saved.libView === 'grid' || saved.libView === 'shelf') state.libView = saved.libView;
-      if (Array.isArray(saved.home)) {
-        const known = saved.home.filter((h) => SECTIONS.some((s) => s.id === h.id));
-        const missing = DEFAULT_HOME.filter((d) => !known.some((h) => h.id === d.id));
-        state.home = [...known.map((h) => ({ id: h.id, on: Boolean(h.on) })), ...missing];
-      }
+      if (Array.isArray(saved.home)) state.home = mergeHome(saved.home);
     } catch { /* storage unavailable: keep defaults */ }
   }
 
@@ -110,11 +134,51 @@
   const byAdded = (a, b) => b.added - a.added;
   const filmsOf = (dirId) => visible(lib.films.filter((f) => f.dir === dirId)).sort((a, b) => a.year - b.year);
 
+  /** Every genre of a title: server titles carry a list, demo titles a single genre. */
+  function genresOf(f) {
+    if (Array.isArray(f.genres) && f.genres.length) return f.genres;
+    return f.genre ? [f.genre] : [];
+  }
+
+  const TOP_LIMIT = 10;
+  /** Demo titles have no viewing history: a stable, invented count (one title in two, 1 to 8 views). */
+  function demoPlays(f) {
+    const hash = [...String(f.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    return hash % 2 ? 0 : 1 + (hash >>> 1) % 8;
+  }
+  const playsOf = (f) => (isServer() ? f.playCount || 0 : f.playCount ?? demoPlays(f));
+  /** "Les plus vus chez toi": the most watched first, then the most recently added. */
+  function topItems() {
+    return owned()
+      .map((f) => ({ f, plays: playsOf(f) }))
+      .filter((x) => x.plays > 0)
+      .sort((a, b) => b.plays - a.plays || byAdded(a.f, b.f))
+      .slice(0, TOP_LIMIT)
+      .map((x) => x.f);
+  }
+
   function sectionItems(id) {
     if (id === 'recent') return owned().sort(byAdded).slice(0, 20);
+    if (id === 'top') return topItems();
     if (id.startsWith('kind:')) return owned().filter((f) => kindOf(f) === id.slice(5)).sort(byAdded);
+    if (id.startsWith('mood:') && MOODS[id.slice(5)]) return owned().filter(MOODS[id.slice(5)]).sort(byAdded).slice(0, 20);
     return [];
   }
+
+  // Mood shelves: built from the library's own data, no curation needed. Empty shelves are hidden.
+  const WEEK_MS = 7 * 24 * 3600 * 1000;
+  const SHORT_MINUTES = 90;
+  const FAMILY_MAX_AGE = 10;
+  const MOODS = {
+    week: (f) => f.added > 0 && Date.now() - f.added < WEEK_MS,
+    unseen: (f) => kindOf(f) !== 'serie' && !f.played && !f.playCount && !f.progress,
+    short: (f) => kindOf(f) !== 'serie' && f.runtime > 0 && f.runtime < SHORT_MINUTES,
+    family: (f) => {
+      const label = ratingLabel(f);
+      const age = label.match(/(\d+) ans/);
+      return label === 'Tous publics' || Boolean(age && Number(age[1]) <= FAMILY_MAX_AGE);
+    },
+  };
   const resumeItems = () => owned().filter((f) => f.progress || f.resumeAt);
 
   function duration(min) {
@@ -183,9 +247,9 @@
     get films() { return lib.films; },
     get filmById() { return lib.filmById; },
     get dirById() { return lib.dirById; },
-    setLibrary, updateDirector, isServer,
+    setLibrary, updateDirector, updateFilm, isServer,
     KINDS, SECTIONS, THEMES, PROFILES,
-    state, shelfMemory, load, save, kindOf, profile, allowed, visible, owned, filmsOf,
+    state, shelfMemory, load, save, kindOf, genresOf, profile, allowed, visible, owned, filmsOf,
     sectionItems, resumeItems, duration, years, origLine, ratingLabel, lifespan, normalize, techInfo,
     applyLook, setAmbient, nav, go,
   };

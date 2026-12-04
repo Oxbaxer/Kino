@@ -1,0 +1,156 @@
+// Kino prototype: "Mode léger" (light mode) for TVs and weak devices.
+// One choice per browser, in localStorage 'kino-light': 'auto' (default), 'on' or 'off'.
+// Applied as <html data-light="on|off"> as soon as this file runs (before anything renders);
+// light-mode.css does the visual work, shelf.js simplifies its own motion.
+// API: window.KinoLight = { isOn(), get(), set(choice), reason() }.
+// Every change fires 'kino-light-change' on window, detail: { on, choice, reason }.
+(function () {
+  'use strict';
+
+  const KEY = 'kino-light';
+  const EVENT = 'kino-light-change';
+  const CHOICES = ['auto', 'on', 'off'];
+  const TV_UA = /Android ?TV|Google ?TV|Chromecast|SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|CrKey|SHIELD|MiTV|AppleTV|Roku|\bTV\b/i;
+  const FIRE_TV_UA = /\bAFT[A-Z0-9]/;   // Amazon Fire TV models: AFTMM, AFTKA, AFTSS…
+  const LOW_CORES = 2;
+  const LOW_MEMORY_GB = 2;
+  const motionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  let choice = readChoice();
+
+  // ---------- Storage (this browser only) ----------
+
+  function readChoice() {
+    try {
+      const saved = localStorage.getItem(KEY);
+      return CHOICES.includes(saved) ? saved : 'auto';
+    } catch { return 'auto'; }
+  }
+
+  function writeChoice(value) {
+    try { localStorage.setItem(KEY, value); } catch { /* storage unavailable: applies for this visit only */ }
+  }
+
+  // ---------- Detection ----------
+
+  /** What Auto sees on this device: 'tv' | 'cpu' | 'memory' | 'motion', or 'none'. */
+  function detect() {
+    const nav = window.navigator || {};
+    const ua = String(nav.userAgent || '');
+    if (TV_UA.test(ua) || FIRE_TV_UA.test(ua)) return 'tv';
+    const cores = Number(nav.hardwareConcurrency);
+    if (cores > 0 && cores <= LOW_CORES) return 'cpu';
+    const memory = Number(nav.deviceMemory);   // Chromium only; undefined elsewhere
+    if (memory > 0 && memory <= LOW_MEMORY_GB) return 'memory';
+    if (motionQuery && motionQuery.matches) return 'motion';
+    return 'none';
+  }
+
+  const get = () => choice;
+  const isOn = () => choice === 'on' || (choice === 'auto' && detect() !== 'none');
+  /** Why light mode is on or off: 'manual' for a forced choice, else what Auto detected. */
+  const reason = () => (choice === 'auto' ? detect() : 'manual');
+
+  // ---------- Apply ----------
+
+  function apply() {
+    const on = isOn();
+    document.documentElement.dataset.light = on ? 'on' : 'off';
+    try {
+      window.dispatchEvent(new CustomEvent(EVENT, { detail: { on, choice, reason: reason() } }));
+    } catch { /* very old engines without CustomEvent: the attribute is enough */ }
+  }
+
+  /** Sets 'auto', 'on' or 'off'. Returns false (and changes nothing) for anything else. */
+  function set(value) {
+    if (!CHOICES.includes(value)) return false;
+    choice = value;
+    writeChoice(value);
+    apply();
+    return true;
+  }
+
+  function watchMotion() {
+    if (!motionQuery) return;
+    const onChange = () => { if (choice === 'auto') apply(); };
+    if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onChange);
+    else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onChange);
+  }
+
+  // ---------- Settings section ----------
+
+  const LABELS = { auto: 'Auto', on: 'Activé', off: 'Désactivé' };
+  const WHY = {
+    tv: "c'est une TV.",
+    cpu: 'son processeur a peu de cœurs.',
+    memory: 'il a peu de mémoire.',
+    motion: "ton système demande moins d'animations.",
+    none: "aucun signe d'appareil limité.",
+  };
+
+  function statusText() {
+    const why = detect();
+    const verdict = `le mode léger est ${why === 'none' ? 'désactivé' : 'activé'} : ${WHY[why]}`;
+    return choice === 'auto'
+      ? `Sur cet appareil, ${verdict}`
+      : `Choix manuel pour ce navigateur. En Auto, sur cet appareil, ${verdict}`;
+  }
+
+  function mountSettings(container) {
+    const esc = window.KinoArt.esc;
+    const section = document.createElement('section');
+    section.className = 'section light-set';
+    section.setAttribute('aria-labelledby', 'perf-set');
+    section.innerHTML = `
+      <div class="section-head"><h2 id="perf-set">Performance</h2></div>
+      <p class="light-title" id="light-title"><strong>Mode léger</strong></p>
+      <p class="muted light-desc" id="light-desc">Moins d'effets visuels pour une interface plus fluide sur TV et petits appareils. La qualité des films ne change pas.</p>
+      <div class="chips light-choices" role="radiogroup" aria-labelledby="light-title" aria-describedby="light-desc">
+        ${CHOICES.map((c) => `<button class="chip" type="button" role="radio" aria-checked="false" data-light-pick="${esc(c)}">${esc(LABELS[c])}</button>`).join('')}
+      </div>
+      <p class="small light-status" aria-live="polite"></p>`;
+    container.appendChild(section);
+    wireSettings(section);
+  }
+
+  function wireSettings(section) {
+    const buttons = [...section.querySelectorAll('[data-light-pick]')];
+    const status = section.querySelector('.light-status');
+    const sync = () => {
+      buttons.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lightPick === choice)));
+      status.textContent = statusText();
+    };
+    const onChange = () => {
+      if (!section.isConnected) { window.removeEventListener(EVENT, onChange); return; }
+      sync();
+    };
+    section.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-light-pick]');
+      if (pick) set(pick.dataset.lightPick);
+    });
+    section.addEventListener('keydown', (e) => onArrow(e, buttons));
+    window.addEventListener(EVENT, onChange);
+    sync();
+  }
+
+  /** Left / right move and select, like a radio group. Up / down stay free for the TV remote. */
+  function onArrow(e, buttons) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const i = buttons.indexOf(e.target);
+    const next = buttons[i + (step || 0)];
+    if (!step || i < 0 || !next) return;
+    e.preventDefault();
+    next.focus();
+    set(next.dataset.lightPick);
+  }
+
+  // ---------- Start ----------
+
+  apply();
+  watchMotion();
+  window.KinoLight = { isOn, get, set, reason };
+  window.KinoSettingsExtras = window.KinoSettingsExtras || [];
+  window.KinoSettingsExtras.push({ id: 'light', order: 40, mount: mountSettings });
+})();

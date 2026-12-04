@@ -1,0 +1,31 @@
+/* Réglages: section list, search. */
+.settings-search { margin: 0 0 1rem; }
+.settings-search input {
+  width: 100%; max-width: 28rem; padding: .7rem 1rem; font: inherit;
+  color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+}
+.settings-search input:focus-visible,
+.settings-nav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings .section[hidden], .settings-nav li[hidden], #settings-empty[hidden] { display: none; }
+.settings-layout { display: block; }
+.settings-content { min-width: 0; }
+.settings-section-target, .settings .section { scroll-margin-top: 4.5rem; }
+
+/* Phones: chips in a horizontal row. */
+.settings-nav { position: sticky; top: 0; z-index: 5; margin: 0 0 1rem; padding: .5rem 0; background: var(--bg); overflow-x: auto; }
+.settings-nav ul { display: flex; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.settings-nav-btn {
+  white-space: nowrap; padding: .5rem 1rem; font: inherit; cursor: pointer;
+  color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+}
+.settings-nav-btn:hover { border-color: var(--accent); }
+.settings-nav-btn[aria-current='true'] { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+
+/* Wide screens: sticky left column. */
+@media (min-width: 900px) {
+  .settings-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+  .settings-nav { top: 1.5rem; margin: 0; padding: 0; background: none; overflow: visible; }
+  .settings-nav ul { flex-direction: column; gap: .25rem; }
+  .settings-nav-btn { width: 100%; text-align: left; white-space: normal; border-color: transparent; background: none; border-radius: 8px; }
+  .settings-nav-btn[aria-current='true'] { color: var(--accent); background: var(--surface); border-color: var(--line); }
+}

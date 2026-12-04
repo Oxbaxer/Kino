@@ -39,6 +39,24 @@ locks it once the administrator account exists, and the rest of the setup must t
 - On Windows, the first time you open Kino from another device, the firewall may ask whether to allow Docker
   on private networks: answer yes.
 
+## Ratings (optional)
+
+The `kino-ratings` container collects IMDb and Rotten Tomatoes ratings for your films and series from OMDb.
+It works in rotation: about 900 titles per day (the free OMDb limit is 1,000), and each title is revisited
+every 30 days. New titles are fetched first.
+
+1. Get a free OMDb key at https://www.omdbapi.com/apikey.aspx (choose FREE, confirm the e-mail) and put it in
+   `.env` as `OMDB_API_KEY`.
+2. In Kino, go to Administration › Clés API, create a key named "Notes", and put it in `.env` as `KINO_API_KEY`.
+3. Optional, for the Rotten Tomatoes score (OMDb no longer sends it): sign in at https://mdblist.com, open
+   Preferences › API (https://mdblist.com/preferences/#api), create a free key and put it in `.env` as
+   `MDBLIST_API_KEY`. It follows the same rotation, with its own budget (900 a day, free limit 1,000).
+4. Run `docker compose up -d`.
+
+The keys stay in `.env` on your machine (never committed to Git) and are only given to the `kino-ratings`
+container. Without them, nothing breaks: Administration › Notes tells you what is missing. Progress
+(titles rated, today's budget) is shown in the same place.
+
 ## Update
 
 Change `KINO_SERVER_VERSION` in `.env`, then run `docker compose up -d` again.

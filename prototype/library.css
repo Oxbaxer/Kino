@@ -1,0 +1,14 @@
+/* Kino prototype: library page additions (genre chips). Loaded after player.css. */
+
+/* The genre group can wrap onto two lines: a softer corner than the full pill keeps it tidy. */
+.genre-chips { border-radius: 22px; }
+.chip-more { font-style: italic; }
+.chip-more[aria-expanded='true'] { color: var(--fg); }
+
+/* « Plus de genres » reveals the rest: fewer genres on a phone, more on a wide screen. */
+@media (max-width: 600px) {
+  .chip-wide-only { display: none; }
+}
+@media (min-width: 601px) {
+  .chip-narrow-only { display: none; }
+}

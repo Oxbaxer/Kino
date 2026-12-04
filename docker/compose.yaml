@@ -36,7 +36,34 @@ services:
       # Serves the client straight from this repository: `git pull` updates it, no rebuild needed
       - ../prototype:/usr/share/nginx/html:ro
       - ./kino-web.conf:/etc/nginx/conf.d/default.conf:ro
+      # Ratings written by kino-ratings, served at /ratings/
+      - kino-ratings:/usr/share/nginx/ratings:ro
+
+  # Optional: collects IMDb / Rotten Tomatoes ratings from OMDb (needs OMDB_API_KEY and KINO_API_KEY in .env).
+  # Without the keys it just reports what is missing in Administration › Notes.
+  kino-ratings:
+    image: node:${KINO_RATINGS_NODE_VERSION:-24-alpine}
+    container_name: kino-ratings
+    restart: unless-stopped
+    command: ["node", "/app/ratings.mjs"]
+    depends_on:
+      - kino
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      KINO_API_KEY: ${KINO_API_KEY:-}
+      KINO_URL: http://kino:8096
+      OMDB_DAILY_BUDGET: ${OMDB_DAILY_BUDGET:-900}
+      # Optional: Rotten Tomatoes scores from MDBList (OMDb no longer sends them).
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      MDBLIST_DAILY_BUDGET: ${MDBLIST_DAILY_BUDGET:-900}
+      RATINGS_REFRESH_DAYS: ${RATINGS_REFRESH_DAYS:-30}
+      RATINGS_DIR: /data
+    volumes:
+      - ../services/ratings:/app:ro
+      - kino-ratings:/data
 
 volumes:
   kino-config:
   kino-cache:
+  kino-ratings:

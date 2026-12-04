@@ -4,12 +4,10 @@
 
   const S = window.KinoStore;
   const UI = window.KinoUI;
-  const { esc, spineHTML, FORMAT_LABEL } = window.KinoArt;
+  const { esc, spineHTML } = window.KinoArt;
   const { mountShelf } = window.KinoShelf;
   const { state } = S;
   const openTitle = (f) => S.go(`#/film/${f.id}`);
-  // Below this, a saved position is ignored (player-ux.md §2).
-  const MIN_RESUME_MINUTES = 2;
 
   function shelf(el, items, opts) {
     return mountShelf(el, items, { directors: S.dirById, onOpen: openTitle, ...opts });
@@ -99,158 +97,6 @@
     if (!mounts.length) S.setAmbient(null);
   }
 
-  // ---------- Library ----------
-
-  function renderLibrary(kindArg) {
-    if (kindArg && S.KINDS.some((k) => k.id === kindArg)) state.kind = kindArg;
-    const pool = S.owned().filter((f) => state.kind === 'all' || S.kindOf(f) === state.kind);
-    const decades = [...new Set(pool.map((f) => Math.floor(f.year / 10) * 10))].sort();
-    if (state.decade !== 'all' && !decades.includes(Number(state.decade))) state.decade = 'all';
-    const list = pool
-      .filter((f) => state.decade === 'all' || Math.floor(f.year / 10) * 10 === Number(state.decade))
-      .filter((f) => state.format === 'all' || f.format === state.format)
-      .sort((a, b) => a.year - b.year);
-    const chip = (group, value, label) =>
-      `<button class="chip" type="button" data-group="${group}" data-value="${value}" aria-pressed="${String(state[group]) === String(value)}">${label}</button>`;
-    UI.page('library', `<div class="page">
-      <header class="page-head">
-        <div><h1 class="display">Bibliothèque</h1><p class="muted" style="margin:6px 0 0">${list.length} titre${list.length > 1 ? 's' : ''}</p></div>
-        <div class="chips" role="group" aria-label="Affichage">${chip('libView', 'shelf', 'Étagère')}${chip('libView', 'grid', 'Grille')}</div>
-      </header>
-      <div class="toolbar">
-        <div class="chips" role="group" aria-label="Catégorie">${chip('kind', 'all', 'Tout')}${S.KINDS.map((k) => chip('kind', k.id, k.label)).join('')}</div>
-        <div class="chips" role="group" aria-label="Décennie">${chip('decade', 'all', 'Toutes')}${decades.map((d) => chip('decade', d, `${d}s`)).join('')}</div>
-        <div class="chips" role="group" aria-label="Format">${chip('format', 'all', 'Tous formats')}${['4K', 'BD', 'DVD'].map((f) => chip('format', f, FORMAT_LABEL[f])).join('')}</div>
-      </div>
-    </div>
-    <div id="library-view"></div>`);
-    document.querySelectorAll('[data-group]').forEach((b) => b.addEventListener('click', () => {
-      state[b.dataset.group] = b.dataset.value;
-      if (b.dataset.group === 'libView') S.save();
-      if (b.dataset.group === 'kind') S.go('#/library');
-      renderLibrary();
-    }));
-    const view = document.getElementById('library-view');
-    if (state.libView === 'grid') {
-      view.className = 'page';
-      view.innerHTML = list.length ? `<div class="cover-grid">${list.map(UI.gridItem).join('')}</div>` : '<p class="shelf-empty">Aucun titre ne correspond.</p>';
-      return;
-    }
-    const key = `library:${state.kind}:${state.decade}:${state.format}`;
-    shelf(view, list, { label: 'Bibliothèque', memory: (S.shelfMemory[key] ||= {}), onChange: (f) => S.setAmbient(f.color) });
-  }
-
-  // ---------- Title page (film, series, documentary, animation) ----------
-
-  function seasonsHTML(f, season) {
-    const tabs = Array.from({ length: f.seasons }, (_, i) =>
-      `<button class="chip" type="button" data-season="${i + 1}" aria-pressed="${season === i + 1}">Saison ${i + 1}</button>`).join('');
-    const eps = Array.from({ length: f.episodes }, (_, i) => {
-      const current = f.resumeAt && f.resumeAt.season === season && f.resumeAt.episode === i + 1;
-      return `<li><button class="episode${current ? ' is-current' : ''}" type="button" data-episode="${i + 1}">
-        <span class="ep-num">${String(i + 1).padStart(2, '0')}</span>
-        <span class="ep-title">Épisode ${i + 1}${current ? ' · en cours' : ''}</span>
-        <span class="ep-time">${S.duration(f.runtime)}</span></button></li>`;
-    }).join('');
-    return `<div class="chips" role="group" aria-label="Saisons">${tabs}</div><ol class="episodes">${eps}</ol>`;
-  }
-
-  /** "▶ Reprendre à 1 h 12" + "Depuis le début" when there is a resume point, else "▶ Lecture". */
-  function resumeActions(minutes) {
-    if (!minutes) return `<button class="btn btn-primary" type="button" data-play>${UI.ICONS.play} Lecture</button>`;
-    return `<button class="btn btn-primary" type="button" data-play>${UI.ICONS.play} Reprendre à ${S.duration(minutes)}</button>
-        <button class="btn" type="button" data-play data-restart>Depuis le début</button>`;
-  }
-
-  function renderFilm(id) {
-    const f = S.filmById[id];
-    if (!f || !S.allowed(f)) { renderNotFound(); return; }
-    const d = S.dirById[f.dir];
-    const knownDir = d.id !== '_unknown';
-    const kind = S.kindOf(f);
-    const serie = kind === 'serie';
-    const tech = S.techInfo(f);
-    const others = knownDir ? S.filmsOf(d.id).filter((o) => o.id !== f.id) : [];
-    const server = S.isServer();
-    let actions;
-    if (server && serie) {
-      // Episodes are not loaded from the server yet: a series still opens in the server's web interface.
-      actions = `<a class="btn btn-primary" href="${esc(window.KinoServer.webUrl(f.id))}" target="_blank" rel="noopener">${UI.ICONS.play} Lecture</a>`;
-    } else if (server) {
-      actions = resumeActions(f.progress >= MIN_RESUME_MINUTES ? f.progress : 0);
-    } else if (!f.owned) {
-      actions = `<button class="btn btn-primary" type="button" data-wish="Dans ta liste de souhaits">${UI.ICONS.plus} Liste de souhaits</button>`;
-    } else if (serie && f.resumeAt) {
-      actions = `<button class="btn btn-primary" type="button" data-play-ep="${f.resumeAt.season}:${f.resumeAt.episode}">${UI.ICONS.play} Reprendre · S${f.resumeAt.season} É${f.resumeAt.episode}</button>`;
-    } else if (serie) {
-      actions = `<button class="btn btn-primary" type="button" data-play-ep="1:1">${UI.ICONS.play} Regarder · S1 É1</button>`;
-    } else {
-      actions = resumeActions(f.progress || 0);
-    }
-    if (f.owned && !server) actions += `<button class="btn" type="button" data-wish="Dans ma liste">${UI.ICONS.plus} Ma liste</button>`;
-    const seasonsText = f.seasons ? `${f.seasons} saison${f.seasons > 1 ? 's' : ''}${f.episodes ? ` · ${f.seasons * f.episodes} épisodes` : ''}` : '';
-    const meta = (serie
-      ? [S.years(f), esc(f.genre), seasonsText, S.ratingLabel(f)]
-      : [S.years(f), esc(f.genre), f.runtime ? S.duration(f.runtime) : '', S.ratingLabel(f)]
-    ).filter(Boolean).join(' / ');
-    const role = serie ? 'Créée par' : 'Réalisé par';
-    const cast = f.cast || d.regulars || [];
-    const byline = [
-      knownDir ? `${role} <a href="#/director/${esc(d.id)}">${esc(d.name)}</a>.` : '',
-      cast.length ? `Avec ${esc(cast.join(', '))}.` : '',
-    ].filter(Boolean).join(' ');
-    let season = f.resumeAt ? f.resumeAt.season : 1;
-
-    UI.page('library', `<div class="page">
-      <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
-      <article class="film" aria-labelledby="film-title">
-        <div>
-          <p class="eyebrow">${esc(S.origLine(f))}</p>
-          <h1 class="display film-title" id="film-title">${esc(f.title)}</h1>
-          <p class="meta">${meta}</p>
-          <p class="synopsis">${esc(f.synopsis)}</p>
-          ${byline ? `<p class="byline">${byline}</p>` : ''}
-          ${f.owned ? '' : `<p class="missing-note">Ce titre n'est pas dans ta collection. Kino le connaît grâce à la filmographie de ${esc(d.name)}.</p>`}
-          <div class="actions">${actions}</div>
-          ${f.owned ? `<dl class="tech">
-            <div><dt>Édition</dt><dd>${esc(tech.edition)}</dd></div>
-            <div><dt>Audio</dt><dd>${esc(tech.audio)}</dd></div>
-            <div><dt>Sous-titres</dt><dd>${esc(tech.subs)}</dd></div>
-          </dl>` : ''}
-        </div>
-        <div class="film-cover">${UI.thumb(f)}</div>
-      </article>
-      ${serie && f.owned && f.episodes ? `<section class="section" aria-labelledby="eps-title">
-        <div class="section-head"><h2 id="eps-title">Épisodes</h2></div>
-        <div id="seasons">${seasonsHTML(f, season)}</div>
-      </section>` : ''}
-      ${others.length ? `<section class="section" aria-labelledby="more-title">
-        <div class="section-head"><h2 id="more-title">Du même auteur</h2><a class="small" href="#/director/${esc(d.id)}">Filmographie</a></div>
-        <div class="cover-grid small">${others.map(UI.gridItem).join('')}</div>
-      </section>` : ''}
-    </div>`);
-    S.setAmbient(f.color);
-
-    const main = document.getElementById('main');
-    main.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      if (btn.hasAttribute('data-play')) {
-        UI.openPlayer(f, { restart: btn.hasAttribute('data-restart'), sourceEl: document.querySelector('.film-cover .thumb') });
-      }
-      if (btn.dataset.playEp) {
-        const [se, ep] = btn.dataset.playEp.split(':').map(Number);
-        UI.openPlayer(f, { episode: { season: se, episode: ep } });
-      }
-      if (btn.dataset.episode) UI.openPlayer(f, { episode: { season, episode: Number(btn.dataset.episode) } });
-      if (btn.dataset.season) {
-        season = Number(btn.dataset.season);
-        document.getElementById('seasons').innerHTML = seasonsHTML(f, season);
-      }
-      if (btn.dataset.wish) { btn.innerHTML = `${UI.ICONS.plus} ${esc(btn.dataset.wish)}`; btn.disabled = true; }
-    });
-  }
-
   // ---------- Directors ----------
 
   function directorCards() {
@@ -337,6 +183,90 @@
 
   // ---------- Settings ----------
 
+  /**
+   * Extra settings sections registered by feature modules (subtitles, light mode…):
+   * window.KinoSettingsExtras.push({ id, order, mount(container) }). Each mount appends its own
+   * <section class="section"> to the container and wires its own events.
+   */
+  window.KinoSettingsExtras = window.KinoSettingsExtras || [];
+  function mountSettingsExtras(container) {
+    [...window.KinoSettingsExtras].sort((a, b) => a.order - b.order).forEach((x) => {
+      try { x.mount(container); } catch { /* a broken extra must not break the settings page */ }
+    });
+  }
+
+  let settingsObserver = null;
+
+  function settingsScrollBehavior() {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || document.documentElement.dataset.light === 'on';
+    return calm ? 'auto' : 'smooth';
+  }
+
+  /** Give every settings section an id and a focusable heading; returns [{ section, heading, label }]. */
+  function collectSettingsSections(content) {
+    return [...content.querySelectorAll('section.section')].map((section, i) => {
+      const heading = section.querySelector('h2');
+      if (!section.id) section.id = `settings-sec-${i}`;
+      if (heading) heading.tabIndex = -1;
+      return { section, heading, label: heading ? heading.textContent.trim() : `Section ${i + 1}` };
+    });
+  }
+
+  function highlightSettingsNav(entries, nav) {
+    const visible = new Set();
+    const observe = (list) => list.forEach((e) => { if (e.isIntersecting) visible.add(e.target.id); else visible.delete(e.target.id); });
+    settingsObserver = new IntersectionObserver((changes) => {
+      observe(changes);
+      const current = entries.find((x) => visible.has(x.section.id) && !x.section.hidden);
+      nav.querySelectorAll('[data-nav-target]').forEach((b) => {
+        if (current && b.dataset.navTarget === current.section.id) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+      });
+    }, { rootMargin: '-15% 0px -65% 0px' });
+    entries.forEach((x) => settingsObserver.observe(x.section));
+  }
+
+  function filterSettings(entries, nav, query, emptyEl) {
+    const q = S.normalize(query.trim());
+    let shown = 0;
+    entries.forEach((x) => {
+      const match = !q || S.normalize(x.section.textContent).includes(q);
+      x.section.hidden = !match;
+      const item = nav.querySelector(`[data-nav-target="${x.section.id}"]`)?.closest('li');
+      if (item) item.hidden = !match;
+      if (match) shown += 1;
+    });
+    emptyEl.hidden = shown > 0;
+  }
+
+  /** Section list (sticky column / chips) + search. Built after extras are mounted. */
+  function mountSettingsNav() {
+    const content = document.getElementById('settings-content');
+    const nav = document.getElementById('settings-nav');
+    const search = document.getElementById('settings-search');
+    const emptyEl = document.getElementById('settings-empty');
+    if (!content || !nav || !search || !emptyEl) return;
+    settingsObserver?.disconnect();
+    const entries = collectSettingsSections(content);
+    nav.innerHTML = `<ul>${entries.map((x) => `<li><button class="settings-nav-btn" type="button" data-nav-target="${esc(x.section.id)}">${esc(x.label)}</button></li>`).join('')}</ul>`;
+    nav.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-nav-target]');
+      const target = btn && entries.find((x) => x.section.id === btn.dataset.navTarget);
+      if (!target) return;
+      target.section.scrollIntoView({ behavior: settingsScrollBehavior(), block: 'start' });
+      (target.heading || target.section).focus({ preventScroll: true });
+    });
+    search.addEventListener('input', () => filterSettings(entries, nav, search.value, emptyEl));
+    search.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !search.value) return;
+      e.stopPropagation();
+      search.value = '';
+      filterSettings(entries, nav, '', emptyEl);
+    });
+    if ('IntersectionObserver' in window) highlightSettingsNav(entries, nav);
+  }
+
   function renderSettings() {
     const sections = state.home.map((h, i) => {
       const def = S.SECTIONS.find((s) => s.id === h.id);
@@ -358,6 +288,11 @@
       </button>`).join('');
     UI.page('settings', `<div class="page settings">
       <header class="page-head"><h1 class="display">Réglages</h1></header>
+      <div class="settings-search"><input id="settings-search" type="search" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off"></div>
+      <div class="settings-layout">
+      <nav id="settings-nav" class="settings-nav" aria-label="Sections des réglages"></nav>
+      <div id="settings-content" class="settings-content">
+      <p id="settings-empty" class="muted" role="status" hidden>Aucun réglage ne correspond.</p>
       <section class="section" aria-labelledby="home-set">
         <div class="section-head"><h2 id="home-set">Écran d'accueil</h2></div>
         <p class="muted">Choisis les catégories affichées et leur ordre. La première étagère s'affiche en grand, en arc.</p>
@@ -367,7 +302,10 @@
         <div class="section-head"><h2 id="server-set">Serveur</h2></div>
         ${S.isServer()
           ? `<p>Connecté à <strong>${esc(window.KinoServer.current().serverName)}</strong> (${esc(window.KinoServer.current().url)}) en tant que <strong>${esc(window.KinoServer.current().userName)}</strong>.</p>
-             <button class="btn" type="button" data-action="signout">Se déconnecter</button>`
+             <button class="btn" type="button" data-action="signout">Se déconnecter</button>
+             ${window.KinoServer.current().isAdmin ? `<a class="adm-entry" href="#/admin">${UI.ICONS.shield}
+               <span class="adm-entry-text"><strong>Administrer le serveur</strong>
+               <span class="small">Bibliothèques, utilisateurs, lecture et réglages du serveur, sans quitter Kino.</span></span></a>` : ''}`
           : `<p class="muted">Tu regardes la démonstration, avec des titres inventés.</p>
              <a class="btn btn-primary" href="#/connect">Connecter mon serveur Kino</a>`}
       </section>
@@ -377,8 +315,13 @@
         <label class="switch"><input type="checkbox" data-ambient${state.ambient ? ' checked' : ''}>
           <span><strong>Lumière d'ambiance</strong><span class="small">Le fond se teinte de la couleur du titre sélectionné.</span></span></label>
       </section>
+      <div id="settings-extras"></div>
+      </div>
+      </div>
     </div>`);
     S.setAmbient(null);
+    mountSettingsExtras(document.getElementById('settings-extras'));
+    mountSettingsNav();
     const main = document.getElementById('main');
     main.addEventListener('change', (e) => {
       const t = e.target;
@@ -462,6 +405,9 @@
   function renderNotFound() {
     UI.page('', '<div class="page"><h1 class="display">Introuvable</h1><p><a href="#/home">Retour à l\'accueil</a></p></div>');
   }
+
+  const { renderFilm } = window.KinoFilmPage;
+  const { renderLibrary } = window.KinoLibraryPage;
 
   window.KinoPages = {
     renderProfiles, renderHome, renderLibrary, renderFilm, renderDirector, renderDirectors, renderSettings, renderNotFound,

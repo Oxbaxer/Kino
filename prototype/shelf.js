@@ -16,6 +16,12 @@
   const DRAG_START = 5;        // px before a press becomes a drag
   const WHEEL_SNAP_MS = 160;   // snap to a title after the wheel stops
   const MIN_LOOP = 4;          // fewer titles than this: no infinite loop
+  const SPRING_LIGHT = 14;     // light mode: a short glide, fewer frames to draw
+  const SETTLE = 1e-4;         // distance at which the shelf snaps to its target
+  const SETTLE_LIGHT = 0.01;   // light mode: snap sooner (a hundredth of a spine, invisible)
+
+  // Light mode (light-mode.js): read at each frame so a change in the settings applies at once.
+  const isLight = () => document.documentElement.dataset.light === 'on';
 
   const live = new Set();
   let rafId = 0;
@@ -67,10 +73,12 @@
     rafId = live.size ? requestAnimationFrame(tick) : 0;
   }
   function startLoop() {
-    if (rafId) return;
+    if (rafId || !live.size) return;
     lastTime = performance.now();
     rafId = requestAnimationFrame(tick);
   }
+  // Light mode switched: run one pass so tilts and lifts settle to the new rules.
+  window.addEventListener('kino-light-change', startLoop);
 
   /**
    * Mounts a shelf in `el`.
@@ -160,7 +168,7 @@
       node.innerHTML = (opts.caption || defaultCaption)(item);
       capMask.appendChild(node);
       const old = [...capMask.children].filter((c) => c !== node && !c.dataset.leaving);
-      if (REDUCE || active === -1) { old.forEach((c) => c.remove()); return; }
+      if (REDUCE || isLight() || active === -1) { old.forEach((c) => c.remove()); return; }
       const timing = { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
       node.animate([{ transform: `translateY(${dir * 105}%)` }, { transform: 'translateY(0)' }], timing);
       old.forEach((c) => {
@@ -182,9 +190,11 @@
 
     // ---- One frame ----
     function frame(dt) {
-      const k = REDUCE ? 1000 : dragging ? SPRING_DRAG : SPRING;
+      const light = isLight();
+      const calm = REDUCE || light;
+      const k = REDUCE ? 1000 : dragging ? SPRING_DRAG : light ? SPRING_LIGHT : SPRING;
       let moving = false;
-      if (Math.abs(T - s) < 1e-4) s = T;
+      if (Math.abs(T - s) < (light ? SETTLE_LIGHT : SETTLE)) s = T;
       else { s += (T - s) * approach(k, dt); moving = true; }
       if (loop && (s > 2 * N || s < -N)) {           // keep numbers small; shifting by N changes nothing visible
         const shift = Math.floor(s / N) * N;
@@ -208,13 +218,13 @@
         ty = onCover ? (pointer.x / (0.55 * m.d)) * 9 : (pointer.x / m.W) * 5;
         tx = onCover ? -(pointer.y / (m.H / 2)) * 6 : 0;
       }
-      if (REDUCE) { tx = 0; ty = 0; }
+      if (calm) { tx = 0; ty = 0; }
       const kt = approach(7, dt);
       if (Math.abs(tx - tiltX) > 0.01 || Math.abs(ty - tiltY) > 0.01) {
         tiltX += (tx - tiltX) * kt; tiltY += (ty - tiltY) * kt; moving = true;
       }
 
-      const kl = REDUCE ? 1 : approach(12, dt);
+      const kl = calm ? 1 : approach(12, dt);
       for (let v = 0; v < N; v++) {
         const target = v === hover && Math.abs(rel(v)) > 0.5 ? 1 : 0;
         if (Math.abs(target - lift[v]) > 0.002) { lift[v] += (target - lift[v]) * kl; moving = true; }

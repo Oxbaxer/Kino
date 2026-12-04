@@ -12,7 +12,8 @@
   const HD_MIN_WIDTH = 1200;
 
   const COUNTRIES = {
-    'United States': 'États-Unis', 'United States of America': 'États-Unis', 'United Kingdom': 'Royaume-Uni',
+    'United States': 'États-Unis', 'United States of America': 'États-Unis', USA: 'États-Unis', US: 'États-Unis',
+    'United Kingdom': 'Royaume-Uni', UK: 'Royaume-Uni', England: 'Angleterre', Scotland: 'Écosse',
     France: 'France', Germany: 'Allemagne', Italy: 'Italie', Spain: 'Espagne', Japan: 'Japon',
     'South Korea': 'Corée du Sud', Korea: 'Corée du Sud', China: 'Chine', 'Hong Kong': 'Hong Kong',
     Canada: 'Canada', Belgium: 'Belgique', Switzerland: 'Suisse', Australia: 'Australie',
@@ -118,10 +119,26 @@
     }
     session = {
       url, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || 'Kino',
+      isAdmin: Boolean(auth.User.Policy?.IsAdministrator),
     };
     writeJSON(SESSION_KEY, session);
     return session;
   }
+
+  /**
+   * Re-reads the signed-in user (name, administrator rights) and saves it in the session.
+   * isAdmin only decides what Kino shows: the server enforces the rights itself.
+   */
+  async function refreshMe() {
+    if (!session) return null;
+    const me = await request('/Users/Me');
+    session = { ...session, userName: me?.Name || session.userName, isAdmin: Boolean(me?.Policy?.IsAdministrator) };
+    writeJSON(SESSION_KEY, session);
+    return session;
+  }
+
+  /** Authorization header of the current session, for callers that build their own requests (admin). */
+  const authorization = () => authHeader(session?.token);
 
   async function signOut() {
     const s = session;
@@ -173,6 +190,22 @@
     return { edition: edition || 'Inconnue', audio: audio || 'Inconnu', subs: subs || 'Aucun' };
   }
 
+  /**
+   * Raw stream facts for badges and the facts block, without French labels:
+   * { video: {width, height, codec, range, bitDepth} | null, audio: [{codec, profile, channels, layout, language, title}], subs: [language] }
+   */
+  function mediaOf(streams) {
+    const v = streams.find((s) => s.Type === 'Video');
+    return {
+      video: v ? { width: v.Width || 0, height: v.Height || 0, codec: v.Codec || '', range: v.VideoRangeType || '', bitDepth: v.BitDepth || 0 } : null,
+      audio: streams.filter((s) => s.Type === 'Audio').map((s) => ({
+        codec: s.Codec || '', profile: s.Profile || '', channels: s.Channels || 0, layout: s.ChannelLayout || '',
+        language: LANG_CODES[s.Language] || s.Language || '', title: s.DisplayTitle || s.Title || '',
+      })),
+      subs: unique(streams.filter((s) => s.Type === 'Subtitle').map((s) => LANG_CODES[s.Language] || s.Language)),
+    };
+  }
+
   function formatOf(streams) {
     const width = streams.find((s) => s.Type === 'Video')?.Width || 0;
     if (width >= UHD_MIN_WIDTH) return '4K';
@@ -188,6 +221,15 @@
   }
 
   const UNKNOWN_DIRECTOR = { id: '_unknown', name: 'Réalisateur inconnu', country: '', original: '', born: null, died: null, bio: '', regulars: [] };
+
+  /** A cast or crew member of a title, with an absolute photo URL when the server has one. */
+  function personOf(p, base) {
+    return {
+      id: p.Id, name: p.Name, type: p.Type, role: p.Role || '',
+      image: p.PrimaryImageTag
+        ? `${base}/Items/${encodeURIComponent(p.Id)}/Images/Primary?tag=${encodeURIComponent(p.PrimaryImageTag)}&fillHeight=300&quality=85` : null,
+    };
+  }
 
   function toTitle(item, base) {
     const streams = item.MediaStreams || [];
@@ -212,6 +254,10 @@
         runtime: Math.round((item.RunTimeTicks || 0) / TICKS_PER_MINUTE),
         dir: director ? director.Id : UNKNOWN_DIRECTOR.id,
         cast: people.filter((p) => p.Type === 'Actor').slice(0, 3).map((p) => p.Name),
+        people: people.map((p) => personOf(p, base)),
+        studios: (item.Studios || []).map((x) => x.Name),
+        premiere: item.PremiereDate || null,
+        imdbId: item.ProviderIds?.Imdb || '',
         motif: 'sun', color, ink: inkFor(color),
         format, owned: true,
         rating: item.OfficialRating || '',
@@ -223,6 +269,11 @@
         synopsis: item.Overview || '',
         poster: tag ? `${base}/Items/${encodeURIComponent(item.Id)}/Images/Primary?tag=${encodeURIComponent(tag)}&fillHeight=900&quality=90` : null,
         tech: techOf(streams, format),
+        genres: item.Genres || [],
+        played: Boolean(item.UserData?.Played),
+        favorite: Boolean(item.UserData?.IsFavorite),
+        playCount: item.UserData?.PlayCount || 0,
+        media: mediaOf(streams),
       },
       director: director ? { ...UNKNOWN_DIRECTOR, id: director.Id, name: director.Name } : UNKNOWN_DIRECTOR,
     };
@@ -232,7 +283,7 @@
   async function loadLibrary() {
     const params = new URLSearchParams({
       userId: session.userId, Recursive: 'true', IncludeItemTypes: 'Movie,Series',
-      Fields: 'Overview,Genres,People,OriginalTitle,DateCreated,MediaStreams,ChildCount,ProductionLocations,OfficialRating',
+      Fields: 'Overview,Genres,People,OriginalTitle,DateCreated,MediaStreams,ChildCount,ProductionLocations,OfficialRating,Studios,PremiereDate,ProviderIds',
       EnableImageTypes: 'Primary', ImageTypeLimit: '1', SortBy: 'DateCreated', SortOrder: 'Descending',
     });
     const res = await request(`/Items?${params}`);
@@ -257,5 +308,14 @@
   /** Page of a title in the server's own web interface (used for playback until Kino has its player). */
   const webUrl = (id) => `${session.url}/web/#/details?id=${encodeURIComponent(id)}`;
 
-  window.KinoServer = { loadSession, current, normalizeUrl, signIn, signOut, loadLibrary, loadPerson, webUrl, blurhashColor };
+  /**
+   * Authenticated request for feature modules (film page, library…): path relative to the server,
+   * returns parsed JSON or null (204). Throws ServerError {message (French), kind}.
+   */
+  const api = (path, { method = 'GET', body } = {}) => request(path, { method, body });
+
+  window.KinoServer = {
+    loadSession, current, normalizeUrl, signIn, signOut, refreshMe, authorization, loadLibrary, loadPerson, webUrl, blurhashColor,
+    api,
+  };
 })();

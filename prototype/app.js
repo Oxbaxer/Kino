@@ -16,7 +16,14 @@
   async function startServer() {
     P.renderLoading('Chargement de ta bibliothèque…');
     try {
-      S.setLibrary(await Server.loadLibrary());
+      // Administrator rights are re-read at every start; a failure there must not block the library.
+      const [library] = await Promise.all([
+        Server.loadLibrary(),
+        // Ratings shown on covers: a small local file; resolves null (never throws) when absent.
+        window.KinoRatings ? window.KinoRatings.load() : null,
+        Server.refreshMe().catch((e) => { if (e.kind === 'auth') throw e; return null; }),
+      ]);
+      S.setLibrary(library);
       state.source = 'server';
       forgetShelfPositions();
       const name = location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -38,12 +45,70 @@
     S.go('#/profiles');
   }
 
+  /** Administration (#/admin/<section>/<arg>): server administrators only, never in the demo. */
+  function renderAdmin(parts) {
+    if (!S.isServer() || !Server.current()?.isAdmin || !window.KinoAdmin) { P.renderNotFound(); return; }
+    const decode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
+    window.KinoAdmin.render(decode(parts[1] || ''), decode(parts.slice(2).join('/')));
+  }
+
+  // ---------- Scroll memory ----------
+  // Every history entry gets an id (kept in history.state). Coming back to a known entry
+  // (back / forward) restores its scroll position and focus; a new entry starts at the top.
+  const RESTORE_FRAMES = 12;   // pages may grow for a few frames (shelves measure themselves)
+  const visits = new Map();    // entry id -> { y, href } of the last time it was left
+  let currentEntry = null;
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+  /** The id of the current history entry; `fresh` when it was just created. */
+  function historyEntry() {
+    const known = history.state?.kinoEntry;
+    if (known) return { id: known, fresh: false };
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    try { history.replaceState({ ...(history.state || {}), kinoEntry: id }, ''); } catch { /* keep going */ }
+    return { id, fresh: true };
+  }
+
+  /** Remembers where the page being left was scrolled, and which link had the focus. */
+  function rememberCurrent() {
+    if (!currentEntry) return;
+    const link = document.activeElement?.closest?.('#main a[href^="#"]');
+    visits.set(currentEntry, { y: window.scrollY, href: link?.getAttribute('href') || null });
+  }
+
+  /** Scrolls back to `y` once the page is tall enough (a few frames at most), then refocuses. */
+  function restoreVisit(visit, entry) {
+    let frames = 0;
+    const step = () => {
+      if (currentEntry !== entry || state.overlay) return;
+      window.scrollTo(0, visit.y);
+      if (Math.abs(window.scrollY - visit.y) > 1 && ++frames < RESTORE_FRAMES) { requestAnimationFrame(step); return; }
+      const link = visit.href && [...document.querySelectorAll('#main a[href^="#"]')].find((a) => a.getAttribute('href') === visit.href);
+      link?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(step);
+  }
+
   function route() {
     UI.closeOverlay();
-    const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
-    if (name === 'connect') { P.renderConnect({ onSignedIn: startServer }); return; }
-    if (S.isServer() && name === 'profiles') { S.go('#/home'); return; }
-    if (!S.isServer() && !state.profile && name !== 'profiles') { S.go('#/profiles'); return; }
+    rememberCurrent();
+    const { id: entry, fresh } = historyEntry();
+    // Same entry rendered again (resize, a filter that re-routes): starts at the top, as before.
+    const visit = !fresh && entry !== currentEntry ? visits.get(entry) : undefined;
+    currentEntry = entry;
+    if (!renderRoute()) return;
+    window.scrollTo(0, 0);
+    document.getElementById('main')?.focus({ preventScroll: true });
+    if (visit) restoreVisit(visit, entry);
+  }
+
+  /** Renders the page of the current hash; false when it redirected or handles focus itself. */
+  function renderRoute() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/');
+    const [name, arg] = parts;
+    if (name === 'connect') { P.renderConnect({ onSignedIn: startServer }); return false; }
+    if (S.isServer() && name === 'profiles') { S.go('#/home'); return false; }
+    if (!S.isServer() && !state.profile && name !== 'profiles') { S.go('#/profiles'); return false; }
     const pages = {
       profiles: P.renderProfiles,
       home: P.renderHome,
@@ -51,11 +116,17 @@
       directors: P.renderDirectors,
       director: () => P.renderDirector(arg),
       film: () => P.renderFilm(arg),
+      // Lot 2 pages, each in its own file (pages-tonight.js, pages-sagas.js, pages-person.js).
+      tonight: () => (window.KinoTonightPage ? window.KinoTonightPage.render() : P.renderNotFound()),
+      sagas: () => (window.KinoSagasPage ? window.KinoSagasPage.renderList() : P.renderNotFound()),
+      saga: () => (window.KinoSagasPage ? window.KinoSagasPage.renderSaga(arg) : P.renderNotFound()),
+      person: () => (window.KinoPersonPage ? window.KinoPersonPage.render(arg) : P.renderNotFound()),
+      wishlist: () => (window.KinoWishlistPage ? window.KinoWishlistPage.render() : P.renderNotFound()),
       settings: P.renderSettings,
+      admin: () => renderAdmin(parts),
     };
     (pages[name] || P.renderHome)();
-    window.scrollTo(0, 0);
-    document.getElementById('main')?.focus({ preventScroll: true });
+    return true;
   }
   S.nav.route = route;
 
@@ -103,7 +174,11 @@
       const [w, h] = lastSize;
       if (Math.abs(window.innerWidth - w) < 60 && Math.abs(window.innerHeight - h) < 60) return;
       lastSize = [window.innerWidth, window.innerHeight];
-      if (!state.overlay) route();
+      // Admin pages have no shelves to measure, and re-rendering would drop unsaved form edits.
+      if (state.overlay || location.hash.startsWith('#/admin')) return;
+      const y = window.scrollY;   // a rotated phone or tablet stays where it was
+      route();
+      if (y) restoreVisit({ y, href: null }, currentEntry);
     }, 250);
   });
 

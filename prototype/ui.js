@@ -14,6 +14,7 @@
     close: stroke('<path d="M6 6l12 12M18 6L6 18"/>'),
     up: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>'),
     down: stroke('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+    shield: stroke('<path d="M12 3l7 3v5.5c0 4.4-3 8.2-7 9.5-4-1.3-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>'),
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15"/><rect x="14" y="4.5" width="4" height="15"/></svg>',
   };
@@ -33,10 +34,12 @@
     return `<header class="topbar">
       <a class="brand" href="#/home" aria-label="Kino, accueil"><span class="brand-mark">Kino</span><span class="brand-sub">Vidéothèque</span></a>
       <nav class="mainnav" aria-label="Navigation principale">
-        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/directors', 'Réalisateurs', 'directors')}
+        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight')}${link('#/wishlist', 'Se procurer', 'wishlist')}
       </nav>
       <div class="top-actions">
         <button class="icon-btn" type="button" data-action="search" aria-label="Rechercher (raccourci /)">${ICONS.search}</button>
+        ${S.isServer() && window.KinoServer.current()?.isAdmin
+          ? `<a class="icon-btn" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}</a>` : ''}
         <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
         <button class="avatar" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
       </div>
@@ -47,7 +50,10 @@
 
   /** Renders a page inside the shell. `body` is HTML built with escaped values. */
   function page(active, body) {
+    // A page that finishes loading later (sagas…) replaces <main>: keep the focus where the router put it.
+    const hadFocus = document.activeElement?.id === 'main';
     document.getElementById('app').innerHTML = `${topbar(active)}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
+    if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
   }
 
   // ---------- Overlays ----------

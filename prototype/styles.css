@@ -123,6 +123,12 @@ button { font: inherit; color: inherit; }
 }
 .mainnav a:hover { color: var(--fg); }
 .mainnav a[aria-current='page'] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Six entries: below 1180px the menu gets its own row under the logo (scrolls sideways if needed). */
+.mainnav a { white-space: nowrap; }
+@media (max-width: 1180px) {
+  .topbar { flex-wrap: wrap; row-gap: 4px; }
+  .mainnav { order: 3; width: 100%; overflow-x: auto; }
+}
 
 .top-actions { display: flex; align-items: center; gap: 8px; }
 .icon-btn {

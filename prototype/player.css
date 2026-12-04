@@ -150,24 +150,62 @@ html.player-open { overflow: hidden; }
 
 .player-subs {
   position: absolute; z-index: 5; left: var(--pl-pad-x); right: var(--pl-pad-x);
-  bottom: calc(var(--pl-pad-y) + 5vh + env(safe-area-inset-bottom));
+  /* --sub-lift (0 or 1, set by subtitle-style.js) raises the lines for overscan / burnt-in text. */
+  bottom: calc(var(--pl-pad-y) + 5vh + var(--sub-lift, 0) * 10vh + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: center; gap: .1em;
   text-align: center; pointer-events: none;
   transition: transform 240ms var(--pl-ease);
 }
 .player[data-chrome='shown'] .player-subs { transform: translate3d(0, calc(-1 * var(--pl-lift)), 0); }
+/* Appearance comes from subtitle-style.js (--sub-*); the fallbacks are Kino's default look. */
 .player-cue {
   margin: 0; max-width: 34em;
-  font-family: var(--font-ui); font-weight: 500; font-size: clamp(18px, 4.4vh, 64px); line-height: 1.22;
-  color: #fff; text-wrap: balance;
-  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
-    0 2px 6px rgb(0 0 0 / .8), 0 4px 18px rgb(0 0 0 / .5);
+  font-family: var(--sub-font, var(--font-ui)); font-weight: var(--sub-weight, 500);
+  font-size: calc(clamp(18px, 4.4vh, 64px) * var(--sub-scale, 1)); line-height: 1.22;
+  color: var(--sub-color, #fff); text-wrap: balance;
+  background: var(--sub-bg, transparent); padding: var(--sub-pad, 0); border-radius: .14em;
+  text-shadow: var(--sub-shadow, 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
+    0 2px 6px rgb(0 0 0 / .8), 0 4px 18px rgb(0 0 0 / .5));
 }
 .player-video::cue {
-  font-family: var(--font-ui); font-weight: 500; font-size: clamp(18px, 4.4vh, 64px); line-height: 1.22;
-  color: #fff; background: transparent;
-  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 0 2px 6px rgb(0 0 0 / .8);
+  font-family: var(--sub-font, var(--font-ui)); font-weight: var(--sub-weight, 500);
+  font-size: calc(clamp(18px, 4.4vh, 64px) * var(--sub-scale, 1)); line-height: 1.22;
+  color: var(--sub-color, #fff); background: var(--sub-bg, transparent);
+  text-shadow: var(--sub-shadow, 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 0 2px 6px rgb(0 0 0 / .8));
 }
+
+/* ---------- Subtitle settings (Réglages) ---------- */
+
+.subset-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px;
+}
+@media (min-width: 960px) {
+  .subset-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .subset-preview { position: sticky; top: 96px; }
+}
+/* A neutral "frame": dusk sky over a dark ground, so both light and dark text are tested. */
+.subset-preview {
+  position: relative; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size;
+  border: 1px solid var(--line); border-radius: 6px;
+  background:
+    radial-gradient(ellipse 60% 45% at 70% 30%, #8a7a66 0%, transparent 70%),
+    linear-gradient(to bottom, #59606b 0%, #3a3f47 48%, #1d1f23 62%, #0e0f11 100%);
+}
+.subset-preview-subs {
+  position: absolute; left: 6%; right: 6%;
+  bottom: calc(8% + var(--sub-lift, 0) * 10%);
+  display: flex; flex-direction: column; align-items: center; gap: .1em; text-align: center;
+}
+/* Same proportion as in the player: 4.4% of the picture height (9/16 of the width). */
+.subset-preview .player-cue { font-size: calc(max(11px, 2.475cqi) * var(--sub-scale, 1)); }
+.subset-controls { display: flex; flex-direction: column; gap: 18px; }
+.subset-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.subset-label { font-weight: 600; color: var(--fg); }
+.subset-chips .chip[aria-checked='true'] { background: var(--accent); color: var(--accent-fg); }
+.subset-chips .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.subset-chips .chip[aria-checked='true']:focus-visible { outline-color: var(--accent-fg); }
+.subset-hint { max-width: 52ch; }
+.subset-reset { align-self: flex-start; margin-top: 4px; }
 
 /* ---------- Buttons ---------- */
 

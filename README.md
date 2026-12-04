@@ -4,7 +4,7 @@
 
 🇫🇷 [Lire en français](README.fr.md)
 
-> **Status:** early development. Nothing is ready to install yet.
+> **Status:** early development. You can already try it: follow the step-by-step guide **[INSTALLATION.md](INSTALLATION.md)** (in French, written for non-technical users).
 
 ## Golden rule
 
@@ -27,6 +27,7 @@ Kino must always be **usable and intuitive for as many people as possible**: no 
 
 ## Documentation
 
+- [Step-by-step installation (French)](INSTALLATION.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture decisions](docs/DECISIONS.md)
 - [UI prototype](prototype/README.md)

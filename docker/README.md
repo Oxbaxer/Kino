@@ -83,6 +83,8 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
 - Downloads go to `Telechargements` in your media folder, then Radarr moves films to `Film` and Sonarr
   files episodes in `serie/<Série>/Saison NN`. These programs write in your media folder; the server
   itself still reads it only.
+- A finished download is shared for 2 days, then qBittorrent stops it and Radarr / Sonarr remove it from
+  `Telechargements` (the library copy is a hard link and stays).
 - Their pages answer only on this machine (127.0.0.1), never on the network.
 - If the VPN does not connect while the provider's own app works, the key is the problem: create a new
   access token and get a new key. If WireGuard is blocked on your network, use OpenVPN (see `.env.example`).

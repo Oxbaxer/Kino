@@ -1,6 +1,7 @@
 // Kino requests: links the download programs together (docs/design/requests-contract.md).
 // Idempotent: run it again any time, it only adds what is missing. Zero dependencies, Node 24.
-//   - qBittorrent: first settings (downloads folder, VPN interface only, no password inside Docker)
+//   - qBittorrent: first settings (downloads folder, VPN interface only, no password inside Docker),
+//     sharing stopped after 2 days
 //   - Radarr / Sonarr: library folders, qBittorrent as download client, server library refresh,
 //     Sonarr's season folders (« Saison 01 »), Radarr's profiles open to every language
 //   - Prowlarr: sends its indexers to Radarr and Sonarr
@@ -22,6 +23,8 @@ const SERVER = { host: "kino", port: 8096, apiKey: process.env.KINO_API_KEY || "
 const NAME = "Kino";
 const ANY_LANGUAGE = { id: -1, name: "Any" };
 const HTTP_TIMEOUT_MS = 20_000;
+const SEEDING_MINUTES = 2 * 24 * 60;   // a finished download is shared 2 days
+const STOP_TORRENT = 0;                // qBittorrent's « stop » once the limit is reached
 
 const log = (msg) => console.log(`link: ${msg}`);
 
@@ -94,6 +97,31 @@ async function seedQbittorrent() {
   const inProgress = `${DOWNLOADS}/en-cours`;
   await mkdir(inProgress, { recursive: true });
   await chmod(inProgress, 0o777);
+}
+
+/**
+ * qBittorrent stops sharing a finished download after 2 days. Radarr and Sonarr then take it out of
+ * qBittorrent and of the downloads folder; the library keeps its own copy (a hard link, no space lost).
+ * Skipped quietly while qBittorrent waits for the VPN: the next run sets it.
+ */
+async function ensureSeedingLimit() {
+  const base = `http://${QBIT.host}:${QBIT.port}/api/v2/app`;
+  try {
+    const prefs = await fetch(`${base}/preferences`, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) }).then((r) => r.json());
+    if (prefs.max_seeding_time_enabled && prefs.max_seeding_time === SEEDING_MINUTES && prefs.max_ratio_act === STOP_TORRENT) {
+      return log("qBittorrent: sharing already stops after 2 days");
+    }
+    const wanted = { max_seeding_time_enabled: true, max_seeding_time: SEEDING_MINUTES, max_ratio_act: STOP_TORRENT };
+    const res = await fetch(`${base}/setPreferences`, {
+      method: "POST",
+      body: new URLSearchParams({ json: JSON.stringify(wanted) }),
+      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    log("qBittorrent: sharing now stops after 2 days");
+  } catch (err) {
+    log(`qBittorrent: sharing limit not set yet (${err.message}); next run`);
+  }
 }
 
 // ---------- Radarr / Sonarr ----------
@@ -178,6 +206,7 @@ async function ensureProwlarrApp(call, name, app, appKey) {
 
 export async function linkStack() {
   await seedQbittorrent();
+  await ensureSeedingLimit();
   const keys = {};
   for (const [id, app] of Object.entries(APPS)) {
     keys[id] = await readKey(id);

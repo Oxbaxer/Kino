@@ -4,7 +4,7 @@
 
 🇬🇧 [Read in English](README.md)
 
-> **État :** début du développement. Rien n'est encore prêt à être installé.
+> **État :** début du développement. Vous pouvez déjà l'essayer : suivez le guide pas à pas **[Installer Kino](INSTALLATION.md)**, écrit pour les non-informaticiens.
 
 ## Règle d'or
 
@@ -27,6 +27,7 @@ Kino doit toujours rester **utilisable et intuitif pour le plus grand nombre** :
 
 ## Documentation
 
+- [Installer Kino, pas à pas](INSTALLATION.md)
 - [Feuille de route](docs/ROADMAP.md) (en anglais)
 - [Décisions d'architecture](docs/DECISIONS.md) (en anglais)
 - [Prototype d'interface](prototype/README.md) (en anglais)

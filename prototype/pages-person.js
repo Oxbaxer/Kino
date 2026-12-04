@@ -50,6 +50,7 @@
         <p class="small" id="person-life">${esc(life)}</p>
         <p class="person-bio" id="person-bio">${esc(info?.bio || '')}</p>
         ${isDirector ? `<a class="person-link" href="#/director/${esc(person.id)}">Voir sa filmographie de réalisateur</a>` : ''}
+        <p><a class="map-link" href="#/map/person/${esc(person.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a></p>
       </div>
     </div>`;
   }

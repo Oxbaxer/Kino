@@ -55,10 +55,28 @@
     return (res?.Items || []).map((it) => ({ itemId: it.Id, seriesId: it.SeriesId || '', entryId: it.PlaylistItemId || '' }));
   }
 
+  /**
+   * True when the user may edit this playlist: their own (or one shared with them for editing).
+   * Another person's public « À voir » is visible too, and must never be taken for the user's.
+   */
+  async function canEdit(playlistId, uid) {
+    try {
+      const me = await window.KinoServer.api(`/Playlists/${q(playlistId)}/Users/${q(uid)}`);
+      return me?.CanEdit === true;
+    } catch {
+      return false;   // the server answers "not found" for a playlist the user does not take part in
+    }
+  }
+
   async function fetchWatchlist() {
     const uid = userId();
     const res = await window.KinoServer.api(`/Items?userId=${q(uid)}&IncludeItemTypes=Playlist&Recursive=true`);
-    const playlist = (res?.Items || []).find((it) => it.Name === WATCHLIST_NAME);
+    const named = (res?.Items || []).filter((it) => it.Name === WATCHLIST_NAME);
+    let playlist = null;
+    for (const candidate of named) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await canEdit(candidate.Id, uid)) { playlist = candidate; break; }
+    }
     return { userId: uid, playlistId: playlist ? playlist.Id : null, entries: playlist ? await fetchEntries(playlist.Id) : [] };
   }
 
@@ -84,7 +102,8 @@
     const guess = [...cache.entries, { itemId: id, seriesId: '', entryId: '' }];
     if (!cache.playlistId) {
       const res = await window.KinoServer.api('/Playlists', {
-        method: 'POST', body: { Name: WATCHLIST_NAME, Ids: [id], UserId: cache.userId, MediaType: 'Video' },
+        // Private: a watchlist is personal, other people on the server must not see it.
+        method: 'POST', body: { Name: WATCHLIST_NAME, Ids: [id], UserId: cache.userId, MediaType: 'Video', IsPublic: false },
       });
       if (!res?.Id) throw new Error('Le serveur n’a pas créé la liste « À voir ».');
       watchCache = { ...cache, playlistId: res.Id, entries: await refreshEntries(res.Id, guess) };
@@ -131,17 +150,35 @@
   /** The primary actions: play / resume, or the wishlist for a title not owned (demo). */
   function playActionsHTML(f) {
     const serie = S.kindOf(f) === 'serie';
-    if (S.isServer() && serie) {
-      // Episodes are not loaded from the server yet: a series still opens in the server's web interface.
-      return `<a class="btn btn-primary" href="${esc(window.KinoServer.webUrl(f.id))}" target="_blank" rel="noopener">${UI.ICONS.play} Lecture</a>`;
-    }
-    if (S.isServer()) return resumeActions(f.progress >= MIN_RESUME_MINUTES ? f.progress : 0);
+    // A series on the server: pages-series.js fills the button once the episodes are loaded.
+    if (S.isServer() && serie) return '<p class="small" role="status">Chargement des épisodes…</p>';
+    if (S.isServer()) return `${resumeActions(f.progress >= MIN_RESUME_MINUTES ? f.progress : 0)}${togetherButtonHTML()}`;
     if (!f.owned) return wishButtonHTML(Boolean(window.KinoWishlist?.forFilm(f.id)));
     if (serie && f.resumeAt) {
       return `<button class="btn btn-primary" type="button" data-play-ep="${f.resumeAt.season}:${f.resumeAt.episode}">${UI.ICONS.play} Reprendre · S${f.resumeAt.season} É${f.resumeAt.episode}</button>`;
     }
     if (serie) return `<button class="btn btn-primary" type="button" data-play-ep="1:1">${UI.ICONS.play} Regarder · S1 É1</button>`;
     return resumeActions(f.progress || 0);
+  }
+
+  /** « Regarder ensemble » (together.js): a shared session on this film, server films only. */
+  function togetherButtonHTML() {
+    if (!window.KinoTogether) return '';
+    return `<button class="btn together-start" type="button" data-together title="Pause, lecture et déplacements pour tout le monde, au même moment">Regarder ensemble</button>`;
+  }
+
+  async function startTogether(btn, f) {
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = 'Préparation de la séance…';
+    try {
+      await window.KinoTogether.start(f);
+    } catch (e) {
+      window.KinoTogether.notify(e.message || 'Impossible de lancer la séance.');
+    } finally {
+      btn.removeAttribute('aria-busy');
+      btn.textContent = 'Regarder ensemble';
+    }
   }
 
   /** « Se procurer » for a title not owned: adds it to the list, or takes it out. */
@@ -198,7 +235,10 @@
   }
 
   function metaLine(f, serie) {
-    const seasonsText = f.seasons ? `${f.seasons} saison${f.seasons > 1 ? 's' : ''}${f.episodes ? ` · ${f.seasons * f.episodes} épisodes` : ''}` : '';
+    // A server series counts its seasons once its episodes are loaded (pages-series.js): the server's own
+    // count can include the same season twice in an untidy library.
+    const seasonsText = f.seasons && !S.isServer()
+      ? `${f.seasons} saison${f.seasons > 1 ? 's' : ''}${f.episodes ? ` · ${f.seasons * f.episodes} épisodes` : ''}` : '';
     return (serie
       ? [S.years(f), esc(f.genre), seasonsText, S.ratingLabel(f)]
       : [S.years(f), esc(f.genre), f.runtime ? S.duration(f.runtime) : '', S.ratingLabel(f)]
@@ -310,6 +350,7 @@
         ${f.owned ? '' : `<p class="missing-note">Ce titre n'est pas dans ta collection. Kino le connaît grâce à la filmographie de ${esc(d.name)}.</p>`}
         <div class="actions"><div class="actions-play" id="film-play">${playActionsHTML(f)}</div>${personalHTML(f)}</div>
         <p class="personal-status" id="personal-status" role="status"></p>
+        ${f.owned ? `<a class="map-link" href="#/map/film/${esc(f.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte des liens avec le reste de ta collection</a>` : ''}
         ${factsHTML(f, d, serie)}
         ${techHTML(f)}
       </div>
@@ -405,6 +446,7 @@
         document.getElementById('seasons').innerHTML = seasonsHTML(current(), state.season);
       }
       if (btn.hasAttribute('data-wish')) toggleWish(btn, current());
+      if (btn.hasAttribute('data-together')) startTogether(btn, current());
     });
     syncWatchlist(id, pending);
     syncWish(current());
@@ -417,12 +459,17 @@
     const serie = S.kindOf(f) === 'serie';
     const others = d.id !== '_unknown' ? S.filmsOf(d.id).filter((o) => o.id !== f.id) : [];
     const state = { season: f.resumeAt ? f.resumeAt.season : 1 };
+    const serverSeries = serie && S.isServer() && Boolean(window.KinoSeriesPage);
 
     UI.page('library', `<div class="page">
       <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
       ${articleHTML(f, d, serie)}
       ${castHTML(f)}
-      ${serie && f.owned && f.episodes ? `<section class="section" aria-labelledby="eps-title">
+      ${serverSeries ? `<section class="section" aria-labelledby="eps-title">
+        <div class="section-head"><h2 id="eps-title">Épisodes</h2></div>
+        <div id="seasons"><p class="muted">Chargement des épisodes…</p></div>
+      </section>` : ''}
+      ${serie && !serverSeries && f.owned && f.episodes ? `<section class="section" aria-labelledby="eps-title">
         <div class="section-head"><h2 id="eps-title">Épisodes</h2></div>
         <div id="seasons">${seasonsHTML(f, state.season)}</div>
       </section>` : ''}
@@ -434,6 +481,7 @@
     S.setAmbient(f.color);
     bindEvents(id, state);
     fillRatings(f);
+    if (serverSeries) window.KinoSeriesPage.mount(f);
   }
 
   window.KinoFilmPage = { renderFilm };

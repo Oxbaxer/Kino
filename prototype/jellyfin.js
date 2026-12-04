@@ -237,7 +237,8 @@
     const color = blurhashColor(tag && item.ImageBlurHashes?.Primary?.[tag]) || '#3b3430';
     const people = item.People || [];
     const director = people.find((p) => p.Type === 'Director');
-    const format = formatOf(streams);
+    // A series has no streams of its own: its quality comes from one of its episodes (withSeriesDetails).
+    const format = item.Type === 'Series' ? '' : formatOf(streams);
     const position = item.UserData?.PlaybackPositionTicks || 0;
     const country = item.ProductionLocations?.[0];
     return {
@@ -276,6 +277,7 @@
         tech: techOf(streams, format),
         genres: item.Genres || [],
         played: Boolean(item.UserData?.Played),
+        lastPlayed: Date.parse(item.UserData?.LastPlayedDate || '') || 0,
         favorite: Boolean(item.UserData?.IsFavorite),
         playCount: item.UserData?.PlayCount || 0,
         media: mediaOf(streams),
@@ -294,7 +296,45 @@
     const res = await request(`/Items?${params}`);
     const mapped = (res.Items || []).map((it) => toTitle(it, session.url));
     const directors = new Map(mapped.map((m) => [m.director.id, m.director]));
-    return { directors: [...directors.values()], films: mapped.map((m) => m.title) };
+    return { directors: [...directors.values()], films: await withSeriesDetails(mapped.map((m) => m.title)) };
+  }
+
+  /** The streams of one episode of a series (its picture and sound), or [] when the server has none. */
+  async function sampleStreams(seriesId) {
+    const params = new URLSearchParams({
+      userId: session.userId, ParentId: seriesId, Recursive: 'true', IncludeItemTypes: 'Episode',
+      Limit: '1', Fields: 'MediaStreams',
+    });
+    const res = await request(`/Items?${params}`).catch(() => null);
+    return res?.Items?.[0]?.MediaStreams || [];
+  }
+
+  /**
+   * What a series needs beyond its own item: its quality (from one episode), the episode left in the
+   * middle (« Reprendre ») and the next one to watch (« À suivre »). A failure here leaves the series as it was.
+   */
+  async function withSeriesDetails(titles) {
+    const series = titles.filter((t) => t.kind === 'serie');
+    if (!series.length || !window.KinoSeries) return titles;
+    const user = encodeURIComponent(session.userId);
+    const [resume, nextUp, ...samples] = await Promise.all([
+      request(`/UserItems/Resume?userId=${user}&IncludeItemTypes=Episode&Fields=Path&Limit=200`).catch(() => null),
+      request(`/Shows/NextUp?userId=${user}&Fields=Path&EnableResumable=false&EnableRewatching=false&Limit=200`).catch(() => null),
+      ...series.map((s) => sampleStreams(s.id)),
+    ]);
+    const resumeAt = window.KinoSeries.resumeBySeries(resume?.Items || [], session.url);
+    const next = window.KinoSeries.nextUpBySeries(nextUp?.Items || [], session.url);
+    const streamsOf = new Map(series.map((s, i) => [s.id, samples[i]]));
+    return titles.map((t) => {
+      if (t.kind !== 'serie') return t;
+      const streams = streamsOf.get(t.id);
+      const format = streams.length ? formatOf(streams) : '';
+      return {
+        ...t, format, tech: techOf(streams, format), media: mediaOf(streams),
+        resumeAt: resumeAt.get(t.id) || null,
+        nextUp: next.get(t.id) || null,
+      };
+    });
   }
 
   /** Birth, death, birthplace and biography of a person, for the director page. */
@@ -321,6 +361,6 @@
 
   window.KinoServer = {
     loadSession, current, normalizeUrl, signIn, signOut, refreshMe, authorization, loadLibrary, loadPerson, webUrl, blurhashColor,
-    api,
+    api, deviceId,
   };
 })();

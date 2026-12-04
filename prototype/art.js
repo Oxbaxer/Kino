@@ -71,6 +71,9 @@
     film: 'Un film de', serie: 'Une série de', doc: 'Un documentaire de', anim: "Un film d'animation de",
   };
 
+  /** The disc format in the corner; none when it is not known (a series whose episodes have no streams). */
+  const badge = (film) => (FORMAT_LABEL[film.format] ? `<span class="cover-badge">${FORMAT_LABEL[film.format]}</span>` : '');
+
   /** Front cover of a title, generated from its colours and motif. */
   function coverHTML(film, director) {
     // IMDb / Rotten Tomatoes scores in the top-right corner (ratings.js), when the collector has them.
@@ -78,14 +81,14 @@
     if (film.poster) {
       return `<div class="cover cover--poster" style="--c:${film.color};--t:${film.ink}">
         <img src="${esc(film.poster)}" alt="" loading="lazy" decoding="async" draggable="false">
-        ${ratings}<span class="cover-badge">${FORMAT_LABEL[film.format]}</span>
+        ${ratings}${badge(film)}
       </div>`;
     }
     return `<div class="cover" style="--c:${film.color};--t:${film.ink}">
       <span class="cover-kicker">${KICKER[film.kind || 'film']} ${esc(surname(director))}</span>
       <span class="cover-title">${esc(film.title)}</span>
       <svg class="cover-art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${motif(film)}</svg>
-      <span class="cover-badge">${FORMAT_LABEL[film.format]}</span>
+      ${badge(film)}
     </div>`;
   }
 
@@ -99,7 +102,7 @@
         : `<svg class="spine-art" viewBox="18 18 64 64" aria-hidden="true">${motif(film)}</svg>`}
       <span class="spine-title" style="font-size:${size}cqw">${esc(film.title)}</span>
       <span class="spine-dir">${esc(surname(director))}</span>
-      <span class="spine-badge">${FORMAT_SHORT[film.format]}</span>
+      ${film.format ? `<span class="spine-badge">${FORMAT_SHORT[film.format]}</span>` : ''}
     </div>`;
   }
 

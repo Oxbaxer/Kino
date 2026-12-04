@@ -121,6 +121,7 @@
       sagas: () => (window.KinoSagasPage ? window.KinoSagasPage.renderList() : P.renderNotFound()),
       saga: () => (window.KinoSagasPage ? window.KinoSagasPage.renderSaga(arg) : P.renderNotFound()),
       person: () => (window.KinoPersonPage ? window.KinoPersonPage.render(arg) : P.renderNotFound()),
+      map: () => (window.KinoMapPage ? window.KinoMapPage.render(arg, parts[2]) : P.renderNotFound()),
       wishlist: () => (window.KinoWishlistPage ? window.KinoWishlistPage.render() : P.renderNotFound()),
       settings: P.renderSettings,
       admin: () => renderAdmin(parts),

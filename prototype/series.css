@@ -1,0 +1,74 @@
+/* Kino prototype: series episodes (pages-series.js) and the next episode in the player.
+   Theme tokens only, so all four themes follow. */
+
+.series-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 14px; }
+.series-count { margin: 0; }
+.series-shuffle, [data-series-shuffle] { display: inline-flex; align-items: center; gap: 8px; }
+
+.series-eps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.series-ep {
+  width: 100%; display: grid; grid-template-columns: 176px 1fr; gap: 16px; align-items: start;
+  padding: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; text-align: left;
+  background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--fg); font: inherit;
+}
+.series-ep:hover { border-color: var(--fg); }
+.series-ep:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.series-ep.is-current { border-color: var(--accent); }
+
+.series-ep-pic {
+  position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px;
+  background: var(--surface);
+}
+.series-ep-pic img { width: 100%; height: 100%; object-fit: cover; }
+.series-ep.is-seen .series-ep-pic img { opacity: .7; }
+.series-ep-pic-icon { display: grid; color: var(--accent); opacity: .8; }
+.series-ep-pic-icon svg { width: 32px; height: 32px; }
+.series-ep-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(0 0 0 / .5); }
+.series-ep-bar span { display: block; height: 100%; background: var(--accent); }
+
+.series-ep-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
+.series-ep-name { font-weight: 700; line-height: 1.25; }
+.series-ep-num { margin-right: 8px; font-family: var(--font-display); font-weight: 400; color: var(--accent); }
+.series-ep-meta { font-size: 13px; color: var(--muted); }
+.series-ep-seen { color: var(--fg); }
+.series-ep-now { color: var(--accent); font-weight: 600; }
+.series-ep-overview {
+  font-size: 14px; line-height: 1.4; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .series-ep { grid-template-columns: 112px 1fr; gap: 12px; }
+  .series-ep-overview { -webkit-line-clamp: 3; }
+}
+
+/* ---------- Player end card: the next episode ---------- */
+
+.player-action--next {
+  flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 22px;
+  text-transform: none; letter-spacing: 0; text-align: left;
+}
+.player-next-kicker { font-size: calc(var(--pl-small) - 1px); letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.player-next-count { font-variant-numeric: tabular-nums; }
+.player-next-title { font-size: var(--pl-text, 16px); font-weight: 700; }
+
+/* ---------- Seen / not seen ---------- */
+
+.series-tools-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-series-mark-season] { display: inline-flex; align-items: center; gap: 8px; }
+.series-status { margin: 0; }
+.series-status:not(:empty) { margin-top: 10px; }
+
+.series-ep-row { position: relative; }
+.series-ep-main { padding-right: 48px; }
+.series-ep-mark {
+  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 50%; cursor: pointer; color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.series-ep-mark svg { opacity: .45; }
+.series-ep-mark:hover { border-color: var(--fg); color: var(--fg); }
+.series-ep-mark:hover svg { opacity: 1; }
+.series-ep-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.series-ep-mark[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.series-ep-mark[aria-pressed="true"] svg { opacity: 1; }

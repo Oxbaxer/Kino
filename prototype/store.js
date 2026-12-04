@@ -37,6 +37,7 @@
   const SECTIONS = [
     { id: 'kind:film', label: 'Films', desc: 'Tous tes films, les derniers ajoutés en premier.' },
     { id: 'resume', label: 'Reprendre', desc: 'Les films et épisodes commencés.' },
+    { id: 'nextup', label: 'À suivre', desc: 'Le prochain épisode de chaque série que tu as commencée.' },
     { id: 'top', label: 'Les plus vus chez toi', desc: 'Les titres que tu as le plus regardés, du plus vu au moins vu.' },
     { id: 'kind:serie', label: 'Séries', desc: 'Tes séries, en coffrets.' },
     { id: 'kind:doc', label: 'Documentaires', desc: 'Tes documentaires.' },
@@ -48,7 +49,7 @@
     { id: 'mood:family', label: 'En famille', desc: 'Des titres tous publics, à regarder avec les enfants.' },
   ];
   const DEFAULT_HOME = [
-    { id: 'kind:film', on: true }, { id: 'resume', on: true }, { id: 'top', on: true }, { id: 'kind:serie', on: true },
+    { id: 'kind:film', on: true }, { id: 'resume', on: true }, { id: 'nextup', on: true }, { id: 'top', on: true }, { id: 'kind:serie', on: true },
     { id: 'kind:doc', on: true }, { id: 'kind:anim', on: true }, { id: 'recent', on: false },
     { id: 'mood:week', on: true }, { id: 'mood:unseen', on: true }, { id: 'mood:short', on: true }, { id: 'mood:family', on: true },
   ];
@@ -179,7 +180,12 @@
       return label === 'Tous publics' || Boolean(age && Number(age[1]) <= FAMILY_MAX_AGE);
     },
   };
-  const resumeItems = () => owned().filter((f) => f.progress || f.resumeAt);
+  /** Titles left in the middle, the most recently watched first (a series: its episode in progress). */
+  const lastWatched = (f) => f.resumeAt?.lastPlayed || f.lastPlayed || 0;
+  const resumeItems = () => owned().filter((f) => f.progress || f.resumeAt)
+    .sort((a, b) => lastWatched(b) - lastWatched(a));
+  /** Series with a next episode to watch, the last watched first; those in « Reprendre » are already there. */
+  const nextUpItems = () => owned().filter((f) => f.nextUp && !f.resumeAt).sort((a, b) => a.nextUp.rank - b.nextUp.rank);
 
   function duration(min) {
     const h = Math.floor(min / 60);
@@ -250,7 +256,7 @@
     setLibrary, updateDirector, updateFilm, isServer,
     KINDS, SECTIONS, THEMES, PROFILES,
     state, shelfMemory, load, save, kindOf, genresOf, profile, allowed, visible, owned, filmsOf,
-    sectionItems, resumeItems, duration, years, origLine, ratingLabel, lifespan, normalize, techInfo,
+    sectionItems, resumeItems, nextUpItems, duration, years, origLine, ratingLabel, lifespan, normalize, techInfo,
     applyLook, setAmbient, nav, go,
   };
 })();

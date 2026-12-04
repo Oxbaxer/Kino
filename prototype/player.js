@@ -21,6 +21,7 @@
   const RETRIES = 3;
   const RETRY_GAP_MS = 5000;
   const JUMP_SECONDS = 10;
+  const NEXT_COUNTDOWN_SECONDS = 10;
   const MIN_RESUME_SECONDS = 120;
   // Jellyfin defaults: below 5 % the resume point is dropped, above 90 % the title counts as watched.
   const MIN_RESUME_RATIO = 0.05;
@@ -53,6 +54,8 @@
   }
   function cancel(name) { clearTimeout(p.timers[name]); delete p.timers[name]; }
   const state = () => p.root.dataset.state;
+  /** Where the audio and subtitle choices are remembered: per film, or per series for an episode. */
+  const trackKey = () => p.film.trackKey || p.film.id;
   const audioTrack = () => p.info?.audioTracks.find((t) => t.index === p.audioIndex) || null;
   const subtitleTrack = (index) => p.info?.subtitleTracks.find((t) => t.index === index) || null;
   const isBurnIn = (index) => !!subtitleTrack(index)?.needsBurnIn;
@@ -107,7 +110,7 @@
       info: null, session: null, hls: null, hlsRecovered: false, loadId: 0,
       audioIndex: null, subChoice: -1, subActive: -1, burned: -1,
       trackEl: null, trackFor: null, trackToken: 0, blobUrl: null,
-      pendingSeek: null, startAt: 0, played: false, closing: false, recovering: false, lostAt: 0,
+      pendingSeek: null, startAt: 0, played: false, closing: false, recovering: false, lostAt: 0, group: null, groupReady: false, next: null,
       panelOpen: false, dialog: null, overBar: false, tabbed: false, peek: false, scrubbing: false,
       lastSecond: -1, lastMinute: -1, rippleSide: null, rippleTotal: 0, lastTap: null, pointerType: '', skipClickUntil: 0,
     };
@@ -295,11 +298,14 @@
   }
 
   function togglePlay() {
+    // Watching together: the group decides, and its command comes back to every player (together.js).
+    if (p.group) { p.group.request(p.video.paused || state() === 'ended' ? 'play' : 'pause'); return; }
     if (state() === 'ended') { restart(); return; }
     if (p.video.paused) { play(); announce('Lecture'); } else { p.video.pause(); announce('Pause'); }
   }
 
   function restart() {
+    if (p.group) { p.group.request('seek', 0); return; }
     p.video.currentTime = 0;
     setState('playing');
     play();
@@ -309,6 +315,12 @@
   function seekTo(seconds) {
     const dur = duration();
     const t = clamp(seconds, 0, dur ? dur - 0.5 : seconds);
+    if (p.group) { p.group.request('seek', t); return; }
+    localSeek(t);
+  }
+
+  /** Moves this player only (the group's seek commands land here too). */
+  function localSeek(t) {
     p.video.currentTime = t;
     p.lastSecond = -1;
     if (state() === 'ended') setState('paused');
@@ -367,8 +379,21 @@
     const s = p.session;
     if (!s || s.stopped) return;
     s.stopped = true;
-    if (s.started) PB.reportStopped(s.info, PB.secondsToTicks(at)).catch(noop);
+    const stopped = s.started ? PB.reportStopped(s.info, PB.secondsToTicks(at)).catch(noop) : null;
     if (s.info.mode === 'transcode') PB.stopTranscode(s.info.playSessionId).catch(noop);
+    return stopped;
+  }
+
+  /**
+   * After an episode: once the server knows where it stopped, the series learns its new place
+   * (« Reprendre », « À suivre » on the home page).
+   */
+  function syncSeries(film, stopped) {
+    if (!film.episode || !window.KinoSeries) return;
+    Promise.resolve(stopped)
+      .then(() => window.KinoSeries.sync(film.seriesId))
+      .then(() => window.KinoPages?.refreshHome())
+      .catch(noop);
   }
 
   function endSession(info) {
@@ -419,6 +444,12 @@
     if (!p.hls) p.pendingSeek = null;
     setSeekRange();
     applyTextSubtitle();
+    if (p.group && !p.groupReady) {
+      // A shared session opens paused: the group starts everyone at the same instant.
+      p.groupReady = true;
+      if (state() === 'opening') { cancel('slow'); setState('paused'); finishLaunch(); }
+      p.group.loaded(GROUP_API);
+    }
   }
 
   function effectiveSubtitle() {
@@ -437,7 +468,7 @@
     stopReports(at);
     p.session = { info, started: false, stopped: false };
     p.info = info;
-    if (p.audioIndex == null) adoptTracks(info, T.readPrefs().films[p.film.id] || {});
+    if (p.audioIndex == null) adoptTracks(info, T.readPrefs().films[trackKey()] || {});
     if (info.mode === 'transcode' && state() === 'opening') setLoaderLabel(LABELS.preparing);
     p.burned = sub !== -1 && info.subtitleTracks.some((t) => t.index === sub && t.needsBurnIn) ? sub : -1;
     p.els.transcode.hidden = info.mode !== 'transcode';
@@ -449,7 +480,7 @@
 
   async function start(at) {
     const ctx = p;
-    const memory = T.readPrefs().films[p.film.id] || {};
+    const memory = T.readPrefs().films[trackKey()] || {};
     // Ask for the remembered tracks straight away, including a forced subtitle shown under "Aucun" (memory.r).
     const requestedSub = memory.r ?? memory.s ?? -1;
     try {
@@ -469,9 +500,9 @@
       if (sameRequest) {
         p.burned = sub;
         p.els.transcode.hidden = info.mode !== 'transcode';
-        await attach(info, at, true);
+        await attach(info, at, !p.group);
       } else {
-        await loadSource({ at, audio: p.audioIndex, sub, autoplay: true });
+        await loadSource({ at, audio: p.audioIndex, sub, autoplay: !p.group });
       }
     } catch (e) {
       if (ctx === p) handleError(e, at);
@@ -567,7 +598,7 @@
     const index = Number(option.dataset.index);
     const kind = option.dataset.kind;
     if (kind === 'audio') selectAudio(index); else selectSubtitle(index);
-    T.rememberFilm(p.film.id, { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
+    T.rememberFilm(trackKey(), { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
     renderPanel();
     paintTracksButton();
     focusOption(kind, index);
@@ -690,6 +721,7 @@
   }
 
   function onWaiting() {
+    p.group?.buffering(true);
     if (state() !== 'playing') return;
     later('buffer', () => {
       if (!p.video.paused) {
@@ -701,6 +733,7 @@
   }
 
   function onCanPlay() {
+    p.group?.buffering(false);
     cancel('buffer');
     if (state() === 'buffering' && !p.dialog) setState(p.video.paused ? 'paused' : 'playing');
   }
@@ -716,7 +749,52 @@
     closePanel();
     setState('ended');
     report();
+    if (offerNext()) return;
     p.root.querySelector('[data-player="leave"]')?.focus({ preventScroll: true });
+  }
+
+  // ---------- Next episode ----------
+
+  /**
+   * At the end of an episode: « Épisode suivant », started by itself after a countdown unless the
+   * viewer goes to another button of the end card. Returns false when there is no next episode.
+   */
+  function offerNext() {
+    const actions = p.root.querySelector('.player-endcard-actions');
+    if (!p.next || p.group || !actions) return false;
+    actions.querySelector('[data-player="next"]')?.remove();   // watched again to the end
+    actions.querySelector('.player-action--primary')?.classList.remove('player-action--primary');
+    actions.insertAdjacentHTML('afterbegin', `<button class="player-action player-action--primary player-action--next" type="button" data-player="next">
+      <span class="player-next-kicker">Épisode suivant<span class="player-next-count"></span></span>
+      <span class="player-next-title"></span></button>`);
+    const btn = actions.querySelector('[data-player="next"]');
+    btn.querySelector('.player-next-title').textContent = p.next.label;
+    const count = btn.querySelector('.player-next-count');
+    let left = NEXT_COUNTDOWN_SECONDS;
+    const tick = () => {
+      if (left <= 0) { playNext(); return; }
+      count.textContent = ` dans ${left} s`;
+      left -= 1;
+      later('next', tick, 1000);
+    };
+    tick();
+    // Any other choice stops the countdown: another button, a click elsewhere, a key other than Enter.
+    const stop = () => { cancel('next'); count.textContent = ''; };
+    const onNext = (e) => Boolean(e.target.closest?.('[data-player="next"]'));
+    on(actions, 'focusin', (e) => { if (!onNext(e)) stop(); });
+    on(p.root, 'pointerdown', (e) => { if (!onNext(e)) stop(); });
+    on(window, 'keydown', (e) => { if (!(onNext(e) && (e.key === 'Enter' || e.key === ' '))) stop(); }, true);
+    btn.focus({ preventScroll: true });
+    announce(`Épisode suivant dans ${NEXT_COUNTDOWN_SECONDS} secondes : ${p.next.label}. Entrée pour le lancer maintenant.`);
+    return true;
+  }
+
+  function playNext() {
+    if (!p?.next) return;
+    const { next } = p;
+    cancel('next');
+    close({ external: true });
+    next.open();
   }
 
   function bindVideo() {
@@ -735,12 +813,41 @@
     on(v, 'volumechange', paintVolume);
   }
 
+  // ---------- Watching together (together.js) ----------
+
+  /** What a shared session may do to this player. Commands from the group act on this player only. */
+  const GROUP_API = {
+    isOpen: () => Boolean(p),
+    position: () => (p ? position() : 0),
+    isPaused: () => !p || p.video.paused,
+    play: () => { if (p) play(); },
+    pause: () => { if (p) p.video.pause(); },
+    seek: (seconds) => { if (p) { localSeek(clamp(seconds, 0, duration() || seconds)); } },
+    announce: (text) => { if (p) announce(text); },
+    /** The « Ensemble » badge in the top bar: text and the leave button's handler. */
+    setBadge: (text) => {
+      const badge = p?.root.querySelector('.player-group-label');
+      if (badge) badge.textContent = text;
+    },
+    close: () => close(),
+  };
+
+  function addGroupBadge() {
+    const top = p.root.querySelector('.player-top');
+    if (!top) return;
+    const badge = document.createElement('div');
+    badge.className = 'player-group';
+    badge.innerHTML = '<span class="player-group-label">Ensemble</span><button class="player-group-leave" type="button">Quitter la séance</button>';
+    top.appendChild(badge);
+    on(badge.querySelector('button'), 'click', () => close());
+  }
+
   // ---------- Input (player-input.js) ----------
 
   const INPUT_API = {
     on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
     close: () => close(), openPanel, closePanel, focusOption, toggleFullscreen, toggleMute, setVolume, seekTo,
-    position, duration, restart, retry, selectTrack,
+    position, duration, restart, retry, selectTrack, playNext,
   };
 
   function bindControls() {
@@ -781,10 +888,20 @@
     if (!ctx.played || !dur) return 0;
     const ratio = at / dur;
     const resume = ended || ratio >= WATCHED_RATIO || ratio < MIN_RESUME_RATIO ? 0 : at;
-    const updated = { progress: Math.round(resume / 60), positionTicks: PB.secondsToTicks(resume) };
+    const updated = { progress: Math.round(resume / 60), positionTicks: PB.secondsToTicks(resume), lastPlayed: Date.now() };
+    // An episode: its series keeps where the viewer stopped, for « Reprendre » on the home page.
+    const ep = ctx.film.episode;
+    const seriesUpdate = ep && window.KinoSeries
+      ? { resumeAt: window.KinoSeries.resumeAtOf({ ...ep, played: false }, updated.positionTicks, Date.now()) } : null;
     S.setLibrary({
       directors: S.directors,
-      films: S.films.map((f) => (f.id === ctx.film.id ? { ...f, ...updated } : f)),
+      films: S.films.map((f) => {
+        if (f.id === ctx.film.id) return { ...f, ...updated };
+        if (seriesUpdate && f.id === ctx.film.seriesId && (seriesUpdate.resumeAt || f.resumeAt?.episodeId === ep.id)) {
+          return { ...f, ...seriesUpdate };
+        }
+        return f;
+      }),
     });
     return resume;
   }
@@ -807,7 +924,8 @@
     ctx.closing = true;
     const at = position();
     const ended = state() === 'ended';
-    stopReports();
+    const stopped = stopReports();
+    ctx.group?.closed();
     teardown(ctx);
     if (S.state.overlay?.close === ctx.overlayClose) S.state.overlay = null;
     p = null;
@@ -815,6 +933,7 @@
     if (app) app.inert = false;
     document.documentElement.classList.remove('player-open');
     const resume = saveProgress(ctx, at, ended);
+    syncSeries(ctx.film, stopped);
     if (!external) returnToFilmPage(ctx, resume);
     exitAnimation(ctx.root, ctx.video);
   }
@@ -828,17 +947,21 @@
   /**
    * Opens the player on a film and starts playback.
    * @param {object} film a Kino title from the server library
-   * @param {{restart?: boolean, sourceEl?: Element|null}} [options]
-   *   restart: start from the beginning; sourceEl: the film page's `.film-cover .thumb`, flown in at launch
+   * @param {{restart?: boolean, sourceEl?: Element|null, startAt?: number, group?: object, next?: object}} [options]
+   *   restart: start from the beginning; sourceEl: the film page's `.film-cover .thumb`, flown in at launch;
+   *   startAt: seconds (a shared session's position); group: a shared session (together.js), opens paused;
+   *   next: the episode after this one, { label, open() }, offered at the end (pages-series.js)
    */
-  function open(film, { restart: fromStart = false, sourceEl = null } = {}) {
+  function open(film, { restart: fromStart = false, sourceEl = null, startAt = null, group = null, next = null } = {}) {
     if (p) close({ external: true });
     const host = document.createElement('div');
     host.innerHTML = V.template(film, S.dirById[film.dir]);
     const root = host.firstElementChild;
     root.querySelector('.player-launch-cover').style.animation = 'none';
     p = createContext(film, root, document.activeElement);
-    p.startAt = startSeconds(film, fromStart);
+    p.startAt = startAt != null ? Math.max(0, startAt) : startSeconds(film, fromStart);
+    p.group = group;
+    p.next = next;
     p.overlayClose = () => close({ external: true });
     S.state.overlay = { type: 'player', opener: p.opener, close: p.overlayClose, ownsKeys: true };
     document.body.appendChild(root);
@@ -848,6 +971,7 @@
     requestFullscreen();
     launch(sourceEl);
     bindControls();
+    if (group) addGroupBadge();
     restoreVolume();
     setLoaderLabel(LABELS.loading);
     root.focus({ preventScroll: true });

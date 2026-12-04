@@ -18,7 +18,7 @@
   // Controller functions, set by bind().
   let on; let later; let cancel; let state; let togglePlay; let jump; let showChrome; let hideChrome; let scheduleHide;
   let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusOption; let toggleFullscreen;
-  let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack;
+  let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let playNext;
 
   // ---------- Keyboard and remote ----------
 
@@ -248,6 +248,7 @@
     'close-panel': () => closePanel(),
     restart: () => restart(),
     retry: () => retry(),
+    next: () => playNext(),
   };
 
   function onClick(e) {
@@ -267,7 +268,7 @@
     ({
       on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close,
       openPanel, closePanel, focusOption, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
-      restart, retry, selectTrack,
+      restart, retry, selectTrack, playNext,
     } = api);
     const { root, els } = p;
     on(window, 'keydown', onKeyDown, true);

@@ -170,5 +170,6 @@
   }
 
   // A failed load must not be cached: loadList only stores a complete result.
-  window.KinoSagasPage = { renderList, renderSaga };
+  // loadList is also read by the map of links (pages-map.js) for « Même saga ».
+  window.KinoSagasPage = { renderList, renderSaga, loadList };
 })();

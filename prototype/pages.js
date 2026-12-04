@@ -8,6 +8,7 @@
   const { mountShelf } = window.KinoShelf;
   const { state } = S;
   const openTitle = (f) => S.go(`#/film/${f.id}`);
+  const TICKS_PER_MINUTE = 600_000_000;
 
   function shelf(el, items, opts) {
     return mountShelf(el, items, { directors: S.dirById, onOpen: openTitle, ...opts });
@@ -39,11 +40,25 @@
   // ---------- Home: one shelf per category chosen in Réglages ----------
 
   function resumeSection(items) {
+    // Where a title stopped: { pct, left }. A server series knows its episode (« S2 É6 · reste 12 min »);
+    // a demo series only its season and episode numbers.
+    const where = (f) => {
+      const at = S.kindOf(f) === 'serie' ? f.resumeAt : null;
+      if (at?.episodeId) {
+        const minutes = Math.round(Math.max(0, at.runtimeTicks - at.positionTicks) / TICKS_PER_MINUTE);
+        return {
+          pct: at.runtimeTicks ? (at.positionTicks / at.runtimeTicks) * 100 : 0,
+          left: `${at.label} · reste ${S.duration(Math.max(1, minutes))}`,
+        };
+      }
+      if (at && f.episodes) return { pct: (at.episode / f.episodes) * 100, left: `Saison ${at.season} · Épisode ${at.episode}` };
+      return { pct: (f.progress / (f.runtime || f.progress)) * 100, left: `Reste ${S.duration(f.runtime - f.progress)}` };
+    };
     const card = (f) => {
-      const serie = S.kindOf(f) === 'serie' && f.resumeAt && f.episodes;
-      const pct = serie ? (f.resumeAt.episode / f.episodes) * 100 : (f.progress / (f.runtime || f.progress)) * 100;
-      const left = serie ? `Saison ${f.resumeAt.season} · Épisode ${f.resumeAt.episode}` : `Reste ${S.duration(f.runtime - f.progress)}`;
-      return `<a class="resume-card" href="#/film/${f.id}">${UI.thumb(f)}
+      const { pct, left } = where(f);
+      // A server series resumes its episode straight away (bindResume); the link is the way without script.
+      const ep = f.resumeAt?.episodeId ? ` data-resume-ep="${esc(f.resumeAt.episodeId)}" aria-label="Reprendre ${esc(f.title)}, ${esc(left)}"` : '';
+      return `<a class="resume-card" href="#/film/${f.id}"${ep}>${UI.thumb(f)}
         <div><h3>${esc(f.title)}</h3>
           <div class="progress" role="progressbar" aria-label="Progression" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
           <p class="small">${left}</p></div></a>`;
@@ -54,6 +69,35 @@
     </section>`;
   }
 
+  /** « À suivre »: the next episode of each series under way; a click plays it (bindResume). */
+  function nextUpSection(items) {
+    const card = (f) => {
+      const next = f.nextUp;
+      const what = `${next.label}${next.name ? ` · ${next.name}` : ''}`;
+      return `<a class="resume-card" href="#/film/${f.id}" data-resume-ep="${esc(next.episodeId)}" aria-label="Regarder ${esc(f.title)}, ${esc(what)}">${UI.thumb(f)}
+        <div><h3>${esc(f.title)}</h3>
+          <p class="small">${esc(what)}</p>
+          <p class="small muted">Épisode suivant${next.runtime ? ` · ${S.duration(next.runtime)}` : ''}</p></div></a>`;
+    };
+    return `<section class="row page-pad" aria-labelledby="nextup-title">
+      <div class="row-head"><h2 id="nextup-title">À suivre</h2></div>
+      <div class="resume-list">${items.map(card).join('')}</div>
+    </section>`;
+  }
+
+  /** A click on a series in « Reprendre » or « À suivre » plays its episode, from where it stopped (pages-series.js). */
+  function bindResume() {
+    document.querySelectorAll('[data-resume-ep]').forEach((card) => card.addEventListener('click', (e) => {
+      const series = S.films.find((f) => `#/film/${f.id}` === card.getAttribute('href'));
+      if (!series || !window.KinoSeriesPage) return;
+      e.preventDefault();
+      card.setAttribute('aria-busy', 'true');
+      window.KinoSeriesPage.resume(series, card.dataset.resumeEp)
+        .catch(() => S.go(`#/film/${series.id}`))
+        .finally(() => card.removeAttribute('aria-busy'));
+    }));
+  }
+
   function renderHome() {
     const mounts = [];
     let heroDone = false;
@@ -62,6 +106,10 @@
       if (id === 'resume') {
         const items = S.resumeItems();
         return items.length ? resumeSection(items) : '';
+      }
+      if (id === 'nextup') {
+        const items = S.nextUpItems();
+        return items.length ? nextUpSection(items) : '';
       }
       const items = S.sectionItems(id);
       if (!items.length) return '';
@@ -95,6 +143,7 @@
       });
     });
     if (!mounts.length) S.setAmbient(null);
+    bindResume();
   }
 
   // ---------- Directors ----------
@@ -146,6 +195,7 @@
     UI.page('directors', `<div class="page">
       <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
       <header class="director-head" id="director-head" style="margin-top:24px">${directorHead(d, fs.length, mine)}</header>
+      ${mine ? `<a class="map-link" href="#/map/person/${esc(id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a>` : ''}
     </div>
     <section class="row" aria-labelledby="filmo-title">
       <div class="row-head page-pad"><h2 id="filmo-title">Filmographie</h2></div>
@@ -409,8 +459,20 @@
   const { renderFilm } = window.KinoFilmPage;
   const { renderLibrary } = window.KinoLibraryPage;
 
+  /**
+   * The home page again when its data changed behind it (a series synced after the player closed),
+   * keeping the focus on the same card when it is still there.
+   */
+  function refreshHome() {
+    if (location.hash !== '#/home' || state.overlay) return;
+    const focused = document.activeElement?.closest?.('[data-resume-ep], a[href]');
+    const href = focused?.getAttribute('href');
+    renderHome();
+    if (href) document.querySelector(`#main a[href="${CSS.escape(href)}"]`)?.focus({ preventScroll: true });
+  }
+
   window.KinoPages = {
-    renderProfiles, renderHome, renderLibrary, renderFilm, renderDirector, renderDirectors, renderSettings, renderNotFound,
+    refreshHome, renderProfiles, renderHome, renderLibrary, renderFilm, renderDirector, renderDirectors, renderSettings, renderNotFound,
     renderConnect, renderLoading,
   };
 })();

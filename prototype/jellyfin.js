@@ -1,0 +1,261 @@
+// Kino: connection to a Kino / Jellyfin server.
+// Signs in, loads the library and turns server items into the shape the pages use.
+(function () {
+  'use strict';
+
+  const CLIENT = 'Kino';
+  const VERSION = '0.1.0';
+  const SESSION_KEY = 'kino-server';
+  const DEVICE_KEY = 'kino-device';
+  const TICKS_PER_MINUTE = 600000000;
+  const UHD_MIN_WIDTH = 3000;
+  const HD_MIN_WIDTH = 1200;
+
+  const COUNTRIES = {
+    'United States': 'États-Unis', 'United States of America': 'États-Unis', 'United Kingdom': 'Royaume-Uni',
+    France: 'France', Germany: 'Allemagne', Italy: 'Italie', Spain: 'Espagne', Japan: 'Japon',
+    'South Korea': 'Corée du Sud', Korea: 'Corée du Sud', China: 'Chine', 'Hong Kong': 'Hong Kong',
+    Canada: 'Canada', Belgium: 'Belgique', Switzerland: 'Suisse', Australia: 'Australie',
+    'New Zealand': 'Nouvelle-Zélande', Mexico: 'Mexique', Brazil: 'Brésil', Argentina: 'Argentine',
+    Sweden: 'Suède', Denmark: 'Danemark', Norway: 'Norvège', Finland: 'Finlande', Ireland: 'Irlande',
+    Netherlands: 'Pays-Bas', Poland: 'Pologne', Russia: 'Russie', India: 'Inde', Iran: 'Iran', Taiwan: 'Taïwan',
+  };
+  const LANG_CODES = {
+    fra: 'fr', fre: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', jpn: 'ja', kor: 'ko',
+    chi: 'zh', zho: 'zh', por: 'pt', rus: 'ru', dut: 'nl', nld: 'nl', swe: 'sv', dan: 'da', nor: 'no',
+    fin: 'fi', pol: 'pl', ara: 'ar', hin: 'hi', heb: 'he', tur: 'tr', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs',
+  };
+  const AUDIO_CODECS = {
+    ac3: 'Dolby Digital', eac3: 'Dolby Digital+', truehd: 'Dolby TrueHD', dts: 'DTS', aac: 'AAC',
+    flac: 'FLAC', mp3: 'MP3', opus: 'Opus', pcm_s16le: 'PCM', pcm_s24le: 'PCM',
+  };
+  const RANGES = {
+    HDR10: 'HDR10', HDR10Plus: 'HDR10+', HLG: 'HLG', DOVI: 'Dolby Vision',
+    DOVIWithHDR10: 'Dolby Vision · HDR10', DOVIWithHLG: 'Dolby Vision · HLG', DOVIWithSDR: 'Dolby Vision',
+  };
+  const BASE83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
+
+  // ---------- Session ----------
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+  }
+  function writeJSON(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
+    } catch { /* storage unavailable: the session lasts until the page closes */ }
+  }
+
+  function deviceId() {
+    const saved = readJSON(DEVICE_KEY);
+    if (typeof saved === 'string') return saved;
+    const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^\w-]/g, '');
+    writeJSON(DEVICE_KEY, id);
+    return id;
+  }
+
+  let session = null;
+  function loadSession() {
+    const s = readJSON(SESSION_KEY);
+    session = s && typeof s.url === 'string' && typeof s.token === 'string' && typeof s.userId === 'string' ? s : null;
+    return session;
+  }
+  const current = () => session;
+
+  function authHeader(token) {
+    const parts = [`Client="${CLIENT}"`, 'Device="Navigateur"', `DeviceId="${deviceId()}"`, `Version="${VERSION}"`];
+    if (token) parts.push(`Token="${token}"`);
+    return `MediaBrowser ${parts.join(', ')}`;
+  }
+
+  /** Turns what the user typed ("192.168.1.20:8096", "http://nas/") into a clean base URL, or null. */
+  function normalizeUrl(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return null;
+    try {
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+      return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+    } catch { return null; }
+  }
+
+  class ServerError extends Error {
+    constructor(message, kind) { super(message); this.kind = kind; }
+  }
+
+  async function request(path, { method = 'GET', body, token = session?.token, base = session?.url } = {}) {
+    let res;
+    try {
+      res = await fetch(`${base}${path}`, {
+        method,
+        headers: { Authorization: authHeader(token), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new ServerError('Impossible de joindre le serveur à cette adresse. Vérifie qu’il est bien démarré.', 'network');
+    }
+    if (res.status === 401) throw new ServerError('Session refusée par le serveur.', 'auth');
+    if (!res.ok) throw new ServerError(`Le serveur a répondu par une erreur (${res.status}).`, 'server');
+    return res.status === 204 ? null : res.json();
+  }
+
+  async function signIn(address, username, password) {
+    const url = normalizeUrl(address);
+    if (!url) throw new ServerError('Adresse du serveur invalide.', 'input');
+    if (!username.trim()) throw new ServerError('Indique ton nom d’utilisateur.', 'input');
+    let info;
+    try {
+      info = await request('/System/Info/Public', { base: url, token: null });
+    } catch (e) {
+      throw e.kind === 'network' ? e : new ServerError('Cette adresse ne répond pas comme un serveur Kino.', 'server');
+    }
+    let auth;
+    try {
+      auth = await request('/Users/AuthenticateByName', {
+        method: 'POST', base: url, token: null, body: { Username: username.trim(), Pw: password },
+      });
+    } catch (e) {
+      throw e.kind === 'auth' ? new ServerError('Nom d’utilisateur ou mot de passe incorrect.', 'auth') : e;
+    }
+    session = {
+      url, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || 'Kino',
+    };
+    writeJSON(SESSION_KEY, session);
+    return session;
+  }
+
+  async function signOut() {
+    const s = session;
+    session = null;
+    writeJSON(SESSION_KEY, null);
+    if (s) { try { await request('/Sessions/Logout', { method: 'POST', base: s.url, token: s.token }); } catch { /* already signed out */ } }
+  }
+
+  // ---------- Mapping server items to Kino titles ----------
+
+  /** Average colour of a BlurHash (its first component), as #rrggbb. */
+  function blurhashColor(hash) {
+    if (typeof hash !== 'string' || hash.length < 6) return null;
+    let v = 0;
+    for (const ch of hash.slice(2, 6)) {
+      const d = BASE83.indexOf(ch);
+      if (d < 0) return null;
+      v = v * 83 + d;
+    }
+    return `#${v.toString(16).padStart(6, '0')}`;
+  }
+  function inkFor(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return lum > 0.55 ? '#141210' : '#f4efe6';
+  }
+
+  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
+  function langName(code) {
+    if (!code || code === 'und') return '';
+    const short = LANG_CODES[code] || code;
+    let name = short;
+    try { name = langNames ? langNames.of(short) : short; } catch { /* unknown code: keep it */ }
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  const unique = (list) => [...new Set(list.filter(Boolean))];
+
+  function techOf(streams, format) {
+    const video = streams.find((s) => s.Type === 'Video');
+    const edition = [
+      { '4K': '4K UHD', BD: 'HD 1080p', DVD: 'SD' }[format],
+      RANGES[video?.VideoRangeType],
+      video?.Codec ? video.Codec.toUpperCase() : '',
+    ].filter(Boolean).join(' · ');
+    const audio = unique(streams.filter((s) => s.Type === 'Audio').map((s) => [
+      langName(s.Language) || 'Piste', s.ChannelLayout, AUDIO_CODECS[s.Codec] ? `(${AUDIO_CODECS[s.Codec]})` : '',
+    ].filter(Boolean).join(' '))).join(' · ');
+    const subs = unique(streams.filter((s) => s.Type === 'Subtitle').map((s) => langName(s.Language))).join(', ');
+    return { edition: edition || 'Inconnue', audio: audio || 'Inconnu', subs: subs || 'Aucun' };
+  }
+
+  function formatOf(streams) {
+    const width = streams.find((s) => s.Type === 'Video')?.Width || 0;
+    if (width >= UHD_MIN_WIDTH) return '4K';
+    return width >= HD_MIN_WIDTH ? 'BD' : 'DVD';
+  }
+
+  function kindOf(item) {
+    if (item.Type === 'Series') return 'serie';
+    const genres = (item.Genres || []).map((g) => g.toLowerCase());
+    if (genres.includes('animation')) return 'anim';
+    if (genres.some((g) => g.startsWith('document'))) return 'doc';
+    return 'film';
+  }
+
+  const UNKNOWN_DIRECTOR = { id: '_unknown', name: 'Réalisateur inconnu', country: '', original: '', born: null, died: null, bio: '', regulars: [] };
+
+  function toTitle(item, base) {
+    const streams = item.MediaStreams || [];
+    const tag = item.ImageTags?.Primary;
+    const color = blurhashColor(tag && item.ImageBlurHashes?.Primary?.[tag]) || '#3b3430';
+    const people = item.People || [];
+    const director = people.find((p) => p.Type === 'Director');
+    const format = formatOf(streams);
+    const position = item.UserData?.PlaybackPositionTicks || 0;
+    const country = item.ProductionLocations?.[0];
+    return {
+      title: {
+        id: item.Id,
+        kind: kindOf(item),
+        title: item.Name,
+        original: item.OriginalTitle && item.OriginalTitle !== item.Name ? item.OriginalTitle : '',
+        script: '',
+        country: country ? COUNTRIES[country] || country : '',
+        year: item.ProductionYear || (item.PremiereDate ? new Date(item.PremiereDate).getFullYear() : 0),
+        yearEnd: item.EndDate ? new Date(item.EndDate).getFullYear() : null,
+        genre: item.Genres?.[0] || '',
+        runtime: Math.round((item.RunTimeTicks || 0) / TICKS_PER_MINUTE),
+        dir: director ? director.Id : UNKNOWN_DIRECTOR.id,
+        cast: people.filter((p) => p.Type === 'Actor').slice(0, 3).map((p) => p.Name),
+        motif: 'sun', color, ink: inkFor(color),
+        format, owned: true,
+        rating: item.OfficialRating || '',
+        added: Date.parse(item.DateCreated) || 0,
+        progress: position && !item.UserData?.Played ? Math.round(position / TICKS_PER_MINUTE) : 0,
+        positionTicks: position && !item.UserData?.Played ? position : 0,
+        seasons: item.Type === 'Series' ? item.ChildCount || 0 : 0,
+        episodes: 0,
+        synopsis: item.Overview || '',
+        poster: tag ? `${base}/Items/${encodeURIComponent(item.Id)}/Images/Primary?tag=${encodeURIComponent(tag)}&fillHeight=900&quality=90` : null,
+        tech: techOf(streams, format),
+      },
+      director: director ? { ...UNKNOWN_DIRECTOR, id: director.Id, name: director.Name } : UNKNOWN_DIRECTOR,
+    };
+  }
+
+  /** Loads every film and series the signed-in user can see, as { directors, films }. */
+  async function loadLibrary() {
+    const params = new URLSearchParams({
+      userId: session.userId, Recursive: 'true', IncludeItemTypes: 'Movie,Series',
+      Fields: 'Overview,Genres,People,OriginalTitle,DateCreated,MediaStreams,ChildCount,ProductionLocations,OfficialRating',
+      EnableImageTypes: 'Primary', ImageTypeLimit: '1', SortBy: 'DateCreated', SortOrder: 'Descending',
+    });
+    const res = await request(`/Items?${params}`);
+    const mapped = (res.Items || []).map((it) => toTitle(it, session.url));
+    const directors = new Map(mapped.map((m) => [m.director.id, m.director]));
+    return { directors: [...directors.values()], films: mapped.map((m) => m.title) };
+  }
+
+  /** Birth, death, birthplace and biography of a person, for the director page. */
+  async function loadPerson(id) {
+    const p = await request(`/Items/${encodeURIComponent(id)}?userId=${encodeURIComponent(session.userId)}`);
+    const place = p.ProductionLocations?.[0] || '';
+    const placeCountry = place.split(',').pop().trim();
+    return {
+      born: p.PremiereDate ? new Date(p.PremiereDate).getFullYear() : null,
+      died: p.EndDate ? new Date(p.EndDate).getFullYear() : null,
+      country: placeCountry ? COUNTRIES[placeCountry] || placeCountry : '',
+      bio: p.Overview || '',
+    };
+  }
+
+  /** Page of a title in the server's own web interface (used for playback until Kino has its player). */
+  const webUrl = (id) => `${session.url}/web/#/details?id=${encodeURIComponent(id)}`;
+
+  window.KinoServer = { loadSession, current, normalizeUrl, signIn, signOut, loadLibrary, loadPerson, webUrl, blurhashColor };
+})();

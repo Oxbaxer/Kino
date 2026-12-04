@@ -62,6 +62,7 @@
   }
 
   function surname(director) {
+    if (!director || director.id === '_unknown') return '';
     const parts = director.name.split(' ');
     return parts[parts.length - 1];
   }
@@ -72,6 +73,12 @@
 
   /** Front cover of a title, generated from its colours and motif. */
   function coverHTML(film, director) {
+    if (film.poster) {
+      return `<div class="cover cover--poster" style="--c:${film.color};--t:${film.ink}">
+        <img src="${esc(film.poster)}" alt="" loading="lazy" decoding="async" draggable="false">
+        <span class="cover-badge">${FORMAT_LABEL[film.format]}</span>
+      </div>`;
+    }
     return `<div class="cover" style="--c:${film.color};--t:${film.ink}">
       <span class="cover-kicker">${KICKER[film.kind || 'film']} ${esc(surname(director))}</span>
       <span class="cover-title">${esc(film.title)}</span>
@@ -85,7 +92,9 @@
     const len = film.title.length;
     const size = len > 26 ? 22 : len > 21 ? 25 : len > 16 ? 29 : len > 12 ? 33 : 37;
     return `<div class="spine" style="--c:${film.color};--t:${film.ink}">
-      <svg class="spine-art" viewBox="18 18 64 64" aria-hidden="true">${motif(film)}</svg>
+      ${film.poster
+        ? `<img class="spine-art" src="${esc(film.poster)}" alt="" loading="lazy" decoding="async" draggable="false">`
+        : `<svg class="spine-art" viewBox="18 18 64 64" aria-hidden="true">${motif(film)}</svg>`}
       <span class="spine-title" style="font-size:${size}cqw">${esc(film.title)}</span>
       <span class="spine-dir">${esc(surname(director))}</span>
       <span class="spine-badge">${FORMAT_SHORT[film.format]}</span>

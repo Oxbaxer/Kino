@@ -156,6 +156,12 @@ button { font: inherit; color: inherit; }
   font-family: var(--font-spine); font-size: 5cqw; font-weight: 600; letter-spacing: .04em; background: var(--c);
 }
 
+/* Real poster from the server */
+.cover--poster { padding: 0; }
+.cover--poster::after { display: none; }
+.cover--poster img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+img.spine-art { object-fit: cover; object-position: center 30%; border-radius: 2px; }
+
 .spine {
   position: relative; width: 100%; height: 100%;
   display: flex; flex-direction: column; align-items: center; gap: 6cqw;
@@ -407,6 +413,20 @@ main { display: block; }
 .profile-name { font-size: 14px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 .profile-tag { position: absolute; right: -4px; bottom: 4px; padding: 2px 8px; border-radius: 999px; background: var(--fg); color: var(--bg); font-family: var(--font-ui); font-size: 11px; font-weight: 700; }
 
+/* ---------- Server sign-in ---------- */
+
+.demo-note { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; color: var(--muted); }
+.connect-form { display: flex; flex-direction: column; gap: 16px; width: min(420px, 100%); text-align: left; }
+.connect-form .btn { justify-content: center; }
+.connect-form > a { align-self: center; min-height: 44px; display: inline-flex; align-items: center; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+.field input {
+  min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); font: inherit; font-weight: 400; font-size: 16px;
+}
+.field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.form-error { margin: 0; min-height: 1.5em; color: var(--accent); font-size: 14px; }
+
 /* ---------- Overlays ---------- */
 
 .overlay { position: fixed; inset: 0; z-index: 50; overflow: auto; }
@@ -422,18 +442,18 @@ main { display: block; }
 .pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; }
 .pill:hover { border-color: var(--fg); }
 
-.player { background: #000; color: #f2ede4; display: flex; flex-direction: column; }
-.player-screen { flex: 1; display: flex; align-items: center; justify-content: center; }
-.player-screen svg { width: min(55vh, 60vw); height: auto; }
-.player-bar { padding: 24px 40px 32px; background: linear-gradient(transparent, rgba(0, 0, 0, .9)); }
-.player-bar h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 32px; }
-.player .small { color: inherit; }
-.player .progress { height: 5px; margin: 16px 0 8px; background: rgba(255, 255, 255, .25); }
-.player .progress span { background: #f2ede4; }
-.player-times { display: flex; justify-content: space-between; font-size: 13px; opacity: .8; }
-.player-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.player-controls .icon-btn { border-color: rgba(255, 255, 255, .35); }
-.player-note { margin: 16px 0 0; font-size: 12px; opacity: .7; }
+.demo-player { background: #000; color: #f2ede4; display: flex; flex-direction: column; }
+.demo-player-screen { flex: 1; display: flex; align-items: center; justify-content: center; }
+.demo-player-screen svg { width: min(55vh, 60vw); height: auto; }
+.demo-player-bar { padding: 24px 40px 32px; background: linear-gradient(transparent, rgba(0, 0, 0, .9)); }
+.demo-player-bar h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 32px; }
+.demo-player .small { color: inherit; }
+.demo-player .progress { height: 5px; margin: 16px 0 8px; background: rgba(255, 255, 255, .25); }
+.demo-player .progress span { background: #f2ede4; }
+.demo-player-times { display: flex; justify-content: space-between; font-size: 13px; opacity: .8; }
+.demo-player-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.demo-player-controls .icon-btn { border-color: rgba(255, 255, 255, .35); }
+.demo-player-note { margin: 16px 0 0; font-size: 12px; opacity: .7; }
 
 /* ---------- Responsive ---------- */
 

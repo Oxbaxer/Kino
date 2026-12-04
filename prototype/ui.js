@@ -52,8 +52,10 @@
 
   // ---------- Overlays ----------
 
+  /** Closes the open overlay. An overlay with its own close() (the real player) closes itself. */
   function closeOverlay() {
     if (!S.state.overlay) return;
+    if (typeof S.state.overlay.close === 'function') { S.state.overlay.close(); return; }
     const { opener } = S.state.overlay;
     document.getElementById('overlay-root').innerHTML = '';
     S.state.overlay = null;
@@ -89,30 +91,36 @@
     input.focus();
   }
 
-  /** Mock player. `episode` is { season, episode } for a series. */
-  function openPlayer(f, { restart = false, episode = null } = {}) {
+  /**
+   * Plays a title. On a server, the real player (KinoPlayer); in the demo, a mock player.
+   * @param {object} f the title
+   * @param {{restart?: boolean, episode?: {season:number, episode:number}|null, sourceEl?: Element|null}} [options]
+   *   episode: demo series only; sourceEl: the film page's cover, flown in by the real player's launch
+   */
+  function openPlayer(f, { restart = false, episode = null, sourceEl = null } = {}) {
+    if (S.isServer() && window.KinoPlayer) { window.KinoPlayer.open(f, { restart, sourceEl }); return; }
     S.state.overlay = { type: 'player', opener: document.activeElement };
     const d = S.dirById[f.dir];
     const at = restart ? 0 : (episode ? 0 : f.progress || 0);
     const tech = S.techInfo(f);
     const sub = episode ? `Saison ${episode.season} · Épisode ${episode.episode}` : `${esc(d.name)} · ${f.year}`;
     const root = document.getElementById('overlay-root');
-    root.innerHTML = `<div class="overlay player" role="dialog" aria-modal="true" aria-label="Lecteur : ${esc(f.title)}">
-      <div class="player-screen" style="background:${f.color}">
+    root.innerHTML = `<div class="overlay demo-player" role="dialog" aria-modal="true" aria-label="Lecteur : ${esc(f.title)}">
+      <div class="demo-player-screen" style="background:${f.color}">
         <svg viewBox="0 0 100 100" aria-hidden="true">${motif(f)}</svg>
       </div>
-      <div class="player-bar">
+      <div class="demo-player-bar">
         <h2>${esc(f.title)}</h2>
         <p class="small" style="color:inherit;opacity:.75">${sub}</p>
         <div class="progress"><span style="width:${(at / f.runtime) * 100}%"></span></div>
-        <div class="player-times"><span>${S.duration(at)}</span><span>${S.duration(f.runtime)}</span></div>
-        <div class="player-controls">
+        <div class="demo-player-times"><span>${S.duration(at)}</span><span>${S.duration(f.runtime)}</span></div>
+        <div class="demo-player-controls">
           <button class="icon-btn" type="button" data-pause>${ICONS.pause}<span>Pause</span></button>
           <button class="icon-btn" type="button">Audio : ${esc(tech.audio)}</button>
           <button class="icon-btn" type="button">Sous-titres : Français</button>
           <button class="icon-btn" type="button" data-close>${ICONS.close}<span>Fermer</span></button>
         </div>
-        <p class="player-note">Prototype : aucune vidéo n'est lue. <kbd>Échap</kbd> pour fermer.</p>
+        <p class="demo-player-note">Prototype : aucune vidéo n'est lue. <kbd>Échap</kbd> pour fermer.</p>
       </div>
     </div>`;
     const pause = root.querySelector('[data-pause]');

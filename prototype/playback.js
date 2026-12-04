@@ -1,0 +1,384 @@
+// Kino: video playback against a Kino / Jellyfin server.
+// Asks the server how to play a title (direct or transcoded), reports progress so resume points
+// and "watched" status stay in sync, and loads hls.js when the browser cannot play HLS natively.
+(function () {
+  'use strict';
+
+  // Must match jellyfin.js: the access token is bound to this client, version and device.
+  const CLIENT = 'Kino';
+  const VERSION = '0.1.0';
+  const DEVICE_KEY = 'kino-device';
+
+  const TICKS_PER_SECOND = 10000000; // 1 tick = 100 ns
+  const DEFAULT_MAX_BITRATE = 120000000;
+  const STEREO = 2;
+  const SURROUND = 6;
+
+  const HLS_VERSION = '1.7.4';
+  const HLS_URL = `https://cdn.jsdelivr.net/npm/hls.js@${HLS_VERSION}/dist/hls.min.js`;
+  // sha384 of the file above; its sha256 matches the hash jsDelivr publishes for this version.
+  const HLS_INTEGRITY = 'sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg';
+
+  const MIME_TYPES = {
+    mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska',
+  };
+  const HLS_MIME = 'application/x-mpegURL';
+
+  const LANG_CODES = {
+    fra: 'fr', fre: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', jpn: 'ja', kor: 'ko',
+    chi: 'zh', zho: 'zh', por: 'pt', rus: 'ru', dut: 'nl', nld: 'nl', swe: 'sv', dan: 'da', nor: 'no',
+    fin: 'fi', pol: 'pl', ara: 'ar', hin: 'hi', heb: 'he', tur: 'tr', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs',
+  };
+  const AUDIO_CODECS = {
+    ac3: 'Dolby Digital', eac3: 'Dolby Digital+', truehd: 'Dolby TrueHD', dts: 'DTS', aac: 'AAC',
+    flac: 'FLAC', mp3: 'MP3', opus: 'Opus', vorbis: 'Vorbis', pcm_s16le: 'PCM', pcm_s24le: 'PCM',
+  };
+  const SUBTITLE_CODECS = {
+    subrip: 'SRT', srt: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT', vtt: 'VTT', mov_text: 'Texte',
+    pgssub: 'PGS', dvdsub: 'DVD', dvbsub: 'DVB', vobsub: 'VobSub',
+  };
+  const CHANNEL_LABELS = { 1: 'Mono', 2: 'Stéréo', 6: '5.1', 8: '7.1' };
+  const IMAGE_SUBTITLES = ['pgssub', 'pgs', 'dvdsub', 'dvbsub', 'vobsub', 'sub'];
+  const PLAYBACK_ERRORS = {
+    NotAllowed: 'Le serveur n’autorise pas la lecture de ce titre pour ce compte.',
+    NoCompatibleStream: 'Aucun flux compatible avec cet appareil n’a pu être préparé.',
+    RateLimitExceeded: 'Le débit maximal autorisé par le serveur est dépassé.',
+  };
+
+  // ---------- Session and requests (minimal equivalents of jellyfin.js internals) ----------
+
+  class ServerError extends Error {
+    constructor(message, kind) { super(message); this.kind = kind; }
+  }
+
+  function deviceId() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null');
+      if (typeof saved === 'string') return saved;
+    } catch { /* storage unavailable */ }
+    return 'kino-navigateur';
+  }
+
+  /** The signed-in session, or a ServerError if there is none. */
+  function session() {
+    const s = window.KinoServer?.current();
+    if (!s) throw new ServerError('Connecte-toi à ton serveur pour lancer la lecture.', 'auth');
+    return s;
+  }
+
+  function authHeader(token) {
+    return `MediaBrowser Client="${CLIENT}", Device="Navigateur", DeviceId="${deviceId()}", Version="${VERSION}", Token="${token}"`;
+  }
+
+  async function request(path, { method = 'GET', body, keepalive = false } = {}) {
+    const s = session();
+    let res;
+    try {
+      res = await fetch(`${s.url}${path}`, {
+        method,
+        keepalive,
+        headers: { Authorization: authHeader(s.token), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new ServerError('Impossible de joindre le serveur. Vérifie qu’il est bien démarré.', 'network');
+    }
+    if (res.status === 401) throw new ServerError('Session refusée par le serveur.', 'auth');
+    if (!res.ok) throw new ServerError(`Le serveur a répondu par une erreur (${res.status}).`, 'server');
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  /**
+   * Turns a server-relative URL into an absolute one carrying the access token.
+   * Uses the "ApiKey" parameter: "api_key" is ignored unless the server enables legacy authorization.
+   */
+  function absoluteUrl(pathOrUrl) {
+    const s = session();
+    const isAbsolute = /^https?:\/\//i.test(pathOrUrl);
+    const u = new URL(isAbsolute ? pathOrUrl : `${s.url}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`);
+    // Never hand the token to another host (an external subtitle or stream URL).
+    if (u.origin !== new URL(s.url).origin) return u.href;
+    if (!u.searchParams.has('ApiKey') && !u.searchParams.has('api_key')) u.searchParams.set('ApiKey', s.token);
+    return u.href;
+  }
+
+  // ---------- Ticks ----------
+
+  /** @param {number} ticks @returns {number} seconds */
+  const ticksToSeconds = (ticks) => (Number(ticks) || 0) / TICKS_PER_SECOND;
+  /** @param {number} seconds @returns {number} whole ticks */
+  const secondsToTicks = (seconds) => Math.max(0, Math.round((Number(seconds) || 0) * TICKS_PER_SECOND));
+
+  // ---------- Browser capabilities ----------
+
+  function mseSupports(type) {
+    try { return typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type); } catch { return false; }
+  }
+
+  /** What this browser can decode, probed once. */
+  function capabilities() {
+    const hdr = typeof matchMedia === 'function' && matchMedia('(dynamic-range: high)').matches;
+    return {
+      hevc: mseSupports('video/mp4; codecs="hvc1.2.4.L153.B0"'),
+      av1: mseSupports('video/mp4; codecs="av01.0.08M.08"'),
+      vp9: mseSupports('video/mp4; codecs="vp09.00.10.08"') || mseSupports('video/webm; codecs="vp9"'),
+      ac3: mseSupports('audio/mp4; codecs="ac-3"'),
+      eac3: mseSupports('audio/mp4; codecs="ec-3"'),
+      hdr,
+    };
+  }
+
+  // ---------- Device profile ----------
+
+  function codecProfiles(caps) {
+    const hdrRanges = caps.hdr ? 'SDR|HDR10|HDR10Plus|HLG' : 'SDR';
+    const range = (codec, value) => ({
+      Type: 'Video', Codec: codec,
+      Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: value, IsRequired: false }],
+    });
+    return [
+      {
+        Type: 'Video', Codec: 'h264',
+        Conditions: [
+          { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
+          { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '52', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
+        ],
+      },
+      range('hevc', hdrRanges), range('vp9', hdrRanges), range('av1', hdrRanges),
+    ];
+  }
+
+  function transcodingProfiles(caps, maxChannels) {
+    const hlsAudio = ['aac', ...(caps.ac3 ? ['ac3'] : []), ...(caps.eac3 ? ['eac3'] : [])].join(',');
+    const hls = {
+      Type: 'Video', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: String(maxChannels),
+      MinSegments: '1', BreakOnNonKeyFrames: true,
+    };
+    if (caps.hevc) {
+      return [{ ...hls, Container: 'mp4', VideoCodec: 'hevc,h264', AudioCodec: hlsAudio }];
+    }
+    return [{ ...hls, Container: 'ts', VideoCodec: 'h264', AudioCodec: hlsAudio }];
+  }
+
+  /** A DeviceProfile for a modern desktop or Android Chrome browser. */
+  function deviceProfile(maxBitrate) {
+    const caps = capabilities();
+    const maxChannels = caps.ac3 || caps.eac3 ? SURROUND : STEREO;
+    const mp4Video = ['h264', ...(caps.hevc ? ['hevc'] : []), ...(caps.vp9 ? ['vp9'] : []), ...(caps.av1 ? ['av1'] : [])];
+    const webmVideo = ['vp8', ...(caps.vp9 ? ['vp9'] : []), ...(caps.av1 ? ['av1'] : [])];
+    const mp4Audio = ['aac', 'mp3', 'opus', 'flac', ...(caps.ac3 ? ['ac3'] : []), ...(caps.eac3 ? ['eac3'] : [])];
+    return {
+      Name: `${CLIENT} ${VERSION}`,
+      MaxStreamingBitrate: maxBitrate,
+      MaxStaticBitrate: maxBitrate,
+      DirectPlayProfiles: [
+        { Container: 'mp4,m4v', Type: 'Video', VideoCodec: mp4Video.join(','), AudioCodec: mp4Audio.join(',') },
+        { Container: 'webm', Type: 'Video', VideoCodec: webmVideo.join(','), AudioCodec: 'vorbis,opus' },
+      ],
+      TranscodingProfiles: transcodingProfiles(caps, maxChannels),
+      ContainerProfiles: [],
+      CodecProfiles: codecProfiles(caps),
+      SubtitleProfiles: [
+        { Format: 'vtt', Method: 'External' },
+        ...IMAGE_SUBTITLES.map((format) => ({ Format: format, Method: 'Encode' })),
+      ],
+    };
+  }
+
+  // ---------- Track labels ----------
+
+  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
+  function langName(code) {
+    if (!code || code === 'und') return '';
+    const short = LANG_CODES[code] || code;
+    let name = short;
+    try { name = langNames ? langNames.of(short) : short; } catch { /* unknown code: keep it */ }
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  function audioTrack(stream) {
+    const channels = stream.Channels || 0;
+    const label = [
+      langName(stream.Language) || 'Piste inconnue',
+      AUDIO_CODECS[stream.Codec] || (stream.Codec || '').toUpperCase(),
+      CHANNEL_LABELS[channels] || (channels ? `${channels} canaux` : ''),
+    ].filter(Boolean).join(' · ');
+    return {
+      index: stream.Index, label, lang: stream.Language || '', codec: stream.Codec || '', channels, isDefault: !!stream.IsDefault,
+    };
+  }
+
+  function subtitleTrack(stream) {
+    const codec = (stream.Codec || '').toLowerCase();
+    const isImage = stream.IsTextSubtitleStream === false || IMAGE_SUBTITLES.includes(codec);
+    const extra = [stream.IsForced && 'forcés', stream.IsHearingImpaired && 'SME'].filter(Boolean).join(', ');
+    const base = [langName(stream.Language) || 'Sous-titres', SUBTITLE_CODECS[codec] || codec.toUpperCase()]
+      .filter(Boolean).join(' · ');
+    const label = extra ? `${base} (${extra})` : base;
+    const isExternal = stream.DeliveryMethod === 'External' && !!stream.DeliveryUrl;
+    return {
+      index: stream.Index, label, lang: stream.Language || '',
+      isExternal, vttUrl: isExternal ? absoluteUrl(stream.DeliveryUrl) : null,
+      isDefault: !!stream.IsDefault, needsBurnIn: isImage || stream.DeliveryMethod === 'Encode',
+    };
+  }
+
+  // ---------- Playback info ----------
+
+  function playbackError(code) {
+    return new ServerError(PLAYBACK_ERRORS[code] || 'Ce titre ne peut pas être lu sur cet appareil.', 'playback');
+  }
+
+  function directUrl(itemId, source) {
+    const params = new URLSearchParams({ Static: 'true', mediaSourceId: source.Id, deviceId: deviceId() });
+    if (source.ETag) params.set('Tag', source.ETag);
+    if (source.LiveStreamId) params.set('LiveStreamId', source.LiveStreamId);
+    return absoluteUrl(`/Videos/${encodeURIComponent(itemId)}/stream.${source.Container}?${params}`);
+  }
+
+  /** Picks direct play or the server's transcoding URL for one media source. */
+  function streamFor(itemId, source) {
+    if (source.SupportsDirectPlay && MIME_TYPES[source.Container]) {
+      return { mode: 'direct', url: directUrl(itemId, source), mimeType: MIME_TYPES[source.Container], isHls: false };
+    }
+    if (source.SupportsTranscoding && source.TranscodingUrl) {
+      const isHls = source.TranscodingSubProtocol === 'hls';
+      return {
+        mode: 'transcode', url: absoluteUrl(source.TranscodingUrl), isHls,
+        mimeType: isHls ? HLS_MIME : MIME_TYPES[source.TranscodingContainer] || 'video/mp4',
+      };
+    }
+    return null;
+  }
+
+  function toChapters(item) {
+    return (item?.Chapters || []).map((c) => ({ startTicks: c.StartPositionTicks || 0, name: c.Name || '' }));
+  }
+
+  /**
+   * Asks the server how this browser should play a title.
+   * @param {string} itemId
+   * @param {{startTicks?: number, audioIndex?: number, subtitleIndex?: number, maxBitrate?: number}} [options]
+   *   subtitleIndex -1 turns subtitles off.
+   */
+  async function getPlaybackInfo(itemId, {
+    startTicks = 0, audioIndex, subtitleIndex, mediaSourceId = itemId, maxBitrate = DEFAULT_MAX_BITRATE,
+  } = {}) {
+    const s = session();
+    const id = encodeURIComponent(itemId);
+    const body = {
+      // The server applies AudioStreamIndex / SubtitleStreamIndex only to the media source named here.
+      UserId: s.userId, MediaSourceId: mediaSourceId, StartTimeTicks: startTicks, MaxStreamingBitrate: maxBitrate,
+      DeviceProfile: deviceProfile(maxBitrate),
+      EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
+      AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AutoOpenLiveStream: true,
+      AlwaysBurnInSubtitleWhenTranscoding: false,
+      ...(audioIndex != null ? { AudioStreamIndex: audioIndex } : {}),
+      ...(subtitleIndex != null ? { SubtitleStreamIndex: subtitleIndex } : {}),
+    };
+    const [res, item] = await Promise.all([
+      request(`/Items/${id}/PlaybackInfo?userId=${encodeURIComponent(s.userId)}`, { method: 'POST', body }),
+      // Chapters are optional: a failure here must not block playback.
+      request(`/Items/${id}?userId=${encodeURIComponent(s.userId)}`).catch(() => null),
+    ]);
+    if (res?.ErrorCode) throw playbackError(res.ErrorCode);
+    const source = res?.MediaSources?.[0];
+    const stream = source && streamFor(itemId, source);
+    if (!stream) throw playbackError(null);
+    const streams = source.MediaStreams || [];
+    return {
+      itemId,
+      playSessionId: res.PlaySessionId,
+      mediaSourceId: source.Id,
+      liveStreamId: source.LiveStreamId || null,
+      ...stream,
+      playMethod: stream.mode === 'direct' ? 'DirectPlay' : 'Transcode',
+      audioTracks: streams.filter((st) => st.Type === 'Audio').map(audioTrack),
+      subtitleTracks: streams.filter((st) => st.Type === 'Subtitle').map(subtitleTrack),
+      durationTicks: source.RunTimeTicks || item?.RunTimeTicks || 0,
+      chapters: toChapters(item),
+    };
+  }
+
+  // ---------- Reporting ----------
+
+  function reportBody(info, positionTicks, extra = {}) {
+    return {
+      ItemId: info.itemId, MediaSourceId: info.mediaSourceId, PlaySessionId: info.playSessionId,
+      ...(info.liveStreamId ? { LiveStreamId: info.liveStreamId } : {}),
+      PositionTicks: Math.max(0, Math.round(positionTicks || 0)),
+      ...extra,
+    };
+  }
+
+  /** Tells the server playback started (POST /Sessions/Playing). */
+  function reportStart(info, positionTicks) {
+    return request('/Sessions/Playing', {
+      method: 'POST',
+      body: reportBody(info, positionTicks, { CanSeek: true, IsPaused: false, PlayMethod: info.playMethod }),
+    });
+  }
+
+  /** Periodic position report; drives the resume point (POST /Sessions/Playing/Progress). */
+  function reportProgress(info, { positionTicks, isPaused = false, audioIndex, subtitleIndex } = {}) {
+    return request('/Sessions/Playing/Progress', {
+      method: 'POST',
+      body: reportBody(info, positionTicks, {
+        CanSeek: true, IsPaused: isPaused, PlayMethod: info.playMethod,
+        ...(audioIndex != null ? { AudioStreamIndex: audioIndex } : {}),
+        ...(subtitleIndex != null ? { SubtitleStreamIndex: subtitleIndex } : {}),
+      }),
+    });
+  }
+
+  /** Final report; the server marks the title watched past its threshold (POST /Sessions/Playing/Stopped). */
+  function reportStopped(info, positionTicks) {
+    return request('/Sessions/Playing/Stopped', {
+      method: 'POST', keepalive: true, body: reportBody(info, positionTicks),
+    });
+  }
+
+  /** Kills the server-side encoder for a play session (DELETE /Videos/ActiveEncodings). */
+  function stopTranscode(playSessionId) {
+    const params = new URLSearchParams({ deviceId: deviceId(), playSessionId });
+    return request(`/Videos/ActiveEncodings?${params}`, { method: 'DELETE', keepalive: true });
+  }
+
+  // ---------- hls.js ----------
+
+  /** True when this HLS stream needs hls.js because the video element cannot play it natively. */
+  function needsHlsLibrary(info, video) {
+    return !!info?.isHls && !video.canPlayType('application/vnd.apple.mpegurl');
+  }
+
+  let hlsPromise = null;
+  /** Loads hls.js once from jsDelivr (pinned version, subresource integrity); resolves to window.Hls. */
+  function loadHlsLibrary() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (hlsPromise) return hlsPromise;
+    hlsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = HLS_URL;
+      script.integrity = HLS_INTEGRITY;
+      script.crossOrigin = 'anonymous';
+      script.async = true;
+      script.onload = () => (window.Hls ? resolve(window.Hls)
+        : reject(new ServerError('Le lecteur vidéo n’a pas pu démarrer.', 'player')));
+      script.onerror = () => {
+        hlsPromise = null;
+        script.remove();
+        reject(new ServerError('Impossible de charger le lecteur vidéo. Vérifie ta connexion à Internet.', 'network'));
+      };
+      document.head.appendChild(script);
+    });
+    return hlsPromise;
+  }
+
+  window.KinoPlayback = {
+    getPlaybackInfo, reportStart, reportProgress, reportStopped, stopTranscode,
+    needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError,
+  };
+})();

@@ -2,9 +2,22 @@
 (function () {
   'use strict';
 
-  const { directors, films } = window.KINO_DATA;
-  const filmById = Object.fromEntries(films.map((f) => [f.id, f]));
-  const dirById = Object.fromEntries(directors.map((d) => [d.id, d]));
+  // The library on display: the demo data, or the signed-in server's library.
+  let lib = { directors: [], films: [], filmById: {}, dirById: {} };
+  function setLibrary({ directors, films }) {
+    lib = {
+      directors, films,
+      filmById: Object.fromEntries(films.map((f) => [f.id, f])),
+      dirById: Object.fromEntries(directors.map((d) => [d.id, d])),
+    };
+  }
+  setLibrary(window.KINO_DATA);
+  /** Merges details loaded later (a director's bio, dates…) into the library. */
+  function updateDirector(id, details) {
+    const d = { ...lib.dirById[id], ...details };
+    setLibrary({ directors: lib.directors.map((x) => (x.id === id ? d : x)), films: lib.films });
+    return d;
+  }
 
   const KINDS = [
     { id: 'film', label: 'Films' },
@@ -42,6 +55,7 @@
   ];
 
   const state = {
+    source: 'demo',   // 'demo' or 'server'
     theme: 'velours', ambient: true, profile: null, home: DEFAULT_HOME,
     libView: 'shelf', kind: 'all', decade: 'all', format: 'all', overlay: null,
   };
@@ -74,12 +88,21 @@
   // ---------- Data helpers ----------
 
   const kindOf = (f) => f.kind || 'film';
-  const profile = () => PROFILES.find((p) => p.id === state.profile);
-  const allowed = (f) => !profile()?.kids || f.rating === 'TP';
+  const isServer = () => state.source === 'server';
+  /** Current viewer: a demo profile, or the signed-in server user. */
+  function profile() {
+    if (isServer()) {
+      const s = window.KinoServer.current();
+      return s ? { id: s.userId, name: s.userName, color: 'var(--accent)', server: true } : undefined;
+    }
+    return PROFILES.find((p) => p.id === state.profile);
+  }
+  // On a server, parental controls are applied by the server itself.
+  const allowed = (f) => isServer() || !profile()?.kids || f.rating === 'TP';
   const visible = (list) => list.filter(allowed);
-  const owned = () => visible(films.filter((f) => f.owned));
+  const owned = () => visible(lib.films.filter((f) => f.owned));
   const byAdded = (a, b) => b.added - a.added;
-  const filmsOf = (dirId) => visible(films.filter((f) => f.dir === dirId)).sort((a, b) => a.year - b.year);
+  const filmsOf = (dirId) => visible(lib.films.filter((f) => f.dir === dirId)).sort((a, b) => a.year - b.year);
 
   function sectionItems(id) {
     if (id === 'recent') return owned().sort(byAdded).slice(0, 20);
@@ -94,24 +117,37 @@
     return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
   }
   function years(f) {
+    if (!f.year) return '';
     return kindOf(f) === 'serie' ? `${f.year}–${f.yearEnd ?? ''}` : String(f.year);
   }
   function origLine(f) {
-    return f.original ? `${f.original}${f.script ? ' / ' + f.script : ''}` : dirById[f.dir].country;
+    if (f.original) return `${f.original}${f.script ? ' / ' + f.script : ''}`;
+    return f.country || lib.dirById[f.dir]?.country || '';
   }
+  /** "Tous publics", "−12 ans"… from demo ratings ("TP", "-12") and server ones ("FR-12", "PG-13"). */
   function ratingLabel(f) {
-    return f.rating === 'TP' ? 'Tous publics' : `${f.rating.replace('-', '−')} ans`;
+    if (!f.rating) return '';
+    if (f.rating === 'TP' || /^(FR-)?(U|TP|0|ALL|G)$/i.test(f.rating)) return 'Tous publics';
+    const age = f.rating.match(/(\d{1,2})$/);
+    return age ? `−${age[1]} ans` : f.rating;
+  }
+  /** "1950–2012", "né en 1970" or "" when the dates are unknown. */
+  function lifespan(d) {
+    if (!d.born) return '';
+    return d.died ? `${d.born}–${d.died}` : `né en ${d.born}`;
   }
   function normalize(text) {
     return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   }
   function techInfo(f) {
-    const lang = dirById[f.dir].lang;
+    if (f.tech) return f.tech;
+    const lang = lib.dirById[f.dir].lang;
+    const subs = 'Français, anglais';
     if (f.format === '4K') {
-      return { edition: `4K UHD · HDR10${f.year >= 2019 ? ' · Dolby Vision' : ''}`, audio: `${lang} Dolby Atmos (TrueHD 7.1)` };
+      return { edition: `4K UHD · HDR10${f.year >= 2019 ? ' · Dolby Vision' : ''}`, audio: `${lang} Dolby Atmos (TrueHD 7.1)`, subs };
     }
-    if (f.format === 'DVD') return { edition: 'DVD · 576p', audio: `${lang} Dolby Digital 2.0` };
-    return { edition: 'Blu-ray · 1080p', audio: `${lang} DTS-HD MA ${f.year < 1975 ? '1.0' : '2.0'}` };
+    if (f.format === 'DVD') return { edition: 'DVD · 576p', audio: `${lang} Dolby Digital 2.0`, subs };
+    return { edition: 'Blu-ray · 1080p', audio: `${lang} DTS-HD MA ${f.year < 1975 ? '1.0' : '2.0'}`, subs };
   }
 
   // ---------- Look ----------
@@ -134,9 +170,14 @@
   }
 
   window.KinoStore = {
-    directors, films, filmById, dirById, KINDS, SECTIONS, THEMES, PROFILES,
+    get directors() { return lib.directors; },
+    get films() { return lib.films; },
+    get filmById() { return lib.filmById; },
+    get dirById() { return lib.dirById; },
+    setLibrary, updateDirector, isServer,
+    KINDS, SECTIONS, THEMES, PROFILES,
     state, shelfMemory, load, save, kindOf, profile, allowed, visible, owned, filmsOf,
-    sectionItems, resumeItems, duration, years, origLine, ratingLabel, normalize, techInfo,
+    sectionItems, resumeItems, duration, years, origLine, ratingLabel, lifespan, normalize, techInfo,
     applyLook, setAmbient, nav, go,
   };
 })();

@@ -1,0 +1,860 @@
+// Kino player: plays a title from a Kino / Jellyfin server.
+// Behaviour: docs/design/player-ux.md. Look and motion: docs/design/player-visual.md (markup in player-view.js).
+// One player at a time; every listener, timer and frame loop belongs to the open context and dies with it.
+(function () {
+  'use strict';
+
+  const S = window.KinoStore;
+  const PB = window.KinoPlayback;
+  const V = window.KinoPlayerView;
+  const T = window.KinoPlayerTracks;
+
+  const LAUNCH_MS = 700;
+  const EXIT_SAFETY_MS = 650;
+  const HIDE_MS = 3000;
+  const OPENING_CARD_MS = 4000;
+  const BUFFERING_DELAY_MS = 2000;
+  const SLOW_OPENING_MS = 10000;
+  const REPORT_EVERY_MS = 10000;
+  const SEEK_REPORT_DELAY_MS = 1000;
+  const RIPPLE_HOLD_MS = 650;
+  const RETRIES = 3;
+  const RETRY_GAP_MS = 5000;
+  const JUMP_SECONDS = 10;
+  const MIN_RESUME_SECONDS = 120;
+  // Jellyfin defaults: below 5 % the resume point is dropped, above 90 % the title counts as watched.
+  const MIN_RESUME_RATIO = 0.05;
+  const WATCHED_RATIO = 0.9;
+  const MINUS = '−';
+
+  const LABELS = {
+    loading: 'Chargement…',
+    slow: 'Le serveur prend plus de temps que prévu…',
+    preparing: 'Le serveur prépare la vidéo pour cet appareil…',
+    buffering: 'Chargement de la suite…',
+  };
+
+  const noop = () => {};
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** The open player, or null. */
+  let p = null;
+
+  // ---------- Context helpers ----------
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    p.listeners.push([target, type, fn, opts]);
+  }
+  function later(name, fn, ms) {
+    clearTimeout(p.timers[name]);
+    p.timers[name] = setTimeout(fn, ms);
+  }
+  function cancel(name) { clearTimeout(p.timers[name]); delete p.timers[name]; }
+  const state = () => p.root.dataset.state;
+  const audioTrack = () => p.info?.audioTracks.find((t) => t.index === p.audioIndex) || null;
+  const subtitleTrack = (index) => p.info?.subtitleTracks.find((t) => t.index === index) || null;
+  const isBurnIn = (index) => !!subtitleTrack(index)?.needsBurnIn;
+
+  function duration() {
+    const fromServer = p.info ? PB.ticksToSeconds(p.info.durationTicks) : 0;
+    return fromServer || (Number.isFinite(p.video.duration) ? p.video.duration : 0);
+  }
+  /** Current position in seconds, including a seek that has not landed yet. */
+  function position() {
+    const waiting = p.pendingSeek != null && p.video.readyState < HTMLMediaElement.HAVE_METADATA;
+    return waiting ? p.pendingSeek : p.video.currentTime || 0;
+  }
+
+  function announce(text) {
+    const region = p.els.announce;
+    region.textContent = '';
+    // A short delay (not a frame) so the change is announced even when frames are throttled.
+    setTimeout(() => { region.textContent = text; }, 50);
+  }
+
+  /** Announces outside the player, which is gone by the time this is read. */
+  function announceOnPage(text) {
+    let region = document.getElementById('kino-announce');
+    if (!region) {
+      region = document.createElement('p');
+      region.id = 'kino-announce';
+      region.className = 'visually-hidden';
+      region.setAttribute('aria-live', 'polite');
+      document.body.appendChild(region);
+    }
+    region.textContent = '';
+    setTimeout(() => { region.textContent = text; }, 100);
+  }
+
+  function createContext(film, root, opener) {
+    const q = (sel) => root.querySelector(sel);
+    return {
+      film, root, opener, video: q('.player-video'),
+      els: {
+        announce: q('[data-player-announce]'), loader: q('.player-loader-label'), seek: q('[data-el="seek"]'),
+        seekBox: q('.player-seek'), elapsed: q('[data-el="elapsed"]'), remaining: q('[data-el="remaining"]'),
+        endtime: q('[data-el="endtime"]'), volume: q('[data-el="volume"]'), mute: q('[data-player="mute"]'),
+        toggles: [...root.querySelectorAll('[data-player="toggle"]')], main: q('.player-btn--main'),
+        back: q('[data-player="back"]'), tracks: q('[data-player="tracks"]'), fullscreen: q('[data-player="fullscreen"]'),
+        transcode: q('.player-transcode'), panel: q('.player-panel'), cols: q('.player-panel-cols'),
+        bottom: q('.player-bottom'), dock: q('.player-dock'), stage: q('.player-stage'), mark: q('.player-mark'),
+        preview: q('.player-preview'), previewTime: q('.player-preview-time'), endcard: q('.player-endcard'),
+        rippleBack: q('.player-ripple--back'), rippleFwd: q('.player-ripple--fwd'),
+      },
+      listeners: [], timers: {}, raf: 0, progressTimer: 0,
+      info: null, session: null, hls: null, hlsRecovered: false, loadId: 0,
+      audioIndex: null, subChoice: -1, subActive: -1, burned: -1,
+      trackEl: null, trackFor: null, trackToken: 0, blobUrl: null,
+      pendingSeek: null, startAt: 0, played: false, closing: false, recovering: false, lostAt: 0,
+      panelOpen: false, dialog: null, overBar: false, tabbed: false, peek: false, scrubbing: false,
+      lastSecond: -1, lastMinute: -1, rippleSide: null, rippleTotal: 0, lastTap: null, pointerType: '', skipClickUntil: 0,
+    };
+  }
+
+  // ---------- States and chrome ----------
+
+  function setState(next) {
+    p.root.dataset.state = next;
+    const label = next === 'playing' || next === 'buffering' ? 'Pause' : 'Lecture';
+    p.els.toggles.forEach((b) => b.setAttribute('aria-label', label));
+    if (next !== 'opening' && next !== 'buffering') setLoaderLabel(LABELS.loading);
+    if (next !== 'playing') { cancel('hide'); showChrome(); }
+  }
+
+  function setLoaderLabel(text) { p.els.loader.textContent = text; }
+
+  function canHide() {
+    return state() === 'playing' && !p.panelOpen && !p.overBar && !p.tabbed && !p.dialog
+      && p.root.dataset.phase !== 'exit';
+  }
+
+  function scheduleHide(ms = HIDE_MS) {
+    cancel('hide');
+    if (canHide()) later('hide', hideChrome, ms);
+  }
+
+  function showChrome({ focusMain = false } = {}) {
+    p.root.dataset.chrome = 'shown';
+    if (focusMain) { p.peek = false; p.els.main.focus({ preventScroll: true }); }
+    scheduleHide();
+  }
+
+  function hideChrome() {
+    if (!p || !canHide()) return;
+    p.root.dataset.chrome = 'hidden';
+    p.peek = false;
+    const active = document.activeElement;
+    if (active !== p.root && p.root.contains(active)) p.root.focus({ preventScroll: true });
+  }
+
+  // ---------- Launch and exit ----------
+
+  function setFlightStart(cover, sourceEl) {
+    const from = sourceEl.getBoundingClientRect();
+    const toH = cover.offsetHeight || 1;
+    const flat = getComputedStyle(sourceEl).transform === 'none';
+    cover.style.setProperty('--from-x', `${from.left + from.width / 2 - innerWidth / 2}px`);
+    cover.style.setProperty('--from-y', `${from.top + from.height / 2 - innerHeight / 2}px`);
+    cover.style.setProperty('--from-s', String(from.height / toH));
+    cover.style.setProperty('--from-ry', flat ? '0deg' : '-10deg');
+    cover.style.setProperty('--from-rz', flat ? '0deg' : '-2deg');
+  }
+
+  /** "Extinction des feux". The cover's animation is held (inline `animation: none`) until it is measured. */
+  function launch(sourceEl) {
+    const { root } = p;
+    const cover = root.querySelector('.player-launch-cover');
+    if (reduceMotion()) { root.dataset.phase = 'play'; cover.style.animation = ''; return; }
+    if (sourceEl && document.contains(sourceEl)) {
+      cover.replaceChildren(sourceEl.cloneNode(true));
+      setFlightStart(cover, sourceEl);
+      root.dataset.launch = 'cover';
+    } else {
+      root.dataset.launch = 'plain';
+    }
+    void cover.offsetWidth;
+    cover.style.animation = '';
+    later('launch', finishLaunch, LAUNCH_MS);
+  }
+
+  function finishLaunch() {
+    if (!p || p.root.dataset.phase !== 'launch') return;
+    cancel('launch');
+    p.root.dataset.phase = 'play';
+  }
+
+  /** "Lumières": fades out, then removes the player. */
+  function exitAnimation(root, video) {
+    const remove = () => {
+      root.remove();
+      video.removeAttribute('src');
+      video.load();
+    };
+    if (reduceMotion()) { remove(); return; }
+    root.dataset.phase = 'exit';
+    const safety = setTimeout(remove, EXIT_SAFETY_MS);
+    root.addEventListener('animationend', function onEnd(e) {
+      if (e.animationName !== 'player-veil-out') return;
+      clearTimeout(safety);
+      root.removeEventListener('animationend', onEnd);
+      remove();
+    });
+  }
+
+  // ---------- Fullscreen ----------
+
+  function requestFullscreen() {
+    if (document.fullscreenElement || !p.root.requestFullscreen) return;
+    p.root.requestFullscreen().catch(noop);
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(noop); else requestFullscreen();
+  }
+  function onFullscreenChange() {
+    p.els.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran');
+  }
+
+  // ---------- Painting (seek bar, times, volume) ----------
+
+  function bufferedEnd(at) {
+    const b = p.video.buffered;
+    for (let i = 0; i < b.length; i += 1) if (b.start(i) <= at + 0.5 && b.end(i) >= at) return b.end(i);
+    return at;
+  }
+
+  function paintTexts(cur, dur) {
+    if (!p.scrubbing) {
+      p.els.seek.value = String(Math.floor(cur));
+      p.els.elapsed.textContent = V.clock(cur);
+    }
+    p.els.remaining.textContent = V.remaining(dur - cur);
+    p.els.endtime.textContent = V.endTime((dur - cur) / (p.video.playbackRate || 1));
+    const minute = Math.floor(cur / 60);
+    if (minute !== p.lastMinute) {
+      p.lastMinute = minute;
+      p.els.seek.setAttribute('aria-valuetext', `${V.spoken(cur)} sur ${V.spoken(dur)}`);
+    }
+  }
+
+  function paint() {
+    const dur = duration();
+    if (!dur) return;
+    const cur = position();
+    const style = p.root.style;
+    if (!p.scrubbing) style.setProperty('--played', String(clamp(cur / dur, 0, 1)));
+    style.setProperty('--buffered', String(clamp(bufferedEnd(cur) / dur, 0, 1)));
+    const second = Math.floor(cur);
+    if (second !== p.lastSecond) { p.lastSecond = second; paintTexts(cur, dur); }
+  }
+
+  function frame() {
+    if (!p) return;
+    p.raf = 0;
+    paint();
+    if (!p.video.paused && !p.video.ended) p.raf = requestAnimationFrame(frame);
+  }
+  function startFrames() { if (!p.raf) p.raf = requestAnimationFrame(frame); }
+
+  function setSeekRange() {
+    const dur = duration();
+    if (!dur) return;
+    p.els.seek.max = String(Math.floor(dur));
+    if (p.startAt > 0) {
+      p.els.mark.hidden = false;
+      p.els.mark.style.setProperty('--at', String(clamp(p.startAt / dur, 0, 1)));
+    }
+    p.lastSecond = -1;
+    paint();
+  }
+
+  function paintVolume() {
+    const { video, root, els } = p;
+    const silent = video.muted || video.volume === 0;
+    root.style.setProperty('--volume', String(video.volume));
+    root.toggleAttribute('data-muted', silent);
+    els.volume.value = String(video.volume);
+    els.volume.setAttribute('aria-valuetext', `${Math.round(video.volume * 100)} %`);
+    els.mute.setAttribute('aria-label', silent ? 'Rétablir le son' : 'Couper le son');
+    T.writePrefs({ volume: video.volume });
+  }
+
+  function paintTracksButton() {
+    const sub = p.subChoice === -1 ? null : subtitleTrack(p.subChoice);
+    p.els.tracks.setAttribute('aria-label', V.tracksButtonLabel(audioTrack(), sub));
+  }
+
+  // ---------- Playback actions ----------
+
+  function play() {
+    p.video.play().catch((e) => {
+      if (!p || e.name === 'AbortError') return;
+      setState('paused'); // autoplay refused: the viewer presses play
+    });
+  }
+
+  function togglePlay() {
+    if (state() === 'ended') { restart(); return; }
+    if (p.video.paused) { play(); announce('Lecture'); } else { p.video.pause(); announce('Pause'); }
+  }
+
+  function restart() {
+    p.video.currentTime = 0;
+    setState('playing');
+    play();
+    p.els.main.focus({ preventScroll: true });
+  }
+
+  function seekTo(seconds) {
+    const dur = duration();
+    const t = clamp(seconds, 0, dur ? dur - 0.5 : seconds);
+    p.video.currentTime = t;
+    p.lastSecond = -1;
+    if (state() === 'ended') setState('paused');
+    paint();
+  }
+
+  function showRipple(side) {
+    const el = side === 'back' ? p.els.rippleBack : p.els.rippleFwd;
+    const other = side === 'back' ? p.els.rippleFwd : p.els.rippleBack;
+    if (p.rippleSide !== side) { p.rippleTotal = 0; other.classList.remove('is-active'); }
+    p.rippleSide = side;
+    p.rippleTotal += JUMP_SECONDS;
+    const total = p.rippleTotal;
+    const label = el.querySelector('.player-ripple-label');
+    label.textContent = `${side === 'back' ? MINUS : '+'}${total} s`;
+    el.classList.add('is-active');
+    label.classList.remove('is-bump');
+    void label.offsetWidth;
+    label.classList.add('is-bump');
+    later('ripple', () => {
+      el.classList.remove('is-active');
+      announce(`${side === 'back' ? 'Reculé' : 'Avancé'} de ${total} secondes`);
+      p.rippleSide = null;
+      p.rippleTotal = 0;
+    }, RIPPLE_HOLD_MS);
+  }
+
+  function jump(delta) {
+    seekTo(position() + delta);
+    showRipple(delta < 0 ? 'back' : 'fwd');
+  }
+
+  function setVolume(value) {
+    p.video.volume = clamp(value, 0, 1);
+    p.video.muted = p.video.volume === 0;
+  }
+
+  function toggleMute() {
+    p.video.muted = !p.video.muted;
+    if (!p.video.muted && p.video.volume === 0) p.video.volume = 0.5;
+  }
+
+  // ---------- Server reports ----------
+
+  function report() {
+    const s = p.session;
+    if (!s || !s.started || s.stopped) return;
+    PB.reportProgress(s.info, {
+      positionTicks: PB.secondsToTicks(position()), isPaused: p.video.paused,
+      audioIndex: p.audioIndex ?? undefined, subtitleIndex: p.subActive,
+    }).catch(noop);
+  }
+
+  /** Final report for the current play session, and the end of its server-side encoder. */
+  function stopReports(at = position()) {
+    const s = p.session;
+    if (!s || s.stopped) return;
+    s.stopped = true;
+    if (s.started) PB.reportStopped(s.info, PB.secondsToTicks(at)).catch(noop);
+    if (s.info.mode === 'transcode') PB.stopTranscode(s.info.playSessionId).catch(noop);
+  }
+
+  function endSession(info) {
+    if (info?.mode === 'transcode') PB.stopTranscode(info.playSessionId).catch(noop);
+  }
+
+  // ---------- Sources ----------
+
+  function destroyHls(ctx) {
+    if (!ctx.hls) return;
+    ctx.hls.destroy();
+    ctx.hls = null;
+  }
+
+  function onHlsError(_event, data) {
+    if (!p || !data?.fatal) return;
+    const Hls = window.Hls;
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { networkLost(); return; }
+    if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !p.hlsRecovered) {
+      p.hlsRecovered = true;
+      p.hls.recoverMediaError();
+      return;
+    }
+    showDialog('unsupported');
+  }
+
+  /** Puts a stream into the video element and starts it at `at` seconds. */
+  async function attach(info, at, autoplay) {
+    const ctx = p;
+    destroyHls(ctx);
+    p.pendingSeek = at > 0 ? at : null;
+    p.hlsRecovered = false;
+    if (PB.needsHlsLibrary(info, p.video)) {
+      const Hls = await PB.loadHlsLibrary().catch((e) => { throw new PB.ServerError(e.message, 'player'); });
+      if (ctx !== p) return;
+      p.hls = new Hls({ startPosition: at > 0 ? at : -1 });
+      p.hls.on(Hls.Events.ERROR, onHlsError);
+      p.hls.loadSource(info.url);
+      p.hls.attachMedia(p.video);
+    } else {
+      p.video.src = info.url;
+    }
+    if (autoplay) play();
+  }
+
+  function onLoadedMetadata() {
+    if (p.pendingSeek != null && !p.hls) p.video.currentTime = p.pendingSeek;
+    if (!p.hls) p.pendingSeek = null;
+    setSeekRange();
+    applyTextSubtitle();
+  }
+
+  function effectiveSubtitle() {
+    if (p.subChoice !== -1) return p.subChoice;
+    return V.forcedTrack(p.info.subtitleTracks, audioTrack()?.lang)?.index ?? -1;
+  }
+
+  /** Requests a stream at `at` seconds with these tracks; throws the KinoPlayback error on failure. */
+  async function loadSource({ at, audio, sub, autoplay }) {
+    const ctx = p;
+    const id = ++p.loadId;
+    const info = await PB.getPlaybackInfo(p.film.id, {
+      startTicks: PB.secondsToTicks(at), audioIndex: audio ?? undefined, subtitleIndex: sub,
+    });
+    if (ctx !== p || id !== p.loadId) { endSession(info); return false; }
+    stopReports(at);
+    p.session = { info, started: false, stopped: false };
+    p.info = info;
+    if (p.audioIndex == null) adoptTracks(info, T.readPrefs().films[p.film.id] || {});
+    if (info.mode === 'transcode' && state() === 'opening') setLoaderLabel(LABELS.preparing);
+    p.burned = sub !== -1 && info.subtitleTracks.some((t) => t.index === sub && t.needsBurnIn) ? sub : -1;
+    p.els.transcode.hidden = info.mode !== 'transcode';
+    await attach(info, at, autoplay);
+    return true;
+  }
+
+  // ---------- Opening ----------
+
+  async function start(at) {
+    const ctx = p;
+    const memory = T.readPrefs().films[p.film.id] || {};
+    // Ask for the remembered tracks straight away, including a forced subtitle shown under "Aucun" (memory.r).
+    const requestedSub = memory.r ?? memory.s ?? -1;
+    try {
+      const info = await PB.getPlaybackInfo(p.film.id, {
+        startTicks: PB.secondsToTicks(at), audioIndex: memory.a ?? undefined, subtitleIndex: requestedSub,
+      });
+      if (ctx !== p) { endSession(info); return; }
+      adoptTracks(info, memory);
+      if (info.mode === 'transcode' && state() === 'opening') setLoaderLabel(LABELS.preparing);
+      const sub = isBurnIn(p.subActive) ? p.subActive : -1;
+      const burnedNow = isBurnIn(requestedSub) ? requestedSub : -1;
+      const serverAudio = info.audioTracks.some((t) => t.index === memory.a) ? memory.a
+        : (info.audioTracks.find((t) => t.isDefault) || info.audioTracks[0])?.index ?? null;
+      // A second request is only needed when the preferred language picks another track than the server's default.
+      const sameRequest = p.audioIndex === serverAudio && sub === burnedNow;
+      p.session = { info, started: false, stopped: false };
+      if (sameRequest) {
+        p.burned = sub;
+        p.els.transcode.hidden = info.mode !== 'transcode';
+        await attach(info, at, true);
+      } else {
+        await loadSource({ at, audio: p.audioIndex, sub, autoplay: true });
+      }
+    } catch (e) {
+      if (ctx === p) handleError(e, at);
+    }
+  }
+
+  function adoptTracks(info, memory) {
+    p.info = info;
+    p.audioIndex = T.wantedAudio(info, memory.a);
+    p.subChoice = T.initialSubtitle(info, memory.s);
+    p.subActive = effectiveSubtitle();
+    setSeekRange();
+    paintTracksButton();
+  }
+
+  // ---------- Subtitles drawn by the browser (WebVTT) ----------
+
+  /** Shows the active text subtitle through a <track>; image subtitles are burned in by the server. */
+  function applyTextSubtitle() {
+    const t = subtitleTrack(p.subActive);
+    if (!t || !t.isExternal || p.burned === t.index) { T.removeTrack(p); return; }
+    const ctx = p;
+    T.showVtt(ctx, t).catch(() => { if (ctx === p) announce('Ces sous-titres ne sont pas disponibles.'); });
+  }
+
+  // ---------- Track panel ----------
+
+  function renderPanel() {
+    p.els.cols.innerHTML = V.panelColumns({
+      audio: p.info?.audioTracks || [], subtitles: p.info?.subtitleTracks || [],
+      audioIndex: p.audioIndex, subtitleIndex: p.subChoice,
+      audioLang: audioTrack()?.lang || '',
+    });
+  }
+
+  function focusOption(kind, index) {
+    const sel = index == null ? `.player-option[data-kind="${kind}"]` : `.player-option[data-kind="${kind}"][data-index="${index}"]`;
+    (p.els.cols.querySelector(sel) || p.els.cols.querySelector('.player-option') || p.els.panel.querySelector('button'))
+      ?.focus({ preventScroll: true });
+  }
+
+  function openPanel() {
+    if (!p.info || p.dialog || state() === 'ended') return;
+    renderPanel();
+    p.panelOpen = true;
+    p.els.panel.setAttribute('data-open', '');
+    p.els.tracks.setAttribute('aria-expanded', 'true');
+    showChrome();
+    focusOption('audio', p.audioIndex);
+  }
+
+  function closePanel() {
+    if (!p.panelOpen) return;
+    p.panelOpen = false;
+    p.els.panel.removeAttribute('data-open');
+    p.els.tracks.setAttribute('aria-expanded', 'false');
+    p.els.tracks.focus({ preventScroll: true });
+    scheduleHide();
+  }
+
+  async function swapSource(audio, sub) {
+    const at = position();
+    const autoplay = !p.video.paused || state() === 'opening';
+    const ctx = p;
+    try {
+      const loaded = await loadSource({ at, audio, sub, autoplay });
+      if (loaded && ctx === p) report();
+    } catch (e) {
+      if (ctx === p) handleError(e, at);
+    }
+  }
+
+  function selectAudio(index) {
+    if (index === p.audioIndex) return;
+    p.audioIndex = index;
+    p.subActive = effectiveSubtitle();
+    swapSource(index, isBurnIn(p.subActive) ? p.subActive : -1);
+    announce(`Audio : ${V.parseLabel(audioTrack()?.label).lang}`);
+  }
+
+  function selectSubtitle(index) {
+    if (index === p.subChoice) return;
+    p.subChoice = index;
+    const next = effectiveSubtitle();
+    const needsNewStream = next !== p.burned && (isBurnIn(next) || p.burned !== -1);
+    p.subActive = next;
+    if (needsNewStream) swapSource(p.audioIndex, isBurnIn(next) ? next : -1);
+    else { applyTextSubtitle(); report(); }
+    announce(index === -1 ? 'Sous-titres désactivés' : `Sous-titres : ${V.subtitleName(subtitleTrack(index))}`);
+  }
+
+  function selectTrack(option) {
+    const index = Number(option.dataset.index);
+    const kind = option.dataset.kind;
+    if (kind === 'audio') selectAudio(index); else selectSubtitle(index);
+    T.rememberFilm(p.film.id, { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
+    renderPanel();
+    paintTracksButton();
+    focusOption(kind, index);
+  }
+
+  // ---------- Errors ----------
+
+  function unsupportedDetail() {
+    const codec = String(p.film.tech?.edition || '').split(' · ').pop();
+    const audio = V.parseLabel(audioTrack()?.label).details[0];
+    return [codec && codec !== 'Inconnue' ? codec : '', audio].filter(Boolean).join(' · ');
+  }
+
+  function showDialog(type, message = '') {
+    if (!p || p.dialog) return;
+    stopReports();
+    p.video.pause();
+    closePanel();
+    cancel('buffer');
+    cancel('slow');
+    setState('paused');
+    p.root.insertAdjacentHTML('beforeend', V.dialog(V.errorDialog(type, { lostAt: p.lostAt, message, detail: unsupportedDetail() })));
+    p.dialog = p.root.querySelector('.player-dialog');
+    p.dialog.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function hideDialog() {
+    p.dialog?.remove();
+    p.dialog = null;
+  }
+
+  /** Maps a KinoPlayback error to the UX's dialogs (network errors retry first). */
+  function handleError(e, at) {
+    p.lostAt = at;
+    if (e.kind === 'network') { networkLost(); return; }
+    if (e.kind === 'server') { showDialog('server'); return; }
+    if (e.kind === 'playback' || e.kind === 'player') { showDialog('unsupported', e.kind === 'player' ? e.message : ''); return; }
+    showDialog('other', e.message || 'Le serveur a refusé la lecture.');
+  }
+
+  const waitFor = (ms) => new Promise((resolve) => later('retry', resolve, ms));
+
+  /** The film pauses; three silent retries over about 15 s, then a dialog. */
+  async function networkLost() {
+    if (p.recovering || p.dialog) return;
+    const ctx = p;
+    p.recovering = true;
+    if (state() !== 'opening') p.lostAt = position();
+    p.video.pause();
+    for (let i = 0; i < RETRIES; i += 1) {
+      await waitFor(RETRY_GAP_MS);
+      if (ctx !== p) return;
+      try {
+        await loadSource({ at: p.lostAt, audio: p.audioIndex, sub: p.burned, autoplay: true });
+        if (ctx === p) p.recovering = false;
+        return;
+      } catch (e) {
+        if (ctx !== p) return;
+        if (e.kind !== 'network' && e.kind !== 'server') { p.recovering = false; handleError(e, p.lostAt); return; }
+      }
+    }
+    p.recovering = false;
+    showDialog(navigator.onLine === false ? 'network' : 'server');
+  }
+
+  async function retry() {
+    const ctx = p;
+    const at = p.lostAt;
+    hideDialog();
+    setLoaderLabel(LABELS.loading);
+    setState('buffering');
+    try {
+      await loadSource({ at, audio: p.audioIndex, sub: p.burned, autoplay: true });
+    } catch (e) {
+      if (ctx !== p) return;
+      if (e.kind === 'network') showDialog(navigator.onLine === false ? 'network' : 'server');
+      else handleError(e, at);
+    }
+  }
+
+  async function serverReachable() {
+    const s = window.KinoServer?.current();
+    if (!s) return false;
+    try { return (await fetch(`${s.url}/System/Ping`, { cache: 'no-store' })).ok; } catch { return false; }
+  }
+
+  async function onMediaError() {
+    const code = p.video.error?.code;
+    // hls.js reports its own errors (onHlsError).
+    if (!code || code === MediaError.MEDIA_ERR_ABORTED || p.hls || p.dialog || p.recovering) return;
+    if (code === MediaError.MEDIA_ERR_NETWORK) { networkLost(); return; }
+    const ctx = p;
+    const reachable = await serverReachable();
+    if (ctx !== p) return;
+    if (reachable) showDialog('unsupported'); else networkLost();
+  }
+
+  // ---------- Video events ----------
+
+  function onPlaying() {
+    cancel('buffer');
+    cancel('slow');
+    p.pendingSeek = null;
+    const first = !p.played;
+    p.played = true;
+    setState('playing');
+    if (p.session && !p.session.started) {
+      p.session.started = true;
+      PB.reportStart(p.session.info, PB.secondsToTicks(position())).catch(noop);
+    }
+    scheduleHide(first ? OPENING_CARD_MS : HIDE_MS);
+    startFrames();
+  }
+
+  function onPause() {
+    if (state() === 'ended' || p.dialog) return;
+    setState('paused');
+    paint();
+    report();
+  }
+
+  function onWaiting() {
+    if (state() !== 'playing') return;
+    later('buffer', () => {
+      if (!p.video.paused) {
+        setLoaderLabel(LABELS.buffering);
+        setState('buffering');
+        announce(LABELS.buffering);
+      }
+    }, BUFFERING_DELAY_MS);
+  }
+
+  function onCanPlay() {
+    cancel('buffer');
+    if (state() === 'buffering' && !p.dialog) setState(p.video.paused ? 'paused' : 'playing');
+  }
+
+  function onSeeked() {
+    p.pendingSeek = null;
+    p.lastSecond = -1;
+    paint();
+    later('seekReport', report, SEEK_REPORT_DELAY_MS);
+  }
+
+  function onEnded() {
+    closePanel();
+    setState('ended');
+    report();
+    p.root.querySelector('[data-player="leave"]')?.focus({ preventScroll: true });
+  }
+
+  function bindVideo() {
+    const v = p.video;
+    on(v, 'playing', onPlaying);
+    on(v, 'pause', onPause);
+    on(v, 'waiting', onWaiting);
+    on(v, 'canplay', onCanPlay);
+    on(v, 'seeked', onSeeked);
+    on(v, 'ended', onEnded);
+    on(v, 'error', onMediaError);
+    on(v, 'loadedmetadata', onLoadedMetadata);
+    on(v, 'durationchange', setSeekRange);
+    on(v, 'timeupdate', () => { if (!p.raf) paint(); });
+    on(v, 'progress', () => { if (!p.raf) paint(); });
+    on(v, 'volumechange', paintVolume);
+  }
+
+  // ---------- Input (player-input.js) ----------
+
+  const INPUT_API = {
+    on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
+    close: () => close(), openPanel, closePanel, focusOption, toggleFullscreen, toggleMute, setVolume, seekTo,
+    position, duration, restart, retry, selectTrack,
+  };
+
+  function bindControls() {
+    window.KinoPlayerInput.bind(p, INPUT_API);
+    on(document, 'fullscreenchange', onFullscreenChange);
+    on(window, 'pagehide', () => stopReports());
+    on(document, 'visibilitychange', () => { if (document.hidden) report(); });
+    bindVideo();
+  }
+
+  // ---------- Open and close ----------
+
+  /** Where to start, in seconds: the server's resume point, ignored under 2 minutes. */
+  function startSeconds(film, restartFromZero) {
+    if (restartFromZero) return 0;
+    const ticks = film.positionTicks || (film.progress || 0) * 60 * 10000000;
+    const seconds = PB.ticksToSeconds(ticks);
+    return seconds >= MIN_RESUME_SECONDS ? seconds : 0;
+  }
+
+  function teardown(ctx) {
+    ctx.listeners.forEach(([target, type, fn, opts]) => target.removeEventListener(type, fn, opts));
+    ctx.listeners = [];
+    Object.values(ctx.timers).forEach(clearTimeout);
+    ctx.timers = {};
+    clearInterval(ctx.progressTimer);
+    cancelAnimationFrame(ctx.raf);
+    ctx.raf = 0;
+    destroyHls(ctx);
+    T.removeTrack(ctx);
+    ctx.video.pause();
+    if (document.fullscreenElement) document.exitFullscreen().catch(noop);
+  }
+
+  /** Keeps the library in step with what the server now holds, so the film page shows the new resume point. */
+  function saveProgress(ctx, at, ended) {
+    const dur = ctx.info ? PB.ticksToSeconds(ctx.info.durationTicks) || ctx.video.duration : 0;
+    if (!ctx.played || !dur) return 0;
+    const ratio = at / dur;
+    const resume = ended || ratio >= WATCHED_RATIO || ratio < MIN_RESUME_RATIO ? 0 : at;
+    const updated = { progress: Math.round(resume / 60), positionTicks: PB.secondsToTicks(resume) };
+    S.setLibrary({
+      directors: S.directors,
+      films: S.films.map((f) => (f.id === ctx.film.id ? { ...f, ...updated } : f)),
+    });
+    return resume;
+  }
+
+  function returnToFilmPage(ctx, resume) {
+    S.nav.route();
+    const primary = document.querySelector('#main .actions .btn-primary');
+    if (primary) primary.focus({ preventScroll: true });
+    else if (ctx.opener && document.contains(ctx.opener)) ctx.opener.focus();
+    if (resume > 0) announceOnPage(`Position enregistrée à ${V.spoken(resume)}.`);
+  }
+
+  /**
+   * Leaves the player: reports the position, plays the exit, and refreshes the film page.
+   * @param {{external?: boolean}} [options] external: the caller (a route change) renders the next page itself
+   */
+  function close({ external = false } = {}) {
+    if (!p || p.closing) return;
+    const ctx = p;
+    ctx.closing = true;
+    const at = position();
+    const ended = state() === 'ended';
+    stopReports();
+    teardown(ctx);
+    if (S.state.overlay?.close === ctx.overlayClose) S.state.overlay = null;
+    p = null;
+    const app = document.getElementById('app');
+    if (app) app.inert = false;
+    document.documentElement.classList.remove('player-open');
+    const resume = saveProgress(ctx, at, ended);
+    if (!external) returnToFilmPage(ctx, resume);
+    exitAnimation(ctx.root, ctx.video);
+  }
+
+  function restoreVolume() {
+    const { volume } = T.readPrefs();
+    if (typeof volume === 'number') p.video.volume = clamp(volume, 0, 1);
+    paintVolume();
+  }
+
+  /**
+   * Opens the player on a film and starts playback.
+   * @param {object} film a Kino title from the server library
+   * @param {{restart?: boolean, sourceEl?: Element|null}} [options]
+   *   restart: start from the beginning; sourceEl: the film page's `.film-cover .thumb`, flown in at launch
+   */
+  function open(film, { restart: fromStart = false, sourceEl = null } = {}) {
+    if (p) close({ external: true });
+    const host = document.createElement('div');
+    host.innerHTML = V.template(film, S.dirById[film.dir]);
+    const root = host.firstElementChild;
+    root.querySelector('.player-launch-cover').style.animation = 'none';
+    p = createContext(film, root, document.activeElement);
+    p.startAt = startSeconds(film, fromStart);
+    p.overlayClose = () => close({ external: true });
+    S.state.overlay = { type: 'player', opener: p.opener, close: p.overlayClose, ownsKeys: true };
+    document.body.appendChild(root);
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
+    document.documentElement.classList.add('player-open');
+    requestFullscreen();
+    launch(sourceEl);
+    bindControls();
+    restoreVolume();
+    setLoaderLabel(LABELS.loading);
+    root.focus({ preventScroll: true });
+    later('slow', () => { if (state() === 'opening') setLoaderLabel(LABELS.slow); }, SLOW_OPENING_MS);
+    p.progressTimer = setInterval(() => { if (p && state() === 'playing') report(); }, REPORT_EVERY_MS);
+    start(p.startAt);
+  }
+
+  window.KinoPlayer = { open, close: () => close() };
+})();

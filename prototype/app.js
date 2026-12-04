@@ -5,12 +5,45 @@
   const S = window.KinoStore;
   const UI = window.KinoUI;
   const P = window.KinoPages;
+  const Server = window.KinoServer;
   const { state } = S;
+
+  function forgetShelfPositions() {
+    Object.keys(S.shelfMemory).forEach((k) => { delete S.shelfMemory[k]; });
+  }
+
+  /** Loads the signed-in server's library and shows it; falls back to the sign-in form. */
+  async function startServer() {
+    P.renderLoading('Chargement de ta bibliothèque…');
+    try {
+      S.setLibrary(await Server.loadLibrary());
+      state.source = 'server';
+      forgetShelfPositions();
+      const name = location.hash.replace(/^#\/?/, '').split('/')[0];
+      if (!name || name === 'profiles' || name === 'connect') S.go('#/home'); else route();
+    } catch (e) {
+      if (e.kind === 'auth') await Server.signOut();
+      P.renderConnect({
+        error: e.kind === 'auth' ? 'Ta session a expiré : reconnecte-toi.' : e.message,
+        onSignedIn: startServer,
+      });
+    }
+  }
+
+  async function signOut() {
+    await Server.signOut();
+    state.source = 'demo';
+    S.setLibrary(window.KINO_DATA);
+    forgetShelfPositions();
+    S.go('#/profiles');
+  }
 
   function route() {
     UI.closeOverlay();
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
-    if (!state.profile && name !== 'profiles') { S.go('#/profiles'); return; }
+    if (name === 'connect') { P.renderConnect({ onSignedIn: startServer }); return; }
+    if (S.isServer() && name === 'profiles') { S.go('#/home'); return; }
+    if (!S.isServer() && !state.profile && name !== 'profiles') { S.go('#/profiles'); return; }
     const pages = {
       profiles: P.renderProfiles,
       home: P.renderHome,
@@ -30,11 +63,17 @@
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'search') UI.openSearch();
     if (action === 'back') { if (history.length > 1) history.back(); else S.go('#/home'); }
-    if (action === 'profiles') { state.profile = null; S.save(); S.go('#/profiles'); }
+    if (action === 'profiles') {
+      if (S.isServer()) { S.go('#/settings'); return; }
+      state.profile = null; S.save(); S.go('#/profiles');
+    }
+    if (action === 'signout') signOut();
   });
 
   // Up / down arrows move between shelves (TV remote), Escape goes back, "/" searches.
   document.addEventListener('keydown', (e) => {
+    // The real player handles every key itself (Escape included) while it is open.
+    if (state.overlay?.ownsKeys) return;
     const target = e.target instanceof Element ? e.target : null;
     const typing = target?.matches('input, textarea');
     if (e.key === 'Escape') {
@@ -71,5 +110,5 @@
   window.addEventListener('hashchange', route);
   S.load();
   S.applyLook();
-  route();
+  if (Server.loadSession()) startServer(); else route();
 })();

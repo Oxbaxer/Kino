@@ -1,38 +1,567 @@
-# Kino
+# Kino — votre cinéma à la maison
 
-**The media server for film lovers.** Kino is an open-source fork of [Jellyfin](https://jellyfin.org), built around one idea: your film collection deserves a home that is beautiful, simple and entirely yours.
+🇬🇧 [English version](README.en.md)
 
-🇫🇷 [Lire en français](README.fr.md)
+**Kino transforme votre ordinateur en « Netflix personnel » pour vos propres films et séries.**
+Vous rangez vos films dans un dossier ; Kino les reconnaît, ajoute les affiches, les résumés, les acteurs, et vous
+pouvez les regarder depuis n'importe quel écran de la maison : l'ordinateur, une télé, une tablette, un téléphone.
 
-> **Status:** early development. You can already try it: follow the step-by-step guide **[INSTALLATION.md](INSTALLATION.md)** (in French, written for non-technical users).
+Cette page vous explique **tout**, depuis le début, sans connaissances en informatique.
+Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez rien.
 
-## Golden rule
+⏱️ **Temps nécessaire :** environ 45 minutes la première fois (dont une bonne partie à attendre des téléchargements).
 
-Kino must always be **usable and intuitive for as many people as possible**: no feature ships if it makes the experience harder for a non-technical user.
+---
 
-## What Kino aims to be
+## Sommaire
 
-- **A cinephile interface**: rich film pages, directors and filmographies, sagas, curated collections, and a library you actually enjoy browsing.
-- **Easy sharing**: profiles, parental controls, simple invitations and secure remote access for family and friends.
-- **Turnkey installation**: one Docker command on a NAS or any server.
-- **Everywhere**: web browser first, then Android / Google TV, then more platforms.
-- **Compatible**: Kino keeps Jellyfin's API, so existing Jellyfin apps keep working with a Kino server.
+1. [Avant de commencer : les mots à connaître](#1-avant-de-commencer--les-mots-à-connaître)
+2. [Ce qu'il vous faut](#2-ce-quil-vous-faut)
+3. [Étape 1 — Télécharger Kino](#étape-1--télécharger-kino)
+4. [Étape 2 — Installer Docker](#étape-2--installer-docker)
+5. [Étape 3 — Ranger vos films](#étape-3--ranger-vos-films)
+6. [Étape 4 — Dire à Kino où sont vos films](#étape-4--dire-à-kino-où-sont-vos-films)
+7. [Étape 5 — Démarrer Kino](#étape-5--démarrer-kino)
+8. [Étape 6 — Créer votre compte et ajouter vos films](#étape-6--créer-votre-compte-et-ajouter-vos-films)
+9. [Étape 7 — Regarder vos films](#étape-7--regarder-vos-films)
+10. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
+11. [Options](#options) (notes IMDb, carte graphique, demandes de films)
+12. [En cas de problème](#en-cas-de-problème)
+13. [Le projet Kino](#le-projet-kino)
 
-## Repositories
+---
 
-| Repository | Content |
+## 1. Avant de commencer : les mots à connaître
+
+Pas de panique : voici les seuls mots un peu techniques de cette page, expliqués simplement.
+
+| Mot | Ce que ça veut dire |
 |---|---|
-| [Kino](https://github.com/Oxbaxer/Kino) (this one) | Kino web client, Docker packaging, documentation |
-| [Kino-Server](https://github.com/Oxbaxer/Kino-Server) | Server, a fork of [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin) kept close to upstream |
+| **Dossier** | Un « classeur » sur votre ordinateur qui contient des fichiers (par exemple *Documents*, *Téléchargements*). |
+| **Explorateur de fichiers** | Le programme de Windows qui affiche vos dossiers. On l'ouvre avec l'icône en forme de **dossier jaune** dans la barre des tâches, en bas de l'écran, ou avec les touches **Windows + E**. |
+| **Chemin** | L'« adresse » d'un dossier sur l'ordinateur, par exemple `D:\Films`. `C:` ou `D:` est le disque, puis viennent les noms des dossiers, séparés par `\`. |
+| **Barre d'adresse** | Dans l'Explorateur, la longue case en haut de la fenêtre qui affiche le chemin du dossier ouvert. |
+| **Navigateur** | Le programme qui sert à aller sur Internet : Chrome, Edge, Firefox… |
+| **Docker** | Un programme gratuit qui fait tourner Kino sur votre ordinateur. Vous l'installez une fois, puis vous l'oubliez. |
+| **PowerShell** | Une fenêtre où l'on tape des commandes (des ordres écrits) au lieu de cliquer. Vous n'aurez qu'à **copier-coller** les commandes de cette page. |
+| **Commande** | Une ligne de texte à coller dans PowerShell, puis à valider avec la touche **Entrée**. Sur cette page, les commandes sont dans des cadres gris. |
+| **Le fichier `.env`** | Le fichier des réglages de Kino. C'est un simple fichier texte, qu'on modifie avec le Bloc-notes. |
+| **`localhost`** | Veut dire « cet ordinateur-ci ». L'adresse `http://localhost:8080` ouvre Kino sur l'ordinateur où il est installé. |
+| **Serveur** | L'ordinateur où Kino est installé et où sont vos films. Les autres écrans de la maison s'y connectent. |
 
-## Documentation
+### Comment copier-coller une commande
 
-- [Step-by-step installation (French)](INSTALLATION.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Architecture decisions](docs/DECISIONS.md)
-- [UI prototype](prototype/README.md)
-- [Run Kino with Docker](docker/README.md)
+1. Dans un cadre gris de cette page, passez la souris dessus : un petit bouton **📋 (copier)** apparaît à droite.
+   Cliquez dessus. (Ou bien sélectionnez le texte à la souris et appuyez sur **Ctrl + C**.)
+2. Cliquez dans la fenêtre PowerShell, puis faites **Ctrl + V** (ou un **clic droit**) pour coller.
+3. Appuyez sur la touche **Entrée** pour valider.
 
-## License
+---
 
-Kino is licensed under the [GNU General Public License v2.0](LICENSE), like Jellyfin, on which it is based. Kino is not affiliated with the Jellyfin project.
+## 2. Ce qu'il vous faut
+
+- ✅ Un **ordinateur sous Windows 10 ou Windows 11**. C'est lui qui sera le « serveur ».
+  - Il doit avoir au moins **8 Go de mémoire** (RAM). Pour vérifier : menu Démarrer › **Paramètres** ›
+    **Système** › **Informations système**, ligne *Mémoire RAM installée*.
+  - Il doit rester **allumé** quand vous voulez regarder un film (depuis lui ou depuis un autre écran).
+- ✅ Environ **20 Go d'espace libre** sur le disque `C:` pour les programmes.
+- ✅ **Vos films et séries**, sur cet ordinateur ou sur un disque dur branché dessus.
+- ✅ Une **connexion Internet** (pour installer, et pour les affiches et résumés).
+- ✅ Le **mot de passe de votre session Windows** (Windows peut le demander pendant l'installation de Docker).
+
+> [!NOTE]
+> Vous avez un NAS (Synology, QNAP…) plutôt qu'un PC ? Les étapes sont les mêmes, mais Docker s'installe depuis
+> le centre de paquets du NAS. Voir le guide technique [docker/README.md](docker/README.md) (en anglais).
+
+---
+
+## Étape 1 — Télécharger Kino
+
+**Pourquoi :** récupérer les fichiers de Kino sur votre ordinateur.
+
+1. Sur cette page GitHub, remontez tout en haut. Au-dessus de la liste des fichiers, à droite, il y a un bouton
+   **vert** marqué **`<> Code`**. Cliquez dessus.
+2. Un petit menu s'ouvre. Tout en bas, cliquez sur **Download ZIP**.
+3. Un fichier nommé **`Kino-main.zip`** est téléchargé. Il arrive dans votre dossier **Téléchargements**.
+   *(Un fichier ZIP est une « boîte » qui contient plusieurs fichiers compressés. Il faut l'ouvrir pour s'en servir.)*
+4. Ouvrez l'**Explorateur de fichiers** (**Windows + E**), puis cliquez sur **Téléchargements** dans la colonne
+   de gauche.
+5. Faites un **clic droit** sur `Kino-main.zip`, puis cliquez sur **Extraire tout…**
+6. Une fenêtre s'ouvre avec un chemin dans une case. Effacez ce chemin, tapez **`C:\`** à la place, puis cliquez
+   sur **Extraire**.
+7. Dans l'Explorateur, cliquez sur **Ce PC** dans la colonne de gauche, puis double-cliquez sur le disque **C:**.
+   Vous y trouvez un dossier nommé **`Kino-main`**.
+8. Faites un **clic droit** sur `Kino-main` › **Renommer** (sur Windows 11, c'est l'icône en forme de
+   « I » dans le menu), tapez **`Kino`** et appuyez sur **Entrée**.
+
+✅ **C'est réussi si :** vous avez un dossier **`C:\Kino`** et, dedans, entre autres, un dossier nommé **`docker`**.
+
+---
+
+## Étape 2 — Installer Docker
+
+**Pourquoi :** Docker est le moteur qui fait tourner Kino. Il est gratuit pour un usage personnel.
+
+1. Ouvrez votre navigateur à l'adresse https://www.docker.com/products/docker-desktop/
+2. Cliquez sur le bouton **Download Docker Desktop**, puis sur **Download for Windows – AMD64**.
+   *(Choisissez « ARM64 » seulement si votre ordinateur a un processeur « Snapdragon » ; dans le doute,
+   c'est AMD64.)*
+3. Une fois le fichier téléchargé, ouvrez-le (il s'appelle `Docker Desktop Installer.exe`, dans
+   *Téléchargements*). Si Windows demande « Voulez-vous autoriser cette application à apporter des modifications ? »,
+   répondez **Oui**.
+4. Une fenêtre *Configuration* s'affiche. **Laissez les cases telles qu'elles sont** (en particulier
+   **Use WSL 2 instead of Hyper-V**) et cliquez sur **OK**. L'installation prend quelques minutes.
+5. À la fin, cliquez sur **Close and restart** (« fermer et redémarrer »). **L'ordinateur redémarre.**
+6. Après le redémarrage, Docker Desktop s'ouvre tout seul (sinon : menu Démarrer › tapez **Docker Desktop** ›
+   cliquez dessus).
+   - Il affiche ses conditions d'utilisation : lisez-les, puis cliquez sur **Accept**.
+   - S'il propose de choisir des réglages, gardez ceux recommandés (**Use recommended settings**) et cliquez sur
+     **Finish**.
+   - S'il vous demande de créer un compte ou de vous connecter : ce n'est **pas nécessaire**. Cliquez sur
+     **Skip** ou **Continue without signing in**. S'il pose quelques questions, cliquez aussi sur **Skip**.
+   - S'il affiche un message à propos de **WSL** (« WSL needs updating » ou similaire), cliquez sur le bouton
+     proposé et laissez faire. Une fenêtre noire peut s'ouvrir quelques instants : c'est normal.
+7. Pour que Kino démarre tout seul avec l'ordinateur : dans Docker Desktop, cliquez sur la **roue dentée** ⚙️
+   en haut à droite, puis dans **General**, cochez **Start Docker Desktop when you sign in to your computer**, et
+   cliquez sur **Apply** (ou **Apply & restart**).
+
+✅ **C'est réussi si :** en bas à gauche de la fenêtre Docker Desktop, vous voyez **Engine running**
+(« moteur en marche ») sur fond **vert**.
+
+> [!WARNING]
+> Si Docker affiche **« Virtualization support not detected »** (virtualisation non détectée), il faut activer une
+> option dans les réglages de démarrage de l'ordinateur (le « BIOS »). C'est la seule manipulation délicate :
+> demandez de l'aide à un proche à l'aise avec l'informatique, ou cherchez sur Internet
+> « activer la virtualisation » suivi de la marque de votre ordinateur.
+
+Vous pouvez fermer la fenêtre de Docker Desktop : il continue de tourner en arrière-plan (petite **baleine**
+🐳 près de l'horloge, en bas à droite de l'écran).
+
+---
+
+## Étape 3 — Ranger vos films
+
+**Pourquoi :** Kino lit vos films dans **un seul dossier**, qu'on appellera votre **bibliothèque**. À l'intérieur,
+il faut séparer les films et les séries.
+
+1. Choisissez où sera votre bibliothèque. Par exemple sur le disque `D:` si vous en avez un (c'est souvent là
+   qu'on garde les gros fichiers), sinon sur `C:`.
+2. Dans l'Explorateur, allez sur ce disque, faites un **clic droit dans un espace vide** › **Nouveau** ›
+   **Dossier**, et nommez-le **`Bibliotheque`** (sans accent : c'est plus sûr).
+3. Ouvrez ce dossier `Bibliotheque` et créez-y **deux dossiers**, avec **exactement** ces noms
+   (attention aux majuscules) :
+   - **`Film`** — avec une majuscule
+   - **`serie`** — tout en minuscules, sans accent
+4. Déplacez vos films dans `Film` et vos séries dans `serie`, comme ceci :
+
+```
+D:\Bibliotheque
+├── Film
+│   ├── Le Samouraï (1967).mkv
+│   └── Les Enfants du paradis (1945)
+│       └── Les Enfants du paradis (1945).mkv
+└── serie
+    └── Kaamelott
+        ├── Saison 01
+        │   ├── Kaamelott S01E01.mkv
+        │   └── Kaamelott S01E02.mkv
+        └── Saison 02
+            └── ...
+```
+
+> [!TIP]
+> - **Films :** le titre suivi de l'**année entre parenthèses** aide Kino à trouver le bon film (il existe
+>   souvent plusieurs films du même nom).
+> - **Séries :** un dossier par série, un dossier par saison (`Saison 01`, `Saison 02`…), et dans le nom de
+>   chaque épisode, son code : `S01E02` veut dire *saison 1, épisode 2*.
+> - Pas besoin d'être parfait : vous pourrez corriger plus tard un film mal reconnu.
+
+5. **Notez le chemin de votre bibliothèque**, vous en aurez besoin à l'étape suivante. Pour le connaître : ouvrez
+   le dossier `Bibliotheque` dans l'Explorateur, puis cliquez **une fois** dans la **barre d'adresse** en haut :
+   le chemin s'affiche en texte, par exemple **`D:\Bibliotheque`**.
+
+✅ **C'est réussi si :** votre bibliothèque contient les dossiers `Film` et `serie`, avec vos fichiers dedans.
+
+---
+
+## Étape 4 — Dire à Kino où sont vos films
+
+**Pourquoi :** créer le fichier de réglages de Kino (`.env`) et y indiquer le chemin de votre bibliothèque.
+
+### 4.1 Ouvrir PowerShell au bon endroit
+
+1. Dans l'Explorateur, ouvrez le dossier **`C:\Kino\docker`** (disque C: › Kino › docker).
+2. Cliquez **une fois** dans la **barre d'adresse** en haut de la fenêtre : le chemin `C:\Kino\docker` s'affiche
+   en surbrillance (bleu).
+3. Tapez simplement **`powershell`** (le texte en bleu est remplacé), puis appuyez sur **Entrée**.
+4. Une fenêtre **bleue ou noire** s'ouvre, avec une ligne qui se termine par `C:\Kino\docker>`. C'est PowerShell,
+   déjà placé dans le bon dossier. **Gardez cette fenêtre ouverte** pour la suite.
+
+### 4.2 Créer le fichier de réglages
+
+1. Copiez cette commande, collez-la dans PowerShell et appuyez sur **Entrée**
+   (elle fait une copie du modèle de réglages, nommée `.env`) :
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   Rien ne s'affiche : c'est normal, ça veut dire que tout s'est bien passé.
+
+2. Copiez-collez celle-ci et appuyez sur **Entrée**. Elle ouvre le fichier `.env` dans le **Bloc-notes** :
+
+   ```powershell
+   notepad .env
+   ```
+
+### 4.3 Écrire le chemin de votre bibliothèque
+
+1. Dans le Bloc-notes, vers le début du fichier, trouvez la ligne :
+
+   ```
+   KINO_MEDIA=./media
+   ```
+
+2. Remplacez `./media` par le chemin de votre bibliothèque (noté à l'étape 3), **en remplaçant chaque `\` par
+   un `/`**. Par exemple, pour `D:\Bibliotheque`, la ligne devient :
+
+   ```
+   KINO_MEDIA=D:/Bibliotheque
+   ```
+
+   *(Pas d'espace autour du `=`. Ne touchez pas aux autres lignes : celles qui commencent par `#` sont des
+   explications.)*
+
+3. Enregistrez avec **Ctrl + S**, puis fermez le Bloc-notes.
+
+> [!CAUTION]
+> Le fichier `.env` reste **sur votre ordinateur**. Ne l'envoyez **jamais** à personne et ne le publiez nulle
+> part : plus tard, il pourra contenir des clés personnelles (comme des mots de passe).
+
+✅ **C'est réussi si :** en rouvrant le fichier (`notepad .env`), la ligne `KINO_MEDIA=` contient bien votre
+chemin, avec des `/`.
+
+---
+
+## Étape 5 — Démarrer Kino
+
+**Pourquoi :** lancer Kino pour la première fois. Docker va télécharger tout ce dont Kino a besoin.
+
+1. Vérifiez que Docker Desktop est en marche (la baleine 🐳 près de l'horloge, ou **Engine running** dans sa
+   fenêtre).
+2. Dans PowerShell (la fenêtre qui se termine par `C:\Kino\docker>`), copiez-collez cette commande et appuyez
+   sur **Entrée** :
+
+   ```powershell
+   docker compose up -d
+   ```
+
+3. **Patientez.** La première fois, Docker télécharge environ 1 Go : cela peut prendre de 2 à 15 minutes selon
+   votre connexion. Des lignes défilent, avec des barres de progression : c'est normal.
+4. C'est terminé quand PowerShell affiche de nouveau une ligne qui se termine par `C:\Kino\docker>` et que les
+   dernières lignes indiquent **Started** ou **Running** (« démarré »).
+
+✅ **C'est réussi si :** dans Docker Desktop, rubrique **Containers** (à gauche), vous voyez **kino** avec
+des points **verts**.
+
+> [!NOTE]
+> Si PowerShell répond que **« docker » n'est pas reconnu**, Docker Desktop n'est pas encore lancé ou l'ordinateur
+> n'a pas redémarré après son installation. Lancez Docker Desktop, attendez **Engine running**, fermez PowerShell,
+> rouvrez-le (étape 4.1) et recommencez.
+
+---
+
+## Étape 6 — Créer votre compte et ajouter vos films
+
+**Pourquoi :** la première fois, Kino vous demande de créer le compte principal (l'« administrateur ») et de lui
+montrer où sont vos films. Cela ne se fait **qu'une seule fois**.
+
+> [!IMPORTANT]
+> Faites cette étape **en entier, d'une traite**. N'éteignez pas l'ordinateur et ne fermez pas Docker avant
+> d'avoir cliqué sur **Terminer**.
+
+1. Ouvrez votre navigateur et tapez dans la barre d'adresse (tout en haut) : **`http://localhost:8096`**,
+   puis **Entrée**. Une page de bienvenue s'affiche.
+2. **Langue :** choisissez **Français**, puis cliquez sur **Suivant**.
+3. **Votre compte :** choisissez un **nom d'utilisateur** (par exemple votre prénom) et un **mot de passe**.
+   **Notez-les bien** : c'est le compte principal, qui peut tout régler. Cliquez sur **Suivant**.
+4. **Vos médiathèques** (les rayons de votre vidéothèque). Ajoutez d'abord les films :
+   1. cliquez sur **Ajouter une médiathèque** ;
+   2. **Type de contenu :** choisissez **Films** ; **Nom d'affichage :** tapez **Films** ;
+   3. à côté de **Dossiers**, cliquez sur le **+** ; dans la case du chemin, tapez **`/media/Film`** et cliquez
+      sur **OK** ;
+
+      > *Pourquoi `/media/Film` et pas `D:\Bibliotheque\Film` ? À l'intérieur de Kino, votre bibliothèque porte
+      > toujours le nom **`/media`**, quel que soit son vrai emplacement. C'est le réglage `KINO_MEDIA` de l'étape 4
+      > qui fait le lien.*
+
+   4. plus bas, **Langue préférée des métadonnées :** **Français** ; **Pays :** **France** ;
+   5. cliquez sur **OK** en bas de la fenêtre.
+5. Ajoutez ensuite les séries de la même façon : **Ajouter une médiathèque**, type **Séries**, nom **Séries**,
+   dossier **`/media/serie`**, Français, France, **OK**.
+6. Cliquez sur **Suivant**. Sur les écrans suivants :
+   - **Langue des métadonnées :** Français, **Pays :** France › **Suivant** ;
+   - **Accès à distance :** laissez **Autoriser les connexions à distance** coché › **Suivant** ;
+   - cliquez sur **Terminer**.
+
+Kino commence alors à analyser vos films **en arrière-plan** : il cherche les affiches, résumés, acteurs… Cela
+prend de quelques minutes à une heure pour une grosse collection. Vous pouvez déjà passer à l'étape suivante.
+
+✅ **C'est réussi si :** la page vous propose de vous connecter, et votre nom d'utilisateur apparaît.
+
+---
+
+## Étape 7 — Regarder vos films
+
+### Sur l'ordinateur où Kino est installé
+
+1. Ouvrez votre navigateur à l'adresse **`http://localhost:8080`**
+2. Connectez-vous avec le **nom d'utilisateur** et le **mot de passe** de l'étape 6.
+3. 🎬 Bienvenue dans Kino ! Vos films apparaissent au fur et à mesure de l'analyse.
+
+> [!TIP]
+> Ajoutez cette page à vos **favoris** (l'étoile ☆ dans la barre d'adresse) pour la retrouver facilement.
+
+### Sur un autre écran de la maison (télé, tablette, téléphone, autre ordinateur)
+
+Les autres écrans doivent être connectés à **la même box Internet** (le même Wi-Fi) que l'ordinateur de Kino.
+
+1. **Trouvez l'adresse de l'ordinateur de Kino sur votre réseau.** Dans PowerShell, tapez :
+
+   ```powershell
+   ipconfig
+   ```
+
+   Repérez la ligne **Adresse IPv4** : c'est une suite de 4 nombres, par exemple **`192.168.1.20`**.
+   *(S'il y a plusieurs blocs, prenez celui intitulé « Wi-Fi » ou « Ethernet ».)*
+2. Sur l'autre écran, ouvrez le navigateur et tapez : **`http://192.168.1.20:8080`**, en remplaçant
+   `192.168.1.20` par **votre** adresse, et sans oublier **`:8080`** à la fin.
+3. Connectez-vous. Ajoutez la page aux favoris.
+4. La première fois, l'ordinateur de Kino peut afficher une fenêtre du **pare-feu Windows** demandant s'il faut
+   autoriser Docker sur les **réseaux privés** : cliquez sur **Autoriser**.
+
+### Donner un compte à chaque membre de la famille
+
+Chacun peut avoir son propre compte, avec ses films vus, sa liste d'envies et ses réglages.
+Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**.
+
+---
+
+## La vie de tous les jours
+
+### Allumer et éteindre
+
+- **Rien à faire :** si vous avez coché le démarrage automatique à l'étape 2, Kino démarre tout seul avec
+  l'ordinateur (attendez une minute après l'allumage).
+- **Arrêter Kino** (rarement utile) : ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez
+  `docker compose down`. Pour le relancer : `docker compose up -d`. **Rien n'est perdu** : vos comptes et vos
+  réglages sont conservés.
+
+### Ajouter des films
+
+Déposez simplement les nouveaux fichiers dans `Film` ou `serie`. Kino les trouve tout seul. Pour aller plus vite :
+**Administration** › **Médiathèques** › **Analyser toutes les médiathèques**.
+
+### Mettre Kino à jour
+
+1. Retéléchargez le ZIP depuis cette page (étape 1, points 1 à 3) et extrayez-le dans `C:\` (points 4 à 6).
+2. Ouvrez le nouveau dossier `C:\Kino-main`, sélectionnez tout (**Ctrl + A**), copiez (**Ctrl + C**), ouvrez
+   `C:\Kino` et collez (**Ctrl + V**). Quand Windows demande quoi faire, choisissez
+   **Remplacer les fichiers dans la destination**.
+   *(Votre fichier `.env` n'est pas touché : il n'existe pas dans le ZIP.)*
+3. Supprimez le dossier `C:\Kino-main`, devenu inutile.
+4. Ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez ces deux commandes, **l'une après l'autre** :
+
+   ```powershell
+   docker compose pull
+   ```
+
+   ```powershell
+   docker compose up -d
+   ```
+
+Vos comptes, vos films vus et vos réglages sont conservés.
+
+---
+
+## Options
+
+Tout ce qui suit est **facultatif**. Kino fonctionne très bien sans. Revenez-y quand l'installation de base marche.
+
+### La clé Kino (nécessaire pour les options ci-dessous)
+
+Les options ont besoin d'une **clé** : un long code secret qui leur permet de parler à Kino. Une seule clé sert
+pour toutes les options.
+
+1. Dans Kino (`http://localhost:8080`) : **Administration** › **Clés d'API** › **Nouvelle clé**.
+2. Comme nom, tapez **`Kino`**, puis validez.
+3. La clé s'affiche : cliquez sur **Copier**.
+4. Ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez `notepad .env`.
+5. Trouvez la ligne `KINO_API_KEY=` et collez la clé **juste après le `=`**, sans espace (**Ctrl + V**).
+6. Enregistrez (**Ctrl + S**) et fermez.
+
+### Les notes IMDb et Rotten Tomatoes
+
+Pour afficher les notes des sites IMDb et Rotten Tomatoes sur chaque film.
+
+1. Allez sur https://www.omdbapi.com/apikey.aspx, choisissez **FREE**, remplissez votre e-mail et validez.
+   Ouvrez l'e-mail reçu et cliquez sur le lien d'activation : l'e-mail contient aussi votre clé.
+2. Ouvrez le `.env` (`notepad .env`) et collez cette clé après **`OMDB_API_KEY=`**. Vérifiez que la clé Kino est
+   bien après `KINO_API_KEY=` (voir juste au-dessus).
+3. *Facultatif, pour le score Rotten Tomatoes :* créez un compte sur https://mdblist.com, puis allez dans
+   **Preferences** › **API**, créez une clé et collez-la après **`MDBLIST_API_KEY=`**.
+4. Enregistrez, puis dans PowerShell : `docker compose up -d`.
+
+Les notes arrivent petit à petit (environ 900 titres par jour). Le suivi est dans **Administration** › **Notes**.
+
+### Une carte graphique NVIDIA
+
+Si votre ordinateur a une carte graphique **NVIDIA** (GeForce, RTX…), elle rend la lecture bien plus fluide quand
+un film doit être converti pour l'écran qui le regarde (films 4K, HDR…). Suivez les instructions écrites en haut
+du fichier `C:\Kino\docker\compose.nvidia.yaml` (ouvrez-le avec le Bloc-notes : clic droit › Ouvrir avec ›
+Bloc-notes).
+
+### Les demandes de films et de séries
+
+Avec cette option, vous et vos proches pouvez **chercher un film ou une série qui n'est pas dans votre
+bibliothèque** et cliquer sur **Demander le téléchargement**. Vous (l'administrateur) recevez la demande, choisissez
+une source et validez : le téléchargement se fait **tout seul**, puis le titre apparaît dans Kino, rangé au bon
+endroit.
+
+> [!WARNING]
+> ⚖️ Ne téléchargez **que ce que vous avez le droit de télécharger**. Vous en êtes seul responsable.
+
+**Il vous faut en plus :**
+- un abonnement **NordVPN** (payant). Un VPN fait passer votre connexion par un intermédiaire : avec Kino, **tous**
+  les téléchargements passent par lui, et si le VPN est coupé, plus rien ne se télécharge ;
+- un compte **TMDb** (gratuit) : c'est la grande base de données de films qui permet de chercher des titres ;
+- la **clé Kino** (voir plus haut).
+
+#### a) Obtenir la clé TMDb
+
+1. Créez un compte sur https://www.themoviedb.org (bouton **Rejoindre TMDB**), puis confirmez votre e-mail.
+2. Connecté, allez sur https://www.themoviedb.org/settings/api et cliquez sur **Créer** (ou *Create*), puis
+   **Developer**. Acceptez les conditions.
+3. Remplissez le formulaire : type d'utilisation **Personnel**, nom de l'application **Kino**, adresse du site
+   **`http://localhost`**, et un court résumé (« Mon serveur de films personnel »). Validez.
+4. La page affiche deux codes. Copiez la **Clé d'API** (*API Key*), **la plus courte** des deux.
+
+#### b) Obtenir la clé du VPN (NordVPN)
+
+1. Connectez-vous sur https://my.nordaccount.com, cliquez sur **NordVPN**, puis sur
+   **Configurer NordVPN manuellement** (*Set up NordVPN manually*). NordVPN peut vous envoyer un code par e-mail
+   pour confirmer.
+2. Cliquez sur **Générer un nouveau jeton** (*Generate new token*), choisissez une durée, et **copiez le jeton**
+   (un long code).
+3. Ouvrez PowerShell (étape 4.1), copiez-collez la commande ci-dessous et appuyez sur **Entrée**.
+   Elle vous demande le jeton : collez-le (**Ctrl + V** ou clic droit) et appuyez sur **Entrée**.
+
+   ```powershell
+   $jeton = Read-Host "Collez le jeton NordVPN"; (Invoke-RestMethod -Uri "https://api.nordvpn.com/v1/users/services/credentials" -Headers @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("token:$jeton")) }).nordlynx_private_key
+   ```
+
+4. PowerShell affiche une longue suite de lettres et de chiffres, qui se termine souvent par `=`. C'est votre
+   **clé VPN**. Sélectionnez-la à la souris, puis appuyez sur **Entrée** : elle est copiée.
+
+#### c) Tout écrire dans le `.env`
+
+Ouvrez le `.env` (`notepad .env`), puis :
+
+1. collez la **clé VPN** juste après **`KINO_VPN_WIREGUARD_KEY=`** ;
+2. collez la **clé TMDb** juste après **`TMDB_API_KEY=`** ;
+3. vérifiez que la **clé Kino** est bien après **`KINO_API_KEY=`** ;
+4. allez **tout en bas** du fichier, et ajoutez cette ligne sur une nouvelle ligne :
+
+   ```
+   COMPOSE_FILE=compose.yaml;compose.downloads.yaml
+   ```
+
+   *(Si vous utilisez aussi la carte NVIDIA, écrivez plutôt
+   `COMPOSE_FILE=compose.yaml;compose.downloads.yaml;compose.nvidia.yaml`.)*
+5. Enregistrez (**Ctrl + S**), fermez, puis dans PowerShell :
+
+   ```powershell
+   docker compose up -d
+   ```
+
+Docker télécharge et installe les programmes de téléchargement (quelques minutes), puis Kino les règle et les
+relie entre eux **tout seul**. Pour votre information :
+- les fichiers arrivent d'abord dans un dossier `Telechargements` de votre bibliothèque, puis sont rangés
+  automatiquement dans `Film`, ou dans `serie\<nom de la série>\Saison 01`…, **sans prendre de place en double** ;
+- un téléchargement terminé reste partagé avec les autres pendant **2 jours**, puis il est arrêté et nettoyé
+  automatiquement. Le film, lui, reste dans votre bibliothèque.
+
+#### d) Ajouter des sites de recherche (le seul réglage à faire à la main)
+
+Kino cherche les films sur des sites que **vous** choisissez, grâce à un programme nommé **Prowlarr**.
+
+1. Sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`** dans le navigateur.
+   *(Cette page ne s'ouvre que sur cet ordinateur, pas depuis les autres écrans : c'est voulu, pour la sécurité.)*
+2. À la première visite, Prowlarr demande de protéger sa page :
+   **Authentication Method** : choisissez **Forms (Login Page)** ; **Authentication Required** : laissez
+   **Enabled** ; choisissez un **nom d'utilisateur** et un **mot de passe** (notez-les), puis **Save**.
+3. Cliquez sur **Indexers** dans la colonne de gauche, puis sur **Add Indexer** (le **+**).
+4. Cherchez le nom du site que vous voulez utiliser, cliquez dessus, remplissez ce qu'il demande (certains sites
+   demandent votre compte sur ce site), cliquez sur **Test** (un ✓ vert doit apparaître), puis **Save**.
+   Recommencez pour chaque site.
+
+C'est tout : Kino transmet ces sites au reste tout seul.
+
+#### e) Utiliser les demandes
+
+- **Tout le monde :** dans Kino, utilisez la **recherche**. Les titres qui ne sont pas dans votre bibliothèque
+  apparaissent aussi : ouvrez-en un et cliquez sur **Demander le téléchargement**. La page **Mes demandes**
+  indique où en est chaque demande, puis signale quand le titre est disponible.
+- **L'administrateur :** un **chiffre** apparaît dans le menu quand une demande attend. Allez dans
+  **Administration** › **Demandes** et ouvrez la demande : Kino propose les sources trouvées, **la meilleure en
+  premier**, avec la langue (VF, VOSTFR…) et la qualité expliquées en français. Choisissez-en une et validez,
+  ou refusez avec un petit mot pour la personne.
+- **Catégories :** dans **Administration** › **Catégories**, vous pouvez créer vos propres rayons, par exemple
+  « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
+  qui correspondent.
+
+---
+
+## En cas de problème
+
+| Ce que vous voyez | Ce qu'il faut faire |
+|---|---|
+| La page `http://localhost:8080` ne s'ouvre pas | Ouvrez Docker Desktop et attendez **Engine running** (vert). Puis, dans PowerShell ouvert dans `C:\Kino\docker` : `docker compose up -d`. Attendez une minute et rechargez la page (**F5**). |
+| PowerShell dit que « docker » n'est pas reconnu | Docker Desktop n'est pas lancé, ou l'ordinateur n'a pas été redémarré après son installation. |
+| PowerShell dit qu'il ne trouve pas `.env.example` ou `compose.yaml` | PowerShell n'est pas ouvert dans le bon dossier. Fermez-le et refaites l'étape 4.1 : la ligne doit se terminer par `C:\Kino\docker>`. |
+| Docker parle de **virtualization** | Voir l'encadré « Virtualization support not detected » de l'étape 2. |
+| Kino s'ouvre mais aucun film n'apparaît | Patientez (l'analyse peut prendre du temps). Sinon, vérifiez la ligne `KINO_MEDIA=` du `.env` (le bon chemin, avec des `/`) et que vos films sont bien dans le dossier `Film`. Après une correction : `docker compose up -d`. |
+| Un film est mal reconnu (mauvaise affiche) | Renommez le fichier avec le titre exact et l'année entre parenthèses, puis **Administration** › **Médiathèques** › **Analyser toutes les médiathèques**. |
+| L'écran de bienvenue de l'étape 6 n'apparaît plus | Il a été interrompu après la création du compte. Connectez-vous sur `http://localhost:8080`, puis ajoutez les bibliothèques dans **Administration** › **Médiathèques** › **Ajouter une médiathèque**. |
+| Un autre écran de la maison n'accède pas à Kino | Vérifiez l'adresse (`ipconfig`, ligne Adresse IPv4), le **`:8080`** à la fin, et que les deux appareils sont sur la même box. Vérifiez aussi que vous avez cliqué sur **Autoriser** dans la fenêtre du pare-feu. |
+| Rien ne se télécharge (option demandes) | Le VPN ne se connecte sans doute pas. Dans PowerShell : `docker logs kino-vpn`. Si le texte parle de clé (*key*) ou d'authentification, refaites l'étape « b) Obtenir la clé du VPN » avec un **nouveau** jeton. |
+
+**Toujours bloqué ?** Sur cette page GitHub, cliquez sur l'onglet **Issues** en haut, puis **New issue**
+(il faut un compte GitHub gratuit). Décrivez l'étape où vous êtes, ce que vous avez fait et ce que vous voyez
+(une capture d'écran aide beaucoup). ⚠️ **N'y collez jamais le contenu de votre fichier `.env`.**
+
+---
+
+## Le projet Kino
+
+Kino est un logiciel **libre et gratuit**, construit à partir de [Jellyfin](https://jellyfin.org), autour d'une
+idée : votre collection de films mérite un écrin beau, simple et qui vous appartient entièrement.
+
+> **État :** en développement. Ça marche, mais des choses peuvent encore changer.
+
+**Règle d'or :** Kino doit toujours rester **utilisable et intuitif pour le plus grand nombre** : aucune fonction
+n'est ajoutée si elle complique la vie d'un utilisateur non technicien.
+
+**Ce que Kino veut être :**
+- **Une interface de cinéphile** : fiches de films riches, réalisateurs et filmographies, sagas, collections.
+- **Un partage facile** : profils, contrôle parental, invitations simples, accès sécurisé pour la famille et les amis.
+- **Une installation clé en main**, sur un PC, un NAS ou un serveur.
+- **Partout** : d'abord le navigateur, puis Android / Google TV, puis d'autres appareils.
+- **Compatible** : les applications Jellyfin existantes fonctionnent avec un serveur Kino.
+
+**Pour les curieux et les développeurs** (en anglais) :
+[guide technique Docker](docker/README.md) · [feuille de route](docs/ROADMAP.md) ·
+[choix techniques](docs/DECISIONS.md) · [prototype d'interface](prototype/README.md) ·
+[serveur Kino-Server](https://github.com/Oxbaxer/Kino-Server)
+
+**Licence :** [GNU GPL v2](LICENSE), comme Jellyfin. Kino n'est pas affilié au projet Jellyfin.

@@ -1,0 +1,202 @@
+// Kino requests: links the download programs together (docs/design/requests-contract.md).
+// Idempotent: run it again any time, it only adds what is missing. Zero dependencies, Node 24.
+//   - qBittorrent: first settings (downloads folder, VPN interface only, no password inside Docker)
+//   - Radarr / Sonarr: library folders, qBittorrent as download client, server library refresh,
+//     Sonarr's season folders (« Saison 01 »), Radarr's profiles open to every language
+//   - Prowlarr: sends its indexers to Radarr and Sonarr
+// Keys are read from each program's own config file and are never printed.
+import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const STACK = process.env.KINO_STACK_DIR || "/stack";
+const MEDIA = "/media";
+const DOWNLOADS = `${MEDIA}/Telechargements`;
+const QBIT = { host: "gluetun", port: 8085 };
+export const APPS = {
+  radarr: { url: "http://radarr:7878", api: "/api/v3", root: `${MEDIA}/Film`, category: "radarr", categoryField: "movieCategory" },
+  sonarr: { url: "http://sonarr:8989", api: "/api/v3", root: `${MEDIA}/serie`, category: "sonarr", categoryField: "tvCategory" },
+};
+const PROWLARR = { url: "http://prowlarr:9696", api: "/api/v1" };
+const SERVER = { host: "kino", port: 8096, apiKey: process.env.KINO_API_KEY || "" };
+const NAME = "Kino";
+const ANY_LANGUAGE = { id: -1, name: "Any" };
+const HTTP_TIMEOUT_MS = 20_000;
+
+const log = (msg) => console.log(`link: ${msg}`);
+
+/** The API key in a Servarr config.xml (Radarr, Sonarr, Prowlarr). */
+export function apiKeyOf(xml) {
+  const match = /<ApiKey>([^<]+)<\/ApiKey>/.exec(xml);
+  if (!match) throw new Error("no ApiKey in config.xml");
+  return match[1].trim();
+}
+
+/** A schema from /downloadclient/schema or /notification/schema with its fields set by name. */
+export function withFields(schema, values) {
+  return {
+    ...schema,
+    fields: schema.fields.map((f) => (f.name in values ? { ...f, value: values[f.name] } : f)),
+  };
+}
+
+async function readKey(app) {
+  return apiKeyOf(await readFile(path.join(STACK, app, "config.xml"), "utf8"));
+}
+
+function client(base, key) {
+  return async (method, route, body, timeoutMs = HTTP_TIMEOUT_MS) => {
+    const res = await fetch(`${base}${route}`, {
+      method,
+      headers: { "X-Api-Key": key, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new Error(`${method} ${route}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+    return res.status === 204 ? null : res.json().catch(() => null);
+  };
+}
+
+/** A caller of Radarr's or Sonarr's API (id: radarr | sonarr), its key read from its own config file. */
+export async function appClient(id) {
+  return client(`${APPS[id].url}${APPS[id].api}`, await readKey(id));
+}
+
+// ---------- qBittorrent ----------
+
+const QBIT_CONF = `[BitTorrent]
+Session\\DefaultSavePath=${DOWNLOADS}
+Session\\TempPathEnabled=true
+Session\\TempPath=${DOWNLOADS}/en-cours
+Session\\Interface=tun0
+Session\\InterfaceName=tun0
+
+[Preferences]
+WebUI\\Port=${QBIT.port}
+WebUI\\AuthSubnetWhitelistEnabled=true
+WebUI\\AuthSubnetWhitelist=172.16.0.0/12, 192.168.65.0/24, 127.0.0.1/32
+WebUI\\LocalHostAuth=false
+WebUI\\HostHeaderValidation=false
+`;
+
+/** First settings of qBittorrent, written only before its first start (it keeps its own file after). */
+async function seedQbittorrent() {
+  const file = path.join(STACK, "qbittorrent", "qBittorrent", "qBittorrent.conf");
+  try {
+    await access(file);
+    log("qBittorrent: settings already there, kept");
+  } catch {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, QBIT_CONF);
+    log("qBittorrent: first settings written (downloads folder, VPN only)");
+  }
+  // This script runs as root; qBittorrent, Radarr and Sonarr do not: the folder must stay writable by them.
+  const inProgress = `${DOWNLOADS}/en-cours`;
+  await mkdir(inProgress, { recursive: true });
+  await chmod(inProgress, 0o777);
+}
+
+// ---------- Radarr / Sonarr ----------
+
+async function ensureRoot(call, root) {
+  const roots = await call("GET", "/rootfolder");
+  if (roots.some((r) => r.path.replace(/\/$/, "") === root)) return log(`${root}: library folder already there`);
+  await call("POST", "/rootfolder", { path: root });
+  log(`${root}: library folder added`);
+}
+
+/**
+ * qBittorrent as download client. It is saved switched off (Radarr and Sonarr test a client only
+ * when it is on, and qBittorrent waits for the VPN), then switched on at the first run where it answers.
+ */
+async function ensureDownloadClient(call, app) {
+  const existing = (await call("GET", "/downloadclient")).find((c) => c.name === `${NAME} qBittorrent`);
+  let current = existing;
+  if (!current) {
+    const schema = (await call("GET", "/downloadclient/schema")).find((s) => s.implementation === "QBittorrent");
+    current = await call("POST", "/downloadclient", withFields(
+      { ...schema, name: `${NAME} qBittorrent`, enable: false, priority: 1, removeCompletedDownloads: true, removeFailedDownloads: true },
+      { host: QBIT.host, port: QBIT.port, useSsl: false, username: "", password: "", [app.categoryField]: app.category },
+    ));
+    log(`${app.category}: qBittorrent added`);
+  }
+  if (current.enable) return log(`${app.category}: qBittorrent linked and on`);
+  try {
+    await call("PUT", `/downloadclient/${current.id}`, { ...current, enable: true });
+    log(`${app.category}: qBittorrent switched on`);
+  } catch {
+    log(`${app.category}: qBittorrent does not answer yet (it starts once the VPN key is in .env); it will be switched on at the next start`);
+  }
+}
+
+async function ensureServerRefresh(call, app) {
+  if (!SERVER.apiKey) return log(`${app.category}: no KINO_API_KEY, the server library will be refreshed by Kino instead`);
+  const existing = await call("GET", "/notification");
+  if (existing.some((n) => n.name === `${NAME} serveur`)) return log(`${app.category}: server refresh already set`);
+  const schema = (await call("GET", "/notification/schema")).find((s) => s.implementation === "MediaBrowser");
+  const body = withFields(
+    { ...schema, name: `${NAME} serveur`, onDownload: true, onUpgrade: true, onRename: true },
+    { host: SERVER.host, port: SERVER.port, useSsl: false, apiKey: SERVER.apiKey, notify: false, updateLibrary: true },
+  );
+  await call("POST", "/notification?forceSave=true", body);
+  log(`${app.category}: the server refreshes its library after each import`);
+}
+
+/** Sonarr: episodes in « Saison 01 » folders, files named with their S01E02 code. */
+async function ensureSeasonFolders(call) {
+  const naming = await call("GET", "/config/naming");
+  const wanted = { ...naming, renameEpisodes: true, seasonFolderFormat: "Saison {season:00}" };
+  if (naming.renameEpisodes && naming.seasonFolderFormat === wanted.seasonFolderFormat) return log("sonarr: season folders already set");
+  await call("PUT", `/config/naming/${naming.id ?? 1}`, wanted);
+  log("sonarr: episodes filed in « Saison NN » folders");
+}
+
+/**
+ * Radarr: every quality profile accepts any language. Its default (« Original ») refuses MULTI and
+ * VF releases of foreign films; Kino ranks French audio first itself (sources.mjs).
+ */
+async function ensureAnyLanguage(call) {
+  const profiles = await call("GET", "/qualityprofile");
+  const wrong = profiles.filter((p) => p.language && p.language.id !== ANY_LANGUAGE.id);
+  for (const profile of wrong) await call("PUT", `/qualityprofile/${profile.id}`, { ...profile, language: ANY_LANGUAGE });
+  log(wrong.length ? `radarr: ${wrong.length} quality profiles now accept any language` : "radarr: quality profiles already accept any language");
+}
+
+// ---------- Prowlarr ----------
+
+async function ensureProwlarrApp(call, name, app, appKey) {
+  const existing = await call("GET", "/applications");
+  if (existing.some((a) => a.implementation === name)) return log(`prowlarr: ${name} already linked`);
+  const schema = (await call("GET", "/applications/schema")).find((s) => s.implementation === name);
+  const body = withFields(
+    { ...schema, name, syncLevel: "fullSync" },
+    { prowlarrUrl: PROWLARR.url, baseUrl: app.url, apiKey: appKey },
+  );
+  await call("POST", "/applications", body);
+  log(`prowlarr: sends its indexers to ${name}`);
+}
+
+export async function linkStack() {
+  await seedQbittorrent();
+  const keys = {};
+  for (const [id, app] of Object.entries(APPS)) {
+    keys[id] = await readKey(id);
+    const call = client(`${app.url}${app.api}`, keys[id]);
+    await ensureRoot(call, app.root);
+    await ensureDownloadClient(call, app);
+    await ensureServerRefresh(call, app);
+    if (id === "sonarr") await ensureSeasonFolders(call);
+    if (id === "radarr") await ensureAnyLanguage(call);
+  }
+  const prowlarr = client(`${PROWLARR.url}${PROWLARR.api}`, await readKey("prowlarr"));
+  await ensureProwlarrApp(prowlarr, "Radarr", APPS.radarr, keys.radarr);
+  await ensureProwlarrApp(prowlarr, "Sonarr", APPS.sonarr, keys.sonarr);
+  log("done");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  linkStack().catch((err) => {
+    console.error(`link: ${err.message}`);
+    process.exitCode = 1;
+  });
+}

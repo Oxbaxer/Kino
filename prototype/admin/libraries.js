@@ -712,6 +712,20 @@
     }
   }
 
+  /**
+   * A library for one folder of a download category (admin/categories.js): French metadata and every
+   * metadata and image source the server offers turned on. `type`: movies | tvshows.
+   */
+  async function createForCategory(ctx, { name, type, path }) {
+    const avail = await loadAvailable(ctx, type, true);
+    const base = newLibraryOptions(type, avail);
+    const TypeOptions = base.TypeOptions.map((t) => ({ ...t, MetadataFetchers: [...t.MetadataFetcherOrder], ImageFetchers: [...t.ImageFetcherOrder] }));
+    const LibraryOptions = { ...base, TypeOptions, PathInfos: [{ Path: path }] };
+    await ctx.api('/Library/VirtualFolders', { method: 'POST', query: { name, collectionType: type, refreshLibrary: true }, body: { LibraryOptions } });
+  }
+
+  window.KinoAdminLibraries = { createForCategory };
+
   // ---------- Registration ----------
 
   A.register({

@@ -68,3 +68,21 @@ docker compose down
 ```
 
 Your settings and library are kept in the Docker volumes.
+
+## Requests and downloads (optional)
+
+`compose.downloads.yaml` adds what Kino needs to download the titles users request
+(see [docs/design/requests-contract.md](../docs/design/requests-contract.md)):
+a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Radarr and Sonarr.
+
+1. Fill in the « Téléchargements » part of `.env` (see `.env.example`): the VPN key, and a TMDb key.
+2. Add `compose.downloads.yaml` to `COMPOSE_FILE` in `.env`, then run `docker compose up -d`.
+3. Add your indexers in Prowlarr: http://localhost:9696. Kino links everything else at each start.
+
+- qBittorrent has no access to the internet outside the VPN: if the tunnel is down, nothing is downloaded.
+- Downloads go to `Telechargements` in your media folder, then Radarr moves films to `Film` and Sonarr
+  files episodes in `serie/<Série>/Saison NN`. These programs write in your media folder; the server
+  itself still reads it only.
+- Their pages answer only on this machine (127.0.0.1), never on the network.
+- If the VPN does not connect while the provider's own app works, the key is the problem: create a new
+  access token and get a new key. If WireGuard is blocked on your network, use OpenVPN (see `.env.example`).

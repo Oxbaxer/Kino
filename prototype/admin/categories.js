@@ -1,0 +1,224 @@
+// Kino admin: section "categories" (Catégories). Where downloads are filed: Films and Séries are built in;
+// the administrator adds others (Manga, Documentaires…). Each has its own folder, split on disk into
+// Films and Series halves, and one server library per half with every metadata source on. Rules
+// propose the category of a request (first match wins); the administrator can always change it.
+// Talks to the requests service through window.KinoRequests; libraries via KinoAdminLibraries.
+(function () {
+  'use strict';
+
+  const R = window.KinoRequests;
+  const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/></svg>';
+  const INTRO = 'Chaque catégorie a son dossier dans ta bibliothèque. Kino y range films et séries à part (par exemple Manga\\Films et Manga\\Series) et crée une médiathèque pour chacun. Les règles proposent la catégorie d’une demande ; tu peux toujours la changer dans Demandes.';
+  const COUNTRIES = ['JP', 'KR', 'CN', 'HK', 'TW', 'IN', 'US', 'GB', 'FR', 'BE', 'CH', 'CA', 'ES', 'IT', 'DE', 'SE', 'DK', 'NO', 'MX', 'BR', 'AR', 'AU'];
+  const LANGUAGES = ['ja', 'ko', 'zh', 'cn', 'hi', 'en', 'fr', 'es', 'it', 'de', 'pt', 'sv', 'da', 'no', 'ru'];
+  const KIND_LABEL = { movie: 'Films', tv: 'Séries' };
+  const LIB_TYPE = { movie: 'movies', tv: 'tvshows' };
+
+  const regionFR = new Intl.DisplayNames(['fr'], { type: 'region' });
+  const languageFR = new Intl.DisplayNames(['fr'], { type: 'language' });
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const countryName = (c) => (c ? cap(regionFR.of(c) || c) : '');
+  const languageName = (l) => (l === 'cn' ? 'Cantonais' : l ? cap(languageFR.of(l) || l) : '');
+
+  let state = null;   // { categories, genres, editing: id | null }
+
+  const ui = () => window.KinoAdmin.ui;
+  const folderText = (root) => root.replace(/^\/media\//, '').replace(/\//g, '\\');
+
+  function rulesText(c) {
+    if (c.builtIn) return `${c.id === 'films' ? 'Tout film' : 'Toute série'} qu’aucune autre catégorie ne prend.`;
+    const parts = [c.rules.genres.join(' ou '), countryName(c.rules.country), c.rules.language ? `en ${languageName(c.rules.language).toLowerCase()}` : ''].filter(Boolean);
+    return parts.length ? `Règle : ${parts.join(' · ')}` : 'Aucune règle : seulement quand tu la choisis toi-même.';
+  }
+
+  // ---------- Form (new category, or rules of an existing one) ----------
+
+  function options(list, value, label) {
+    return `<option value="">Peu importe</option>${list.map((v) => `<option value="${v}"${v === value ? ' selected' : ''}>${ui().esc(label(v))}</option>`).join('')}`;
+  }
+
+  function formHTML(c) {
+    const u = ui();
+    const editing = Boolean(c);
+    const rules = c?.rules || { genres: [], country: '', language: '' };
+    const kinds = c?.kinds || ['movie', 'tv'];
+    const kindBox = (k) => `<label class="cat-check"><input type="checkbox" name="kind" value="${k}"${kinds.includes(k) ? ' checked' : ''}${editing && kinds.includes(k) ? ' disabled' : ''}> ${KIND_LABEL[k]}</label>`;
+    const genreBoxes = state.genres.map((g) => `<label class="cat-check"><input type="checkbox" name="genre" value="${u.esc(g)}"${rules.genres.includes(g) ? ' checked' : ''}> ${u.esc(g)}</label>`).join('');
+    return `<form class="cat-form" data-cat-form="${u.esc(c?.id || '')}">
+      ${editing ? '' : u.field({ id: 'cat-name', label: 'Nom', placeholder: 'Manga, Documentaires…', required: true, hint: 'C’est aussi le nom du dossier.' })}
+      <fieldset class="cat-fieldset"><legend>Contient</legend><div class="cat-row">${kindBox('movie')}${kindBox('tv')}</div></fieldset>
+      <fieldset class="cat-fieldset"><legend>Règle (facultative)</legend>
+        <p class="adm-hint">Une demande entre dans cette catégorie quand elle remplit tout ce qui est choisi ici. Sans rien de choisi, la catégorie n’est jamais proposée d’elle-même.</p>
+        <p class="cat-sub">Genres (l’un d’eux suffit)</p>
+        <div class="cat-genres">${genreBoxes || '<p class="adm-hint">La liste des genres n’a pas pu être chargée.</p>'}</div>
+        <div class="cat-row">
+          <label class="adm-field">Pays d’origine <select class="adm-input adm-select" name="country">${options(COUNTRIES, rules.country, countryName)}</select></label>
+          <label class="adm-field">Langue d’origine <select class="adm-input adm-select" name="language">${options(LANGUAGES, rules.language, languageName)}</select></label>
+        </div>
+      </fieldset>
+      <div class="req-adm-actions">
+        ${u.button({ label: editing ? 'Enregistrer' : 'Créer la catégorie', action: editing ? 'save' : 'create', variant: 'primary' })}
+        ${editing ? u.button({ label: 'Annuler', action: 'cancel' }) : ''}
+      </div>
+    </form>`;
+  }
+
+  function readForm(form) {
+    const checked = (name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((i) => i.value);
+    return {
+      name: form.querySelector('#cat-name')?.value || '',
+      kinds: checked('kind'),
+      rules: { genres: checked('genre'), country: form.querySelector('[name="country"]').value, language: form.querySelector('[name="language"]').value },
+    };
+  }
+
+  // ---------- List ----------
+
+  function itemHTML(c, custom) {
+    const u = ui();
+    const folders = Object.values(c.roots).map(folderText).join(' · ');
+    const pos = custom.indexOf(c);
+    const actions = c.builtIn ? u.badge('Fixe') : `<div class="req-adm-actions">
+        ${pos > 0 ? u.button({ label: 'Monter', action: 'up' }) : ''}
+        ${pos < custom.length - 1 ? u.button({ label: 'Descendre', action: 'down' }) : ''}
+        ${u.button({ label: 'Modifier', action: 'edit' })}
+        ${u.button({ label: 'Supprimer', action: 'delete', variant: 'danger' })}
+      </div>`;
+    return `<li class="req-adm-item" data-id="${u.esc(c.id)}">
+      <div class="cat-head">
+        <div>
+          <h3 class="req-adm-title">${u.esc(c.name)}</h3>
+          <p class="small muted">Dossier : Bibliothèque\\${u.esc(folders)}</p>
+          <p class="small">${u.esc(rulesText(c))}</p>
+        </div>
+        ${actions}
+      </div>
+      ${state.editing === c.id ? `<div class="req-adm-panel">${formHTML(c)}</div>` : ''}
+    </li>`;
+  }
+
+  function draw(view) {
+    const u = ui();
+    const custom = state.categories.filter((c) => !c.builtIn);
+    const builtIn = state.categories.filter((c) => c.builtIn);
+    view.innerHTML = u.header({ title: 'Catégories', intro: INTRO })
+      + u.card({
+        title: 'Tes catégories',
+        intro: custom.length > 1 ? 'Kino essaie les règles dans cet ordre : la première qui convient l’emporte.' : '',
+        body: `<ul class="req-adm-list">${[...custom, ...builtIn].map((c) => itemHTML(c, custom)).join('')}</ul>`,
+      })
+      + u.card({ title: 'Nouvelle catégorie', body: formHTML(null) });
+  }
+
+  // ---------- Actions ----------
+
+  /** The server libraries of new category halves; a failure is said, the category stays. */
+  async function createLibraries(ctx, category, kinds) {
+    const made = [];
+    for (const kind of kinds) {
+      const name = `${category.name} — ${KIND_LABEL[kind]}`;
+      try {
+        await window.KinoAdminLibraries.createForCategory(ctx, { name, type: LIB_TYPE[kind], path: category.roots[kind] });
+        made.push(`« ${name} »`);
+      } catch (err) {
+        ui().toast(`La médiathèque « ${name} » n’a pas pu être créée (${err.message}). Crée-la dans Médiathèques avec le dossier ${category.roots[kind]}.`, 'bad');
+      }
+    }
+    return made;
+  }
+
+  async function create(view, ctx, form) {
+    try {
+      const made = await R.createCategory(readForm(form));
+      const libs = await createLibraries(ctx, made, made.kinds);
+      state.categories = [...state.categories.filter((c) => !c.builtIn), made, ...state.categories.filter((c) => c.builtIn)];
+      ui().toast(`Catégorie « ${made.name} » créée${libs.length ? `, avec les médiathèques ${libs.join(' et ')}` : ''}.`, 'good');
+      draw(view);
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
+  async function save(view, ctx, id, form) {
+    const before = state.categories.find((c) => c.id === id);
+    const { kinds, rules } = readForm(form);
+    try {
+      const changed = await R.updateCategory(id, { kinds: [...new Set([...before.kinds, ...kinds])], rules });
+      await createLibraries(ctx, changed, changed.kinds.filter((k) => !before.kinds.includes(k)));
+      state.categories = state.categories.map((c) => (c.id === id ? changed : c));
+      state.editing = null;
+      ui().toast('Catégorie enregistrée.', 'good');
+      draw(view);
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
+  async function move(view, id, step) {
+    const ids = state.categories.filter((c) => !c.builtIn).map((c) => c.id);
+    const from = ids.indexOf(id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    try {
+      state.categories = await R.orderCategories(ids);
+      draw(view);
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
+  async function remove(view, id) {
+    const c = state.categories.find((x) => x.id === id);
+    const ok = await ui().confirm({
+      title: `Supprimer la catégorie « ${c.name} » ?`, danger: true, confirmLabel: 'Supprimer la catégorie',
+      text: 'Kino ne la proposera plus, et les demandes qui l’avaient iront dans Films ou Séries. Les dossiers, les fichiers et les médiathèques restent : supprime les médiathèques dans Médiathèques si tu n’en veux plus.',
+    });
+    if (!ok) return;
+    try {
+      await R.deleteCategory(id);
+      state.categories = state.categories.filter((x) => x.id !== id);
+      ui().toast(`Catégorie « ${c.name} » supprimée.`, 'neutral');
+      draw(view);
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
+  function onClick(view, ctx, e) {
+    const btn = e.target.closest('[data-adm-action]');
+    if (!btn) return;
+    const action = btn.dataset.admAction;
+    const form = btn.closest('form');
+    const id = btn.closest('.req-adm-item')?.dataset.id;
+    if (action === 'create') return create(view, ctx, form);
+    if (action === 'save') return save(view, ctx, id, form);
+    if (action === 'cancel') { state.editing = null; return draw(view); }
+    if (action === 'edit') { state.editing = id; return draw(view); }
+    if (action === 'up') return move(view, id, -1);
+    if (action === 'down') return move(view, id, 1);
+    if (action === 'delete') return remove(view, id);
+  }
+
+  async function render(view, ctx) {
+    const u = ctx.ui;
+    view.innerHTML = u.loading('Chargement des catégories…');
+    if (!(await R.available())) {
+      if (ctx.isCurrent()) view.innerHTML = u.header({ title: 'Catégories', intro: INTRO }) + u.empty({ title: 'Les demandes ne sont pas activées', text: 'Le service des demandes ne répond pas. Voir docker/README.md, « Requests and downloads ».' });
+      return;
+    }
+    try {
+      const out = await R.categories();
+      if (!ctx.isCurrent()) return;
+      state = { categories: out.categories, genres: out.genres, editing: null };
+    } catch (err) {
+      if (ctx.isCurrent()) view.innerHTML = u.error({ message: err.message, kind: 'requests' });
+      return;
+    }
+    draw(view);
+    view.addEventListener('click', (e) => onClick(view, ctx, e));
+    view.addEventListener('submit', (e) => e.preventDefault());
+  }
+
+  window.KinoAdmin.register({ id: 'categories', group: 'Gestion', label: 'Catégories', order: 16, icon: ICON, render });
+})();

@@ -144,6 +144,7 @@
     });
     if (!mounts.length) S.setAmbient(null);
     bindResume();
+    if (S.isServer()) window.KinoRequestsNews?.mount(document.getElementById('main'));
   }
 
   // ---------- Directors ----------

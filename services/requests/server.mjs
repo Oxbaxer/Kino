@@ -1,0 +1,502 @@
+// Kino requests service (docs/design/requests-contract.md). Zero dependencies, Node 24.
+// Holds the keys (TMDb, and the download programs' through link.mjs); the browser never sees them.
+// Every call carries the user's server token (header X-Kino-Token): the Kino server says who they are.
+// Routes (behind kino-web at /requests-api/):
+//   GET  /health                      { tmdb: boolean }
+//   GET  /search?q=                   TMDb films and series, in French
+//   GET  /titles/:kind/:tmdbId        one title (kind: movie | tv), with its seasons
+//   GET  /requests[?all=1]            my requests (all of them for an administrator with all=1)
+//   POST /requests                    { kind, tmdbId, seasons }  → « Demander le téléchargement »
+//   DELETE /requests/:id              cancels a pending request
+//   POST /requests/import             { wishes: [{ title, year, imdbId }] } → the old « Se procurer » list
+//   GET  /news                        what arrived for me since I last looked (« Nouveau » on the home page)
+//   POST /news/seen                   I have seen it
+// Administrators only:
+//   GET  /requests/:id/sources[?season=N]   ranked sources (a series: one season at a time)
+//   POST /requests/:id/approve        { picks: [{ guid, indexerId, season }] } → monitors, grabs, searches the rest
+//   POST /requests/:id/refuse         { reason }
+//   PUT  /requests/:id/category       { category } (a pending request)
+//   GET  /settings, PUT /settings     { minFreeGb } (and the free space now, read only)
+//   GET  /categories                  every category (with its folders) and TMDb genres
+//   POST /categories                  { name, kinds, rules } → folders, Radarr / Sonarr library folders
+//   PUT  /categories/order            { ids } (first matching rule wins)
+//   PUT  /categories/:id, DELETE /categories/:id
+import { createServer } from "node:http";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import {
+  InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, parseRequestInput,
+  newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
+  approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
+} from "./lib.mjs";
+import { linkStack } from "./link.mjs";
+import { rankSources, enoughSpace } from "./sources.mjs";
+import {
+  allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
+} from "./categories.mjs";
+import {
+  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, queues, snapshotOf, moveTitle, prepareRoots,
+} from "./arr.mjs";
+
+const cfg = loadConfig(process.env);
+const FILE = path.join(cfg.dataDir, "requests.json");
+const SETTINGS_FILE = path.join(cfg.dataDir, "settings.json");
+const NEWS_FILE = path.join(cfg.dataDir, "news.json");
+const CATEGORIES_FILE = path.join(cfg.dataDir, "categories.json");
+const GENRES_CACHE_MS = 24 * 3_600_000;
+const WATCH_MS = 30_000;          // how often downloads are followed
+const WATCH_SOON_MS = 5_000;      // the first look after « Valider »
+const SOURCES_CACHE_MS = 25 * 60_000;   // Radarr / Sonarr keep found releases about 30 minutes
+const GB = 1e9;
+const TMDB = "https://api.themoviedb.org/3";
+const HTTP_TIMEOUT_MS = 10_000;
+const USER_CACHE_MS = 60_000;
+const TITLE_CACHE_MS = 3_600_000;
+const CACHE_MAX = 500;
+const RATE = { windowMs: 60_000, max: 120 };
+const RELINK_MS = 30 * 60_000;
+const TOKEN = /^[A-Za-z0-9]{16,128}$/;
+
+// ---------- Storage: one JSON file, written whole, one write at a time ----------
+
+let requests = [];
+let writing = Promise.resolve();
+
+async function loadRequests() {
+  try {
+    const parsed = JSON.parse(await readFile(FILE, "utf8"));
+    requests = Array.isArray(parsed.requests) ? parsed.requests : [];
+  } catch (err) {
+    if (err.code !== "ENOENT") console.error(`requests: unreadable ${FILE} (${err.message}), starting empty`);
+    requests = [];
+  }
+}
+
+/** Replaces the list and saves it; resolves once on disk. */
+function commit(next) {
+  requests = next;
+  const data = JSON.stringify({ version: 1, requests: next });
+  writing = writing.then(async () => {
+    const tmp = `${FILE}.tmp`;
+    await writeFile(tmp, data);
+    await rename(tmp, FILE);
+  });
+  return writing;
+}
+
+// ---------- Who is asking ----------
+
+const users = new Map();   // token → { user, until }
+
+async function whoIs(req) {
+  const token = req.headers["x-kino-token"];
+  if (typeof token !== "string" || !TOKEN.test(token)) throw new HttpError(401, "Connecte-toi à ton serveur Kino.");
+  const cached = users.get(token);
+  if (cached && cached.until > Date.now()) return cached.user;
+  const res = await fetch(`${cfg.kinoUrl}/Users/Me`, {
+    headers: { Authorization: `MediaBrowser Token="${token}"` },
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  }).catch(() => null);
+  if (!res) throw new HttpError(503, "Le serveur Kino ne répond pas.");
+  if (res.status === 401) throw new HttpError(401, "Ta session a expiré : reconnecte-toi.");
+  if (!res.ok) throw new HttpError(503, "Le serveur Kino ne répond pas.");
+  const me = await res.json();
+  const user = { id: String(me.Id), name: String(me.Name || "?"), admin: Boolean(me.Policy?.IsAdministrator) };
+  if (users.size >= CACHE_MAX) users.clear();
+  users.set(token, { user, until: Date.now() + USER_CACHE_MS });
+  return user;
+}
+
+const calls = new Map();   // userId → timestamps of the last minute
+
+function limitRate(user) {
+  const now = Date.now();
+  const recent = (calls.get(user.id) || []).filter((t) => now - t < RATE.windowMs);
+  if (recent.length >= RATE.max) throw new HttpError(429, "Trop de demandes d’un coup : réessaie dans une minute.");
+  calls.set(user.id, [...recent, now]);
+}
+
+// ---------- TMDb ----------
+
+const titles = new Map();   // "kind:id" → { details, until }
+
+async function tmdb(route, params = {}) {
+  if (!cfg.tmdbKey) throw new HttpError(503, "La recherche hors bibliothèque n’est pas encore activée : il manque la clé TMDb (TMDB_API_KEY) dans docker/.env.");
+  const auth = tmdbAuth(cfg.tmdbKey);
+  const query = new URLSearchParams({ language: "fr-FR", ...params, ...auth.query });
+  const res = await fetch(`${TMDB}${route}?${query}`, { headers: auth.headers, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) }).catch(() => null);
+  if (!res) throw new HttpError(503, "TMDb ne répond pas : réessaie dans un instant.");
+  if (res.status === 401) throw new HttpError(503, "TMDb refuse la clé TMDB_API_KEY : vérifie-la dans docker/.env.");
+  if (res.status === 404) throw new HttpError(404, "Ce titre n’existe pas sur TMDb.");
+  if (!res.ok) throw new HttpError(503, "TMDb ne répond pas : réessaie dans un instant.");
+  return res.json();
+}
+
+async function search(q) {
+  const json = await tmdb("/search/multi", { query: q, include_adult: "false", page: "1" });
+  return (json.results || []).map(toResult).filter(Boolean);
+}
+
+async function details(kind, tmdbId) {
+  const key = `${kind}:${tmdbId}`;
+  const cached = titles.get(key);
+  if (cached && cached.until > Date.now()) return cached.details;
+  const value = toDetails(kind, await tmdb(`/${kind}/${tmdbId}`, { append_to_response: "external_ids" }));
+  if (titles.size >= CACHE_MAX) titles.clear();
+  titles.set(key, { details: value, until: Date.now() + TITLE_CACHE_MS });
+  return value;
+}
+
+/** The TMDb title of an old wish: by its IMDb id when known, else by title and year. */
+async function findWish(wish) {
+  if (wish.imdbId) {
+    const json = await tmdb(`/find/${wish.imdbId}`, { external_source: "imdb_id" });
+    const hit = json.movie_results?.[0] ? { kind: "movie", tmdbId: json.movie_results[0].id }
+      : json.tv_results?.[0] ? { kind: "tv", tmdbId: json.tv_results[0].id } : null;
+    if (hit) return hit;
+  }
+  if (!wish.title) return null;
+  const match = bestMatch(await search(wish.title), wish);
+  return match ? { kind: match.kind, tmdbId: match.tmdbId } : null;
+}
+
+// ---------- Requests ----------
+
+/** Adds `user` to the request for this title (a new one, or the one under way). */
+async function request(input, user) {
+  const existing = activeFor(requests, input.kind, input.tmdbId);
+  if (existing) {
+    const joined = joinRequest(existing, input, user, Date.now());
+    await commit(requests.map((r) => (r === existing ? joined : r)));
+    return { request: joined, created: false };
+  }
+  const title = await details(input.kind, input.tmdbId);
+  const made = { ...newRequest(title, input, user, Date.now(), randomUUID()), category: proposeCategory(title, categories) };
+  await commit([...requests, made]);
+  return { request: made, created: true };
+}
+
+async function importWishes(wishes, user) {
+  let created = 0;
+  const notFound = [];
+  for (const wish of wishes) {
+    const hit = await findWish(wish).catch(() => null);
+    if (!hit) { notFound.push(wish.title || wish.imdbId); continue; }
+    const out = await request({ ...hit, seasons: hit.kind === "tv" ? "all" : null }, user);
+    if (out.created) created += 1;
+  }
+  return { created, notFound };
+}
+
+// ---------- Administrator ----------
+
+let settings = { ...DEFAULT_SETTINGS };
+
+async function loadSettings() {
+  try {
+    settings = { ...DEFAULT_SETTINGS, ...parseSettings(JSON.parse(await readFile(SETTINGS_FILE, "utf8"))) };
+  } catch (err) {
+    if (err.code !== "ENOENT") console.error(`requests: unreadable ${SETTINGS_FILE} (${err.message}), defaults used`);
+  }
+}
+
+async function saveSettings(next) {
+  settings = next;
+  await writeFile(`${SETTINGS_FILE}.tmp`, JSON.stringify(next));
+  await rename(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE);
+}
+
+async function settingsView() {
+  const free = await freeBytes().catch(() => null);
+  return { ...settings, freeGb: free === null ? null : Math.floor(free / GB) };
+}
+
+function needAdmin(user) {
+  if (!user.admin) throw new HttpError(403, "Réservé à l’administrateur.");
+}
+
+function findRequest(id) {
+  const found = requests.find((r) => r.id === id);
+  if (!found) throw new HttpError(404, "Cette demande n’existe plus.");
+  return found;
+}
+
+/** Replaces one request by id (the list may have changed during a slow call). */
+function update(id, change) {
+  let next = null;
+  const list = requests.map((r) => (r.id === id ? (next = change(r)) : r));
+  if (!next) throw new HttpError(404, "Cette demande n’existe plus.");
+  return commit(list).then(() => next);
+}
+
+/** The title in Radarr / Sonarr, added unmonitored the first time; remembered on the request. */
+async function arrOf(request) {
+  if (request.arr) return request.arr;
+  let current = request;
+  if (request.kind === "tv" && !request.tvdbId) {
+    current = { ...request, tvdbId: (await details("tv", request.tmdbId)).tvdbId };
+  }
+  const arr = await ensureTitle(current, rootFor(categoryOf(request, categories), request.kind));
+  await update(request.id, (r) => ({ ...r, tvdbId: current.tvdbId ?? r.tvdbId ?? null, arr }));
+  return arr;
+}
+
+const found = new Map();   // "requestId:season" → { sources, until }
+
+/** The sources of a film, or of one season (the first wanted when none is given). */
+async function sourcesOf(request, seasonParam) {
+  const arr = await arrOf(request);
+  const seasons = request.kind === "tv" ? await seasonsOf(request, arr) : null;
+  if (seasons && !seasons.length) throw new HttpError(409, "Sonarr ne connaît encore aucune des saisons demandées.");
+  const season = seasons ? (seasons.includes(seasonParam) ? seasonParam : seasons[0]) : null;
+  const key = `${request.id}:${season}`;
+  const cached = found.get(key);
+  if (cached && cached.until > Date.now()) return { seasons, season, sources: cached.sources };
+  const sources = rankSources(await releasesFor(arr, season), request.kind)
+    .map((s) => (season === null ? s : { ...s, season }));
+  if (found.size >= CACHE_MAX) found.clear();
+  found.set(key, { sources, until: Date.now() + SOURCES_CACHE_MS });
+  return { seasons, season, sources };
+}
+
+/** The size of a chosen source, from the last search (0 when unknown). */
+function sizeOf(request, pick) {
+  const cached = found.get(`${request.id}:${request.kind === "tv" ? pick.season : null}`);
+  return cached?.sources.find((s) => s.guid === pick.guid)?.size || 0;
+}
+
+async function approve(request, input, admin) {
+  approveRequest(request, admin, Date.now());   // checks the state before anything is downloaded
+  const need = input.picks.reduce((sum, p) => sum + sizeOf(request, p), 0);
+  const free = await freeBytes();
+  if (!enoughSpace(free, need, settings.minFreeGb)) {
+    throw new HttpError(409, `Pas assez de place : il resterait moins de ${settings.minFreeGb} Go libres sur le disque (${Math.floor(free / GB)} Go libres aujourd’hui).`);
+  }
+  const arr = await arrOf(request);
+  await startDownload(request, arr, input.picks);
+  found.forEach((_, key) => { if (key.startsWith(`${request.id}:`)) found.delete(key); });
+  setTimeout(watch, WATCH_SOON_MS);
+  return update(request.id, (r) => ({ ...approveRequest(r, admin, Date.now()), arr: { ...arr, added: false } }));
+}
+
+async function refuse(request, reason, admin) {
+  const refused = refuseRequest(request, admin, reason, Date.now());
+  await removeTitle(request.arr);
+  return update(request.id, () => ({ ...refused, arr: null }));
+}
+
+async function adminRoute(req, parts, url, user) {
+  needAdmin(user);
+  if (parts[0] === "settings") {
+    if (req.method === "GET") return settingsView();
+    if (req.method === "PUT") { await saveSettings({ ...settings, ...parseSettings(await readJson(req)) }); return settingsView(); }
+  }
+  const request = findRequest(parts[1]);
+  if (req.method === "GET" && parts[2] === "sources") {
+    const season = url.searchParams.has("season") ? Number(url.searchParams.get("season")) : null;
+    return sourcesOf(request, season);
+  }
+  if (req.method === "POST" && parts[2] === "approve") return approve(request, parseApproval(await readJson(req)), user);
+  if (req.method === "POST" && parts[2] === "refuse") return refuse(request, (await readJson(req))?.reason, user);
+  if (req.method === "PUT" && parts[2] === "category") return recategorize(request, (await readJson(req))?.category);
+  throw new HttpError(404, "Adresse inconnue.");
+}
+
+// ---------- Categories ----------
+
+let categories = [];   // the administrator's categories, in order (Films and Séries are built in)
+let genres = null;     // { names, until }: TMDb's genres in French, for the rules
+
+async function loadCategories() {
+  try {
+    const parsed = JSON.parse(await readFile(CATEGORIES_FILE, "utf8"));
+    categories = Array.isArray(parsed.categories) ? parsed.categories : [];
+  } catch (err) {
+    if (err.code !== "ENOENT") console.error(`requests: unreadable ${CATEGORIES_FILE} (${err.message}), starting empty`);
+  }
+}
+
+async function saveCategories(next) {
+  categories = next;
+  await writeFile(`${CATEGORIES_FILE}.tmp`, JSON.stringify({ version: 1, categories: next }));
+  await rename(`${CATEGORIES_FILE}.tmp`, CATEGORIES_FILE);
+}
+
+async function genreNames() {
+  if (genres && genres.until > Date.now()) return genres.names;
+  const lists = await Promise.all([tmdb("/genre/movie/list"), tmdb("/genre/tv/list")]).catch(() => [{}, {}]);
+  const names = [...new Set(lists.flatMap((l) => (l.genres || []).map((g) => g.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  if (names.length) genres = { names, until: Date.now() + GENRES_CACHE_MS };
+  return names;
+}
+
+/** A category with the folders of its halves, as the administration shows it. */
+const withRoots = (c) => ({ ...c, roots: Object.fromEntries(c.kinds.map((k) => [k, rootFor(c, k)])) });
+
+async function categoriesRoute(req, parts, user) {
+  needAdmin(user);
+  if (req.method === "GET" && parts.length === 1) return { categories: allCategories(categories).map(withRoots), genres: await genreNames() };
+  if (req.method === "POST" && parts.length === 1) {
+    const made = parseNewCategory(await readJson(req), categories, randomUUID());
+    await prepareRoots(withRoots(made).roots);
+    await saveCategories([...categories, made]);
+    return withRoots(made);
+  }
+  if (req.method === "PUT" && parts[1] === "order" && parts.length === 2) {
+    await saveCategories(reorder(categories, (await readJson(req))?.ids));
+    return allCategories(categories).map(withRoots);
+  }
+  const current = categories.find((c) => c.id === parts[1]);
+  if (!current || parts.length !== 2) throw new HttpError(404, "Cette catégorie n’existe plus.");
+  if (req.method === "PUT") {
+    const changed = parseCategoryChange(current, await readJson(req));
+    const added = changed.kinds.filter((k) => !current.kinds.includes(k));
+    await prepareRoots(Object.fromEntries(added.map((k) => [k, rootFor(changed, k)])));
+    await saveCategories(categories.map((c) => (c.id === current.id ? changed : c)));
+    return withRoots(changed);
+  }
+  if (req.method === "DELETE") {
+    await saveCategories(categories.filter((c) => c.id !== current.id));
+    return { removed: true };
+  }
+  throw new HttpError(404, "Adresse inconnue.");
+}
+
+/** The administrator puts a pending request in another category (before « Valider »). */
+async function recategorize(request, id) {
+  if (request.status !== "pending") throw new InputError("Seule une demande en attente peut changer de catégorie.");
+  const category = allCategories(categories).find((c) => c.id === id);
+  if (!category || !category.kinds.includes(request.kind)) {
+    throw new InputError(`Cette catégorie ne contient pas de ${request.kind === "movie" ? "films" : "séries"}.`);
+  }
+  await moveTitle(request.arr, rootFor(category, request.kind));
+  return update(request.id, (r) => ({ ...r, category: category.id, updatedAt: new Date().toISOString() }));
+}
+
+// ---------- Follow-up and news ----------
+
+let watching = false;
+
+/** Asks Radarr / Sonarr where each approved request stands: progress, availability, new episodes. */
+async function watch() {
+  if (watching) return;
+  watching = true;
+  try {
+    const followed = requests.filter(isFollowed);
+    if (!followed.length) return;
+    const all = await queues();
+    for (const r of followed) {
+      const snap = await snapshotOf(r, all).catch(() => null);   // a title removed from Radarr / Sonarr: skipped
+      if (!snap) continue;
+      const now = Date.now();
+      const latest = requests.find((x) => x.id === r.id);
+      if (latest && isFollowed(latest) && followRequest(latest, snap, now) !== latest) {
+        await update(r.id, (x) => followRequest(x, snap, now));
+      }
+    }
+  } catch (err) {
+    console.error(`watch: ${err.message}`);
+  } finally {
+    watching = false;
+  }
+}
+
+let seen = {};   // userId → when they last dismissed « Nouveau » (ISO)
+
+async function loadSeen() {
+  try {
+    const parsed = JSON.parse(await readFile(NEWS_FILE, "utf8"));
+    seen = parsed && typeof parsed === "object" ? parsed : {};
+  } catch (err) {
+    if (err.code !== "ENOENT") console.error(`requests: unreadable ${NEWS_FILE} (${err.message}), starting empty`);
+  }
+}
+
+async function markSeen(user) {
+  seen = { ...seen, [user.id]: new Date().toISOString() };
+  await writeFile(`${NEWS_FILE}.tmp`, JSON.stringify(seen));
+  await rename(`${NEWS_FILE}.tmp`, NEWS_FILE);
+  return { seenAt: seen[user.id] };
+}
+
+// ---------- HTTP ----------
+
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > LIMITS.body) throw new HttpError(413, "Demande trop longue.");
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "null"); } catch { throw new InputError("Demande illisible."); }
+}
+
+async function route(req, url) {
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (req.method === "GET" && url.pathname === "/health") return { tmdb: Boolean(cfg.tmdbKey) };
+  const user = await whoIs(req);
+  limitRate(user);
+  if (req.method === "GET" && parts[0] === "search" && parts.length === 1) {
+    const q = (url.searchParams.get("q") || "").trim().slice(0, LIMITS.query);
+    return q.length < 2 ? [] : search(q);
+  }
+  if (req.method === "GET" && parts[0] === "titles" && parts.length === 3) {
+    const tmdbId = Number(parts[2]);
+    const { kind } = parseRequestInput({ kind: parts[1], tmdbId, seasons: "all" });
+    return details(kind, tmdbId);
+  }
+  if (parts[0] === "news" && parts.length === 1 && req.method === "GET") return newsFor(requests, user.id, seen[user.id] || "");
+  if (parts[0] === "news" && parts[1] === "seen" && parts.length === 2 && req.method === "POST") return markSeen(user);
+  if (parts[0] === "categories") return categoriesRoute(req, parts, user);
+  if ((parts[0] === "settings" && parts.length === 1) || (parts[0] === "requests" && parts.length === 3)) {
+    return adminRoute(req, parts, url, user);
+  }
+  if (parts[0] === "requests") {
+    if (req.method === "GET" && parts.length === 1) return visibleTo(requests, user, url.searchParams.get("all") === "1");
+    if (req.method === "POST" && parts.length === 1) return request(parseRequestInput(await readJson(req)), user);
+    if (req.method === "POST" && parts[1] === "import" && parts.length === 2) return importWishes(parseWishes(await readJson(req)), user);
+    if (req.method === "DELETE" && parts.length === 2) {
+      const found = requests.find((r) => r.id === parts[1]);
+      if (!found) throw new HttpError(404, "Cette demande n’existe plus.");
+      const out = cancelRequest(found, user, Date.now());
+      if (out.removed) await removeTitle(found.arr);
+      await commit(out.removed ? requests.filter((r) => r !== found) : requests.map((r) => (r === found ? out.request : r)));
+      return { removed: Boolean(out.removed) };
+    }
+  }
+  throw new HttpError(404, "Adresse inconnue.");
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const data = await route(req, new URL(req.url, "http://requests"));
+    send(res, 200, { ok: true, data });
+  } catch (err) {
+    if (err instanceof InputError) return send(res, 400, { ok: false, error: err.message });
+    if (err instanceof HttpError) return send(res, err.status, { ok: false, error: err.message });
+    console.error(`requests: ${req.method} ${req.url?.split("?")[0]}: ${err.stack || err.message}`);
+    send(res, 500, { ok: false, error: "Le service des demandes a rencontré un problème. Réessaie dans un instant." });
+  }
+});
+
+async function relink() {
+  try { await linkStack(); } catch (err) { console.error(`link: ${err.message}`); }
+}
+
+await mkdir(cfg.dataDir, { recursive: true });
+await loadRequests();
+await loadSettings();
+await loadSeen();
+await loadCategories();
+server.listen(cfg.port, () => console.log(`requests: listening on ${cfg.port}, ${requests.length} requests, TMDb ${cfg.tmdbKey ? "on" : "off (no TMDB_API_KEY)"}`));
+relink();
+setInterval(relink, RELINK_MS).unref();
+setInterval(watch, WATCH_MS).unref();
+watch();

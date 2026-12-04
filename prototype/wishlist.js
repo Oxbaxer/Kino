@@ -1,4 +1,5 @@
-// Kino prototype: the « Se procurer » list, titles to buy (a film not owned yet, or a better edition).
+// Kino prototype: the old « Se procurer » list (titles to buy). Kept only so that requests.js can bring
+// it into the requests once (migrateWishes): the « buy » notion is gone, only requests remain.
 // Server: stored per user in the server's display preferences (id "kino-wishlist", client "kino"),
 // one custom preference per wish ("kino.wish.<id>" -> JSON), so it follows the user on every device.
 // Demo: stored in this browser, per demo profile.

@@ -1,0 +1,142 @@
+# Optional: requests and automatic downloads (docs/design/requests-contract.md).
+# qBittorrent downloads only through the VPN (gluetun, NordVPN by default); Prowlarr finds the sources,
+# Radarr files films and Sonarr files series (episodes in their season folder), then the server
+# refreshes its library.
+#
+# Turn it on in .env, next to the files already listed there:
+#   COMPOSE_FILE=compose.yaml;compose.downloads.yaml      (Windows; add ;compose.nvidia.yaml if you use it)
+#   COMPOSE_FILE=compose.yaml:compose.downloads.yaml      (Linux / NAS)
+# and fill in the « Téléchargements » part of .env (see .env.example), then run `docker compose up -d`.
+#
+# The admin pages of these programs answer only on this machine (127.0.0.1), never on the network:
+#   qBittorrent http://localhost:8085 · Prowlarr http://localhost:9696
+#   Radarr http://localhost:7878 · Sonarr http://localhost:8989
+
+name: kino
+
+x-servarr: &servarr
+  restart: unless-stopped
+  environment: &servarr-env
+    TZ: ${TZ:-Europe/Paris}
+    PUID: ${KINO_PUID:-1000}
+    PGID: ${KINO_PGID:-1000}
+
+services:
+  # The VPN tunnel. qBittorrent lives inside it: if the VPN is down, nothing is downloaded.
+  gluetun:
+    image: qmcgaw/gluetun:${KINO_GLUETUN_VERSION:-v3}
+    container_name: kino-vpn
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "127.0.0.1:${KINO_QBIT_PORT:-8085}:8085"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      VPN_SERVICE_PROVIDER: ${KINO_VPN_PROVIDER:-nordvpn}
+      # wireguard (fast) or openvpn (over TCP: passes networks that block WireGuard)
+      VPN_TYPE: ${KINO_VPN_TYPE:-wireguard}
+      WIREGUARD_PRIVATE_KEY: ${KINO_VPN_WIREGUARD_KEY:-}
+      OPENVPN_USER: ${KINO_VPN_USER:-}
+      OPENVPN_PASSWORD: ${KINO_VPN_PASSWORD:-}
+      OPENVPN_PROTOCOL: ${KINO_VPN_OPENVPN_PROTOCOL:-tcp}
+      SERVER_COUNTRIES: ${KINO_VPN_COUNTRY:-France}
+      # The other Kino programs reach qBittorrent through the tunnel's container.
+      FIREWALL_INPUT_PORTS: "8085"
+    volumes:
+      - kino-vpn:/gluetun
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:${KINO_QBIT_VERSION:-latest}
+    container_name: kino-qbittorrent
+    restart: unless-stopped
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    environment:
+      <<: *servarr-env
+      WEBUI_PORT: "8085"
+    volumes:
+      - kino-qbittorrent:/config
+      # Same path as Radarr and Sonarr see: a finished file is moved into the library, not copied.
+      - ${KINO_MEDIA:-./media}:/media
+
+  prowlarr:
+    <<: *servarr
+    image: lscr.io/linuxserver/prowlarr:${KINO_PROWLARR_VERSION:-latest}
+    container_name: kino-prowlarr
+    environment:
+      <<: *servarr-env
+      # No password asked from this machine; the page is not reachable from the network.
+      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__REQUIRED: DisabledForLocalAddresses
+    ports:
+      - "127.0.0.1:${KINO_PROWLARR_PORT:-9696}:9696"
+    volumes:
+      - kino-prowlarr:/config
+
+  radarr:
+    <<: *servarr
+    image: lscr.io/linuxserver/radarr:${KINO_RADARR_VERSION:-latest}
+    container_name: kino-radarr
+    environment:
+      <<: *servarr-env
+      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__REQUIRED: DisabledForLocalAddresses
+    ports:
+      - "127.0.0.1:${KINO_RADARR_PORT:-7878}:7878"
+    volumes:
+      - kino-radarr:/config
+      - ${KINO_MEDIA:-./media}:/media
+
+  sonarr:
+    <<: *servarr
+    image: lscr.io/linuxserver/sonarr:${KINO_SONARR_VERSION:-latest}
+    container_name: kino-sonarr
+    environment:
+      <<: *servarr-env
+      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__REQUIRED: DisabledForLocalAddresses
+    ports:
+      - "127.0.0.1:${KINO_SONARR_PORT:-8989}:8989"
+    volumes:
+      - kino-sonarr:/config
+      - ${KINO_MEDIA:-./media}:/media
+
+  # Kino's own part (services/requests): the requests of every user, the search outside the library
+  # (TMDb), and the links between the programs above. It reads their keys from their config files,
+  # so you never copy a key by hand. The Kino interface reaches it at /requests-api/ (kino-web.conf).
+  kino-requests:
+    image: node:${KINO_REQUESTS_NODE_VERSION:-24-alpine}
+    container_name: kino-requests
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    depends_on:
+      - prowlarr
+      - radarr
+      - sonarr
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      KINO_API_KEY: ${KINO_API_KEY:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      KINO_URL: http://kino:8096
+    volumes:
+      - ../services/requests:/app:ro
+      - kino-requests:/data
+      - kino-radarr:/stack/radarr:ro
+      - kino-sonarr:/stack/sonarr:ro
+      - kino-prowlarr:/stack/prowlarr:ro
+      # Only to write qBittorrent's first settings, before its first start.
+      - kino-qbittorrent:/stack/qbittorrent
+      - ${KINO_MEDIA:-./media}:/media
+
+volumes:
+  kino-requests:
+  kino-vpn:
+  kino-qbittorrent:
+  kino-prowlarr:
+  kino-radarr:
+  kino-sonarr:

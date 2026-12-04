@@ -147,13 +147,13 @@
         <button class="btn" type="button" data-play data-restart>Depuis le début</button>`;
   }
 
-  /** The primary actions: play / resume, or the wishlist for a title not owned (demo). */
+  /** The primary actions: play / resume, or a request for a title not owned (demo). */
   function playActionsHTML(f) {
     const serie = S.kindOf(f) === 'serie';
     // A series on the server: pages-series.js fills the button once the episodes are loaded.
     if (S.isServer() && serie) return '<p class="small" role="status">Chargement des épisodes…</p>';
     if (S.isServer()) return `${resumeActions(f.progress >= MIN_RESUME_MINUTES ? f.progress : 0)}${togetherButtonHTML()}`;
-    if (!f.owned) return wishButtonHTML(Boolean(window.KinoWishlist?.forFilm(f.id)));
+    if (!f.owned) return requestButtonHTML();
     if (serie && f.resumeAt) {
       return `<button class="btn btn-primary" type="button" data-play-ep="${f.resumeAt.season}:${f.resumeAt.episode}">${UI.ICONS.play} Reprendre · S${f.resumeAt.season} É${f.resumeAt.episode}</button>`;
     }
@@ -181,41 +181,9 @@
     }
   }
 
-  /** « Se procurer » for a title not owned: adds it to the list, or takes it out. */
-  function wishButtonHTML(on) {
-    const label = on ? '✓ Dans « Se procurer »' : `${UI.ICONS.plus} Se procurer`;
-    const hint = on ? 'Retirer de ta liste « Se procurer »' : 'Ajouter à ta liste « Se procurer »';
-    return `<button class="btn btn-primary" type="button" data-wish aria-pressed="${on}" title="${hint}">${label}</button>`;
-  }
-
-  async function toggleWish(btn, f) {
-    const W = window.KinoWishlist;
-    if (!W || btn.getAttribute('aria-busy') === 'true') return;
-    btn.setAttribute('aria-busy', 'true');
-    say('');
-    const live = () => document.querySelector('#film-play [data-wish]');
-    try {
-      await W.load();
-      const wish = W.forFilm(f.id);
-      if (wish) await W.remove(wish.id);
-      else await W.add({ title: f.title, year: f.year, filmId: f.id });
-      const play = document.getElementById('film-play');
-      if (play) play.innerHTML = wishButtonHTML(!wish);
-      live()?.focus();
-      say(wish ? 'Retiré de ta liste « Se procurer ».' : 'Ajouté à ta liste « Se procurer ».');
-    } catch (err) {
-      live()?.setAttribute('aria-busy', 'false');
-      say(`La liste « Se procurer » n’a pas pu être modifiée. ${err?.message || ''}`.trim());
-    }
-  }
-
-  /** Shows whether a title not owned is already in « Se procurer » once the list is loaded. */
-  function syncWish(f) {
-    if (f.owned || !window.KinoWishlist) return;
-    window.KinoWishlist.load().then(() => {
-      const play = document.getElementById('film-play');
-      if (play && play.querySelector('[data-wish]')) play.innerHTML = wishButtonHTML(Boolean(window.KinoWishlist.forFilm(f.id)));
-    }).catch(() => { /* the button still works: it loads the list again on click */ });
+  /** A title not owned (demo): it can only be requested, which needs a Kino server (pages-requests.js). */
+  function requestButtonHTML() {
+    return `<a class="btn btn-primary" href="#/wishlist">${UI.ICONS.plus} Demander le téléchargement</a>`;
   }
 
   function toggleInner(key, on) {
@@ -445,11 +413,9 @@
         state.season = Number(btn.dataset.season);
         document.getElementById('seasons').innerHTML = seasonsHTML(current(), state.season);
       }
-      if (btn.hasAttribute('data-wish')) toggleWish(btn, current());
       if (btn.hasAttribute('data-together')) startTogether(btn, current());
     });
     syncWatchlist(id, pending);
-    syncWish(current());
   }
 
   function renderFilm(id) {

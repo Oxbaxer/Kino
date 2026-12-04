@@ -34,12 +34,12 @@
     return `<header class="topbar">
       <a class="brand" href="#/home" aria-label="Kino, accueil"><span class="brand-mark">Kino</span><span class="brand-sub">Vidéothèque</span></a>
       <nav class="mainnav" aria-label="Navigation principale">
-        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight')}${link('#/wishlist', 'Se procurer', 'wishlist')}
+        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight')}${link('#/wishlist', 'Souhaits<span class="nav-count nav-count--inline" data-news-count hidden></span>', 'wishlist')}
       </nav>
       <div class="top-actions">
         <button class="icon-btn" type="button" data-action="search" aria-label="Rechercher (raccourci /)">${ICONS.search}</button>
         ${S.isServer() && window.KinoServer.current()?.isAdmin
-          ? `<a class="icon-btn" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}</a>` : ''}
+          ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
         <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
         <button class="avatar" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
       </div>
@@ -54,6 +54,7 @@
     const hadFocus = document.activeElement?.id === 'main';
     document.getElementById('app').innerHTML = `${topbar(active)}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
     if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
+    window.KinoRequests?.paintBadges().catch(() => {});
   }
 
   // ---------- Overlays ----------
@@ -95,6 +96,8 @@
     root.querySelector('[data-close]').addEventListener('click', closeOverlay);
     update();
     input.focus();
+    // « Chercher aussi hors de ma bibliothèque » (requests-search.js), on a server with requests turned on.
+    window.KinoRequestsSearch?.attach(root, input, closeOverlay);
   }
 
   /**

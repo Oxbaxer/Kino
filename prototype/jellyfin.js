@@ -259,6 +259,7 @@
         studios: (item.Studios || []).map((x) => x.Name),
         premiere: item.PremiereDate || null,
         imdbId: item.ProviderIds?.Imdb || '',
+        tmdbId: item.ProviderIds?.Tmdb || '',
         motif: 'sun', color, ink: inkFor(color),
         format, owned: true,
         rating: item.OfficialRating || '',

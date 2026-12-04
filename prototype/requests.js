@@ -1,0 +1,209 @@
+// Kino prototype: talks to the requests service (services/requests, reached at /requests-api/).
+// Search outside the library (TMDb), « Demander le téléchargement », the user's requests.
+// Every call carries the user's server token; the service asks the server who that is.
+// The administrator's side: sources, approval, refusal, settings, and the count of pending requests.
+// API: window.KinoRequests = { available, search, title, list, ask, cancel, importWishes, migrateWishes,
+//   statusOf, inLibrary, mineFor, forget, sources, approve, refuse, settings, saveSettings, pendingCount,
+//   paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges, setCategory, categories, createCategory,
+//   updateCategory, deleteCategory, orderCategories }.
+(function () {
+  'use strict';
+
+  const S = window.KinoStore;
+  const BASE = '/requests-api';
+  const HEALTH_MS = 60_000;
+  const PENDING_MS = 60_000;
+  const NEWS_MS = 30_000;
+  const BADGES_MS = 60_000;      // the menu numbers are read again every minute
+
+  /** French labels of a request's state, for the Souhaits page and the title page. */
+  const STATUS = {
+    pending: { label: 'En attente', hint: 'L’administrateur doit la valider.' },
+    approved: { label: 'Validée', hint: 'Le téléchargement va commencer.' },
+    downloading: { label: 'En téléchargement', hint: '' },
+    available: { label: 'Disponible', hint: 'Il est dans ta bibliothèque.' },
+    refused: { label: 'Refusée', hint: '' },
+  };
+
+  let health = null;   // { at, ok }
+  let mine = null;     // { owner, items } : the user's requests, once loaded
+  let pending = null;  // { at, count } : requests waiting for the administrator
+  let fresh = null;    // { owner, at, items } : what arrived for the user (« Nouveau »)
+
+  const owner = () => (S.isServer() ? window.KinoServer.current().userId : '');
+
+  async function call(method, path, body) {
+    const session = window.KinoServer.current();
+    let res;
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        method,
+        headers: { 'X-Kino-Token': session.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new Error('Le service des demandes ne répond pas.');
+    }
+    const json = await res.json().catch(() => null);
+    if (!json) throw new Error(res.status === 502 ? 'Les demandes ne sont pas activées sur ce serveur.' : 'Le service des demandes ne répond pas.');
+    if (!json.ok) throw new Error(json.error || 'La demande a échoué.');
+    return json.data;
+  }
+
+  /** Whether requests and search outside the library work here (a server with the service and a TMDb key). */
+  async function available() {
+    if (!S.isServer()) return false;
+    if (health && Date.now() - health.at < HEALTH_MS) return health.ok;
+    const ok = await fetch(`${BASE}/health`).then((r) => r.json()).then((j) => Boolean(j?.ok && j.data.tmdb)).catch(() => false);
+    health = { at: Date.now(), ok };
+    return ok;
+  }
+
+  const search = (q) => call('GET', `/search?q=${encodeURIComponent(q)}`);
+  const title = (kind, tmdbId) => call('GET', `/titles/${encodeURIComponent(kind)}/${encodeURIComponent(tmdbId)}`);
+
+  /** The user's requests (all of them for an administrator with `all`), newest first. */
+  async function list({ all = false } = {}) {
+    const items = await call('GET', `/requests${all ? '?all=1' : ''}`);
+    if (!all) mine = { owner: owner(), items };
+    return items;
+  }
+
+  /** « Demander le téléchargement ». Resolves { request, created }. */
+  async function ask(kind, tmdbId, seasons) {
+    const out = await call('POST', '/requests', { kind, tmdbId, seasons });
+    if (mine?.owner === owner()) mine = { ...mine, items: [out.request, ...mine.items.filter((r) => r.id !== out.request.id)] };
+    return out;
+  }
+
+  async function cancel(id) {
+    const out = await call('DELETE', `/requests/${encodeURIComponent(id)}`);
+    if (mine?.owner === owner()) mine = { ...mine, items: mine.items.filter((r) => r.id !== id) };
+    return out;
+  }
+
+  const importWishes = (wishes) => call('POST', '/requests/import', { wishes });
+
+  /**
+   * The old « Se procurer » list becomes requests, once: every wish is sent to the service, then
+   * taken out of the old list. Resolves { created, notFound } or null when there was nothing to bring.
+   */
+  async function migrateWishes() {
+    const W = window.KinoWishlist;
+    if (!W || !S.isServer()) return null;
+    const wishes = await W.load();
+    if (!wishes.length) return null;
+    const out = await importWishes(wishes.map((w) => ({
+      title: w.title, year: w.year || undefined, imdbId: (w.filmId && S.filmById[w.filmId]?.imdbId) || undefined,
+    })));
+    for (const w of wishes) await W.remove(w.id);
+    return out;
+  }
+
+  const statusOf = (request) => STATUS[request.status] || { label: request.status, hint: '' };
+
+  /** The title of the library matching a TMDb result (same TMDb id, else same IMDb id), or null. */
+  function inLibrary(result) {
+    return S.owned().find((f) => (f.tmdbId && Number(f.tmdbId) === result.tmdbId && (S.kindOf(f) === 'serie') === (result.kind === 'tv'))
+      || (result.imdbId && f.imdbId === result.imdbId)) || null;
+  }
+
+  /** The user's request for this title, from the last list() or ask(); null when unknown. */
+  function mineFor(kind, tmdbId) {
+    return mine?.owner === owner() ? mine.items.find((r) => r.kind === kind && r.tmdbId === tmdbId) || null : null;
+  }
+
+  // ---------- Administrator ----------
+
+  const isAdmin = () => S.isServer() && Boolean(window.KinoServer.current()?.isAdmin);
+  const path = (id, what) => `/requests/${encodeURIComponent(id)}/${what}`;
+
+  /** Ranked sources of a film, or of one season of a series: { seasons, season, sources }. */
+  const sources = (id, season) => call('GET', path(id, 'sources') + (Number.isInteger(season) ? `?season=${season}` : ''));
+
+  async function approve(id, picks) {
+    const out = await call('POST', path(id, 'approve'), { picks });
+    pending = null;
+    return out;
+  }
+
+  async function refuse(id, reason) {
+    const out = await call('POST', path(id, 'refuse'), { reason });
+    pending = null;
+    return out;
+  }
+
+  const setCategory = (id, category) => call('PUT', path(id, 'category'), { category });
+
+  // Categories (Administration › Catégories): { categories: [{ id, name, builtIn, kinds, rules, roots }], genres }
+  const categories = () => call('GET', '/categories');
+  const createCategory = (body) => call('POST', '/categories', body);
+  const updateCategory = (id, body) => call('PUT', `/categories/${encodeURIComponent(id)}`, body);
+  const deleteCategory = (id) => call('DELETE', `/categories/${encodeURIComponent(id)}`);
+  const orderCategories = (ids) => call('PUT', '/categories/order', { ids });
+
+  const settings = () => call('GET', '/settings');
+  const saveSettings = (values) => call('PUT', '/settings', values);
+
+  /** How many requests wait for the administrator (0 for anyone else, or when the service is off). */
+  async function pendingCount({ fresh = false } = {}) {
+    if (!isAdmin() || !(await available())) return 0;
+    if (!fresh && pending && Date.now() - pending.at < PENDING_MS) return pending.count;
+    const all = await call('GET', '/requests?all=1').catch(() => []);
+    pending = { at: Date.now(), count: all.filter((r) => r.status === 'pending').length };
+    return pending.count;
+  }
+
+  /** The number on the Administration button of the top bar. */
+  async function paintAdminBadge(options) {
+    const count = await pendingCount(options);
+    paintCount('[data-pending-count]', count, (n) => (n ? `Administration : ${n} demande${n > 1 ? 's' : ''} en attente` : 'Administration'));
+  }
+
+  // ---------- What arrived (« Nouveau ») ----------
+
+  /** The user's titles that became available and new episodes of their series, since they last looked. */
+  async function news({ fresh: again = false } = {}) {
+    if (!S.isServer() || !(await available())) return [];
+    if (!again && fresh?.owner === owner() && Date.now() - fresh.at < NEWS_MS) return fresh.items;
+    const items = await call('GET', '/news');
+    fresh = { owner: owner(), at: Date.now(), items };
+    return items;
+  }
+
+  async function markNewsSeen() {
+    await call('POST', '/news/seen');
+    fresh = { owner: owner(), at: Date.now(), items: [] };
+    paintNewsBadge();
+  }
+
+  function paintCount(selector, count, label) {
+    const badge = document.querySelector(selector);
+    if (!badge) return;
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.hidden = !count;
+    const link = badge.closest('a');
+    if (link) link.setAttribute('aria-label', label(count));
+  }
+
+  /** The number on « Souhaits »: what arrived since the user last looked. */
+  async function paintNewsBadge(options) {
+    const count = (await news(options).catch(() => [])).length;
+    paintCount('[data-news-count]', count, (n) => (n ? `Souhaits : ${n} nouveauté${n > 1 ? 's' : ''}` : 'Souhaits'));
+  }
+
+  function paintBadges(options) {
+    return Promise.all([paintAdminBadge(options), paintNewsBadge(options)]);
+  }
+
+  setInterval(() => { if (S.isServer() && !document.hidden) paintBadges({ fresh: true }).catch(() => {}); }, BADGES_MS);
+
+  /** Forgets what was loaded (sign out). */
+  function forget() { mine = null; health = null; pending = null; fresh = null; }
+
+  window.KinoRequests = {
+    available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
+    sources, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
+    setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories,
+  };
+})();

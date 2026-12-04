@@ -1,0 +1,171 @@
+// Tests of the requests service's pure part (lib.mjs): node --test services/requests
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
+} from "./lib.mjs";
+
+const ANNE = { id: "u1", name: "Anne", admin: false };
+const BOB = { id: "u2", name: "Bob", admin: false };
+const ADMIN = { id: "u9", name: "Admin", admin: true };
+const NOW = Date.parse("2026-12-05T10:00:00Z");
+
+const tvDetails = () => toDetails("tv", {
+  id: 1399, name: "Le Trône de fer", original_name: "Game of Thrones", first_air_date: "2011-04-17",
+  last_air_date: "2019-05-19", in_production: false, poster_path: "/p.jpg", genres: [{ name: "Drame" }],
+  origin_country: ["US"], original_language: "en", episode_run_time: [60],
+  external_ids: { imdb_id: "tt0944947" },
+  seasons: [{ season_number: 0, name: "Épisodes spéciaux" }, { season_number: 1, name: "Saison 1", episode_count: 10, air_date: "2011-04-17" }],
+});
+
+test("tmdbAuth uses the header for a read access token, the query for an API key", () => {
+  assert.deepEqual(tmdbAuth("eyJhbGciOi.x.y").headers, { Authorization: "Bearer eyJhbGciOi.x.y" });
+  assert.deepEqual(tmdbAuth("abc123").query, { api_key: "abc123" });
+});
+
+test("toResult keeps films and series, in French, and leaves people out", () => {
+  const film = toResult({ media_type: "movie", id: 27205, title: "Inception", original_title: "Inception", release_date: "2010-07-15", poster_path: "/i.jpg" });
+  assert.deepEqual([film.kind, film.title, film.original, film.year], ["movie", "Inception", "", 2010]);
+  assert.equal(film.poster, "https://image.tmdb.org/t/p/w342/i.jpg");
+  assert.equal(toResult({ media_type: "person", id: 1, name: "Nolan" }), null);
+  assert.equal(toResult({ media_type: "tv", id: 2, name: "" }), null);
+});
+
+test("toDetails gives the IMDb id, the seasons without specials, and what the rules need", () => {
+  const d = tvDetails();
+  assert.equal(d.imdbId, "tt0944947");
+  assert.equal(d.original, "Game of Thrones");
+  assert.equal(d.yearEnd, 2019);
+  assert.deepEqual(d.seasons, [{ number: 1, name: "Saison 1", episodes: 10, year: 2011 }]);
+  assert.deepEqual([d.genres, d.countries, d.language, d.runtime], [["Drame"], ["US"], "en", 60]);
+});
+
+test("parseRequestInput accepts a film, a whole series or some seasons, and refuses the rest", () => {
+  assert.deepEqual(parseRequestInput({ kind: "movie", tmdbId: 5, seasons: [1] }), { kind: "movie", tmdbId: 5, seasons: null });
+  assert.equal(parseRequestInput({ kind: "tv", tmdbId: 5 }).seasons, "all");
+  assert.deepEqual(parseRequestInput({ kind: "tv", tmdbId: 5, seasons: [3, 1, 3] }).seasons, [1, 3]);
+  for (const bad of [null, { kind: "book", tmdbId: 5 }, { kind: "tv", tmdbId: -1 }, { kind: "tv", tmdbId: 5, seasons: [] }, { kind: "tv", tmdbId: 5, seasons: [0] }]) {
+    assert.throws(() => parseRequestInput(bad), InputError);
+  }
+});
+
+test("a second asker joins the request under way, and the seasons add up", () => {
+  const first = newRequest(tvDetails(), { kind: "tv", tmdbId: 1399, seasons: [1] }, ANNE, NOW, "r1");
+  assert.equal(first.status, "pending");
+  assert.equal(activeFor([first], "tv", 1399), first);
+  assert.equal(activeFor([{ ...first, status: "refused" }], "tv", 1399), null);
+  const joined = joinRequest(first, { seasons: [2] }, BOB, NOW + 1000);
+  assert.deepEqual(joined.seasons, [1, 2]);
+  assert.deepEqual(joined.requesters.map((r) => r.name), ["Anne", "Bob"]);
+  assert.equal(joinRequest(joined, { seasons: "all" }, ANNE, NOW).seasons, "all");
+  assert.equal(joinRequest(joined, { seasons: [1] }, ANNE, NOW).requesters.length, 2);
+  assert.equal(first.requesters.length, 1);
+});
+
+test("cancelling: an asker leaves, the last one removes it, an administrator removes it, others cannot", () => {
+  const shared = joinRequest(newRequest(tvDetails(), { seasons: "all" }, ANNE, NOW, "r1"), { seasons: "all" }, BOB, NOW);
+  assert.deepEqual(cancelRequest(shared, ANNE, NOW).request.requesters.map((r) => r.name), ["Bob"]);
+  assert.deepEqual(cancelRequest(newRequest(tvDetails(), { seasons: "all" }, ANNE, NOW, "r2"), ANNE, NOW), { removed: true });
+  assert.deepEqual(cancelRequest(shared, ADMIN, NOW), { removed: true });
+  const alone = newRequest(tvDetails(), { seasons: "all" }, ANNE, NOW, "r3");
+  assert.throws(() => cancelRequest(alone, BOB, NOW), /pas ta demande/);
+  assert.throws(() => cancelRequest({ ...alone, status: "approved" }, ANNE, NOW), /plus en attente/);
+});
+
+test("visibleTo shows a user their requests, and all of them to an administrator who asks", () => {
+  const a = newRequest(tvDetails(), { seasons: "all" }, ANNE, NOW, "a");
+  const b = newRequest(tvDetails(), { seasons: "all" }, BOB, NOW + 5, "b");
+  assert.deepEqual(visibleTo([a, b], ANNE).map((r) => r.id), ["a"]);
+  assert.deepEqual(visibleTo([a, b], ADMIN, true).map((r) => r.id), ["b", "a"]);
+  assert.deepEqual(visibleTo([a, b], BOB, true).map((r) => r.id), ["b"]);
+});
+
+test("old wishes are cleaned and matched by year", () => {
+  const wishes = parseWishes({ wishes: [{ title: "  Le  Fil ", year: 1990 }, { title: "", imdbId: "tt0111161" }, { title: "" }, { title: "X", year: 3 }] });
+  assert.deepEqual(wishes, [{ title: "Le Fil", year: 1990, imdbId: "" }, { title: "", year: null, imdbId: "tt0111161" }, { title: "X", year: null, imdbId: "" }]);
+  assert.throws(() => parseWishes({}), InputError);
+  const results = [{ title: "Le Fil", year: 2015 }, { title: "Le Fil", year: 1991 }];
+  assert.equal(bestMatch(results, { year: 1990 }).year, 1991);
+  assert.equal(bestMatch(results, { year: 1950 }), null);
+  assert.equal(bestMatch(results, { year: null }).year, 2015);
+});
+
+test("toDetails keeps the TheTVDB id of a series, which Sonarr needs", () => {
+  const details = toDetails("tv", { id: 5, name: "S", external_ids: { tvdb_id: 81189 }, seasons: [] });
+  assert.equal(details.tvdbId, 81189);
+  assert.equal(toDetails("movie", { id: 6, title: "F", external_ids: { tvdb_id: 1 } }).tvdbId, null);
+});
+
+test("approving and refusing: only a pending request is refused, a refused one can be approved later", () => {
+  const pending = { id: "r1", status: "pending", reason: "", requesters: [] };
+  const refused = refuseRequest(pending, ADMIN, "  Déjà en Blu-ray  ", NOW);
+  assert.equal(refused.status, "refused");
+  assert.equal(refused.reason, "Déjà en Blu-ray");
+  assert.throws(() => refuseRequest(refused, ADMIN, "", NOW), InputError);
+  const approved = approveRequest(refused, ADMIN, NOW);
+  assert.equal(approved.status, "approved");
+  assert.equal(approved.reason, "");
+  assert.equal(approved.approvedBy.userId, ADMIN.id);
+  assert.throws(() => approveRequest(approved, ADMIN, NOW), InputError);
+});
+
+test("parseApproval keeps valid picks and refuses the rest", () => {
+  assert.deepEqual(parseApproval({}), { picks: [] });
+  assert.deepEqual(parseApproval({ picks: [{ guid: "g", indexerId: 3, season: 2 }] }), { picks: [{ guid: "g", indexerId: 3, season: 2 }] });
+  assert.throws(() => parseApproval({ picks: [{ guid: "", indexerId: 3 }] }), InputError);
+  assert.throws(() => parseApproval({ picks: "x" }), InputError);
+});
+
+test("settings and wanted seasons", () => {
+  assert.deepEqual(parseSettings({ minFreeGb: 80 }), { minFreeGb: 80 });
+  assert.throws(() => parseSettings({ minFreeGb: -1 }), InputError);
+  assert.deepEqual(seasonsWanted({ seasons: "all" }, [0, 1, 2, 3]), [1, 2, 3]);
+  assert.deepEqual(seasonsWanted({ seasons: [2, 9] }, [0, 1, 2, 3]), [2]);
+});
+
+const followed = (over) => ({
+  id: "r1", kind: "movie", tmdbId: 1, title: "F", status: "approved", progress: 0, arr: { service: "radarr", id: 1 },
+  requesters: [{ userId: ANNE.id, name: "Anne", at: "2026-12-01T00:00:00.000Z" }], ...over,
+});
+
+test("a film goes from approved to downloading with its progress, then available", () => {
+  const start = followRequest(followed(), { ready: 0, total: 1, queued: [] }, NOW);
+  assert.equal(start.status, "approved");
+  assert.equal(followRequest(start, { ready: 0, total: 1, queued: [] }, NOW + 1000), start);
+  const half = followRequest(start, { ready: 0, total: 1, queued: [{ size: 100, sizeleft: 58 }] }, NOW);
+  assert.equal(half.status, "downloading");
+  assert.equal(half.progress, 42);
+  const done = followRequest(half, { ready: 1, total: 1, queued: [] }, NOW);
+  assert.equal(done.status, "available");
+  assert.equal(done.progress, 100);
+  assert.equal(done.availableAt, new Date(NOW).toISOString());
+  assert.equal(followRequest(done, { ready: 1, total: 1, queued: [] }, NOW + 1000), done);
+  assert.equal(isFollowed(done), false);
+});
+
+test("a series stays available and records its new episodes; a download problem is kept", () => {
+  const series = followed({ kind: "tv", seasons: "all", arr: { service: "sonarr", id: 1 } });
+  const part = followRequest(series, { ready: 5, total: 10, queued: [{ size: 10, sizeleft: 5, problem: "Pas de partageurs" }] }, NOW);
+  assert.equal(part.progress, 55);
+  assert.equal(part.problem, "Pas de partageurs");
+  const done = followRequest(part, { ready: 10, total: 10, queued: [] }, NOW);
+  assert.equal(done.status, "available");
+  assert.equal(isFollowed(done), true);
+  const later = followRequest(done, { ready: 10, total: 11, queued: [] }, NOW + 1000);
+  assert.equal(later.status, "available");
+  const more = followRequest(later, { ready: 12, total: 12, queued: [] }, NOW + 2000);
+  assert.deepEqual(more.events.map((e) => e.added), [2]);
+});
+
+test("newsFor tells a user what arrived since they last looked", () => {
+  const at = (ms) => new Date(NOW + ms).toISOString();
+  const list = [
+    followed({ id: "a", status: "available", availableAt: at(1000) }),
+    followed({ id: "b", kind: "tv", status: "available", availableAt: at(-5000), events: [{ at: at(2000), added: 1 }, { at: at(3000), added: 2 }] }),
+    followed({ id: "c", status: "available", availableAt: at(1000), requesters: [{ userId: BOB.id, name: "Bob" }] }),
+  ];
+  const news = newsFor(list, ANNE.id, at(0));
+  assert.deepEqual(news.map((n) => [n.id, n.type, n.count]), [["b", "episodes", 3], ["a", "available", undefined]]);
+  assert.deepEqual(newsFor(list, ANNE.id, at(5000)), []);
+});

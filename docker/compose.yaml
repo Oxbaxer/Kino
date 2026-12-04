@@ -1,0 +1,30 @@
+# Kino server, one command:  docker compose up -d
+# Settings live in .env (copy .env.example to .env and edit it).
+#
+# For now the server is the upstream Jellyfin image, pinned to a release.
+# Kino-Server images will replace it once the fork carries its own changes.
+
+name: kino
+
+services:
+  kino:
+    image: jellyfin/jellyfin:${KINO_SERVER_VERSION:-12.4}
+    container_name: kino
+    # Name shown to apps on the network
+    hostname: Kino
+    restart: unless-stopped
+    ports:
+      - "${KINO_PORT:-8096}:8096"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      # Server settings, users and library database (Docker volume: safe for SQLite on every OS)
+      - kino-config:/config
+      # Thumbnails and transcoding scratch space
+      - kino-cache:/cache
+      # Your films and series, read-only: Kino never modifies your files
+      - ${KINO_MEDIA:-./media}:/media:ro
+
+volumes:
+  kino-config:
+  kino-cache:

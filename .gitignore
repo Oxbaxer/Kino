@@ -20,6 +20,9 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Local media folder used by the Docker setup
+docker/media/
+
 # Local design references (third-party material, never published)
 Inspiration/
 

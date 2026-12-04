@@ -1,0 +1,72 @@
+/* Kino prototype: cinema screensaver (screensaver.js). Always dark, whatever the theme: it is a projection. */
+
+.saver {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden;
+  background: #000; color: #f4efe6; cursor: none;
+  animation: saver-in .6s ease both;
+}
+.saver:focus { outline: none; }
+.saver.is-leaving { animation: saver-out .25s ease both; }
+html.saver-open { overflow: hidden; }
+
+.saver-stage, .saver-slide { position: absolute; inset: 0; }
+.saver-slide { opacity: 0; transition: opacity 1.6s ease; background: var(--c, #111); }
+.saver-slide.is-in { opacity: 1; }
+
+/* Slow push-in on the picture, like a camera move. */
+.saver-bg, .saver-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.saver-slide.is-in .saver-bg:not(.saver-bg-blur) { animation: saver-push 14s linear both; }
+.saver-bg-blur { filter: blur(40px) brightness(.55); transform: scale(1.2); }
+.saver-poster {
+  position: absolute; top: 50%; right: 8vw; height: 72vh; transform: translateY(-50%);
+  border-radius: 4px; box-shadow: 0 30px 80px rgb(0 0 0 / .6);
+}
+
+/* Readable text on any picture: dark at the bottom left. */
+.saver-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(to top, rgb(0 0 0 / .85) 0%, rgb(0 0 0 / .35) 38%, transparent 62%),
+    linear-gradient(to right, rgb(0 0 0 / .55) 0%, transparent 55%);
+}
+
+.saver-caption {
+  position: absolute; left: 6vw; bottom: 9vh; max-width: min(60vw, 900px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh;
+}
+.saver-eyebrow {
+  font-size: clamp(11px, 1.1vw, 18px); font-weight: 600; letter-spacing: .3em; text-transform: uppercase;
+  color: var(--accent, #e8553e);
+}
+.saver-logo { max-width: min(42vw, 640px); max-height: 22vh; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 18px rgb(0 0 0 / .6)); }
+.saver-title { font-size: clamp(32px, 5.4vw, 96px); line-height: 1; text-shadow: 0 4px 24px rgb(0 0 0 / .6); }
+.saver-meta { font-size: clamp(14px, 1.5vw, 26px); letter-spacing: .04em; opacity: .9; }
+
+.saver-clock {
+  position: absolute; top: 5vh; right: 5vw;
+  font-family: var(--font-mono, monospace); font-size: clamp(16px, 2vw, 34px); letter-spacing: .08em;
+  opacity: .75; text-shadow: 0 2px 10px rgb(0 0 0 / .7);
+}
+.saver-hint {
+  position: absolute; left: 50%; bottom: 3vh; margin: 0; transform: translateX(-50%);
+  font-size: clamp(12px, 1.1vw, 18px); opacity: .7; transition: opacity 1s ease;
+}
+.saver.hint-out .saver-hint { opacity: 0; }
+
+@keyframes saver-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes saver-out { to { opacity: 0; } }
+@keyframes saver-push { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+/* Light mode and "reduce motion": no push-in, a plain fade. */
+html[data-light='on'] .saver-slide.is-in .saver-bg { animation: none; }
+html[data-light='on'] .saver-bg-blur { filter: brightness(.45); }
+@media (prefers-reduced-motion: reduce) {
+  .saver-slide.is-in .saver-bg:not(.saver-bg-blur) { animation: none; }
+  .saver, .saver.is-leaving { animation: none; }
+}
+
+@media (max-width: 760px) {
+  .saver-poster { right: 50%; transform: translate(50%, -62%); height: 50vh; }
+  .saver-caption { left: 6vw; right: 6vw; max-width: none; }
+  .saver-logo { max-width: 80vw; }
+}

@@ -268,6 +268,11 @@
         episodes: 0,
         synopsis: item.Overview || '',
         poster: tag ? `${base}/Items/${encodeURIComponent(item.Id)}/Images/Primary?tag=${encodeURIComponent(tag)}&fillHeight=900&quality=90` : null,
+        // Wide image and title logo, used by the screensaver (screensaver.js).
+        backdrop: item.BackdropImageTags?.[0]
+          ? `${base}/Items/${encodeURIComponent(item.Id)}/Images/Backdrop/0?tag=${encodeURIComponent(item.BackdropImageTags[0])}&maxWidth=1920&quality=85` : null,
+        logo: item.ImageTags?.Logo
+          ? `${base}/Items/${encodeURIComponent(item.Id)}/Images/Logo?tag=${encodeURIComponent(item.ImageTags.Logo)}&maxWidth=800&quality=90` : null,
         tech: techOf(streams, format),
         genres: item.Genres || [],
         played: Boolean(item.UserData?.Played),
@@ -284,7 +289,7 @@
     const params = new URLSearchParams({
       userId: session.userId, Recursive: 'true', IncludeItemTypes: 'Movie,Series',
       Fields: 'Overview,Genres,People,OriginalTitle,DateCreated,MediaStreams,ChildCount,ProductionLocations,OfficialRating,Studios,PremiereDate,ProviderIds',
-      EnableImageTypes: 'Primary', ImageTypeLimit: '1', SortBy: 'DateCreated', SortOrder: 'Descending',
+      EnableImageTypes: 'Primary,Backdrop,Logo', ImageTypeLimit: '1', SortBy: 'DateCreated', SortOrder: 'Descending',
     });
     const res = await request(`/Items?${params}`);
     const mapped = (res.Items || []).map((it) => toTitle(it, session.url));

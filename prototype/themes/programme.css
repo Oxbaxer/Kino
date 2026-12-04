@@ -1,0 +1,374 @@
+/* Kino theme: PROGRAMME
+   The monthly programme of a repertory cinema, printed on newsprint.
+   Black ink, one spot red, column rules, a slightly misregistered run.
+   The ambient light becomes a halftone field; cases cast flat printed shadows.
+   Type: Anton (headlines, spines), Newsreader (reading text, captions), Archivo 87 (interface).
+   Contrast (WCAG, on --bg #e8e2d1 / --surface #f2ede0):
+     ink #151311 14.3 / 15.9 · grey ink #57524a 6.0 / 6.6 · text red #b81d14 5.0 / 5.6
+     white on text red 6.5 · paper on ink 15.9 · control rule #7a7262 3.7 (non-text, ≥ 3)
+   The bright spot red #d3261c (4.0 on --bg) is only used for ornament and 18px+ type. */
+
+[data-kino-theme='programme'] {
+  color-scheme: light;
+
+  /* Paper and inks */
+  --bg: #e8e2d1;
+  --surface: #f2ede0;
+  --fg: #151311;
+  --muted: #57524a;
+  --line: #b8af99;
+  --accent: #b81d14;
+  --accent-fg: #ffffff;
+  --accent-2: #1d4fb8;
+  --prog-spot: #d3261c;
+  --prog-ink: #151311;
+  --prog-rule: #7a7262;
+  --prog-shadow: rgba(21, 19, 17, .85);
+
+  /* Light, grain, shelf */
+  --floor: rgba(21, 19, 17, .5);
+  --amb-opacity: .4;
+  --amb-blur: 0px;
+  --amb-radius: 0;
+  --grain-blend: multiply;
+  --grain-opacity: .5;
+  --case-shadow: 8px 8px 0 var(--prog-shadow);
+  --floor-line: linear-gradient(var(--prog-ink), var(--prog-ink)) top / 100% 3px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) bottom / 100% 1px no-repeat;
+  --title-shadow: .03em .03em 0 rgba(211, 38, 28, .45);
+
+  /* Type */
+  --font-display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --font-ui: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+  --font-spine: 'Anton', 'Arial Narrow', Impact, sans-serif;
+
+  /* Newsprint: long paper fibres, uneven inking, printer's marks in the margins */
+  --wall:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' fill='none' stroke='%237a7262' stroke-width='1'%3E%3Ccircle cx='14' cy='14' r='6.5'/%3E%3Cpath d='M14 1v26M1 14h26'/%3E%3C/svg%3E") left 10px center / 28px 28px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' fill='none' stroke='%237a7262' stroke-width='1'%3E%3Ccircle cx='14' cy='14' r='6.5'/%3E%3Cpath d='M14 1v26M1 14h26'/%3E%3C/svg%3E") right 10px center / 28px 28px no-repeat,
+    linear-gradient(90deg, #151311 0 25%, #d3261c 25% 50%, #1d4fb8 50% 75%, #8a8170 75%) right 48px bottom 14px / 84px 7px no-repeat,
+    linear-gradient(#7a7262, #7a7262) left 22px top 10px / 1px 16px no-repeat,
+    linear-gradient(#7a7262, #7a7262) left 10px top 22px / 16px 1px no-repeat,
+    linear-gradient(#7a7262, #7a7262) right 22px top 10px / 1px 16px no-repeat,
+    linear-gradient(#7a7262, #7a7262) right 10px top 22px / 16px 1px no-repeat,
+    linear-gradient(#7a7262, #7a7262) left 22px bottom 10px / 1px 16px no-repeat,
+    linear-gradient(#7a7262, #7a7262) left 10px bottom 22px / 16px 1px no-repeat,
+    linear-gradient(#7a7262, #7a7262) right 22px bottom 10px / 1px 16px no-repeat,
+    linear-gradient(#7a7262, #7a7262) right 10px bottom 22px / 16px 1px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .11' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .32 0 0 0 0 .22 0 0 0 .26 -.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 360px 360px,
+    radial-gradient(120% 80% at 28% 18%, rgba(120, 100, 60, .07), transparent 60%),
+    radial-gradient(70% 60% at 82% 88%, rgba(90, 70, 40, .06), transparent 70%);
+}
+
+[data-kino-theme='programme'] body {
+  font-stretch: 87%;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+[data-kino-theme='programme'] ::selection { background: var(--accent); color: var(--accent-fg); }
+
+/* Focus: a heavy ink frame, 14:1 on paper, never the spot red */
+[data-kino-theme='programme'] :focus-visible { outline: 3px solid var(--prog-ink); outline-offset: 3px; }
+[data-kino-theme='programme'] .shelf-viewport:focus-visible { box-shadow: inset 0 0 0 3px var(--prog-ink); }
+
+/* ---------- Halftone ambient: a spot-colour screen at 15°, no blur ---------- */
+
+[data-kino-theme='programme'] .ambient {
+  filter: none;
+  border-radius: 0;
+  background-color: transparent;
+  overflow: hidden;
+  mix-blend-mode: multiply;
+  -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 58%, #000 30%, rgba(0, 0, 0, .55) 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse closest-side at 50% 58%, #000 30%, rgba(0, 0, 0, .55) 62%, transparent 100%);
+  transition: opacity .6s var(--ease);
+}
+[data-kino-theme='programme'] .ambient::before {
+  content: ''; position: absolute; inset: -30%;
+  background-image: radial-gradient(circle, var(--amb) 0 1.9px, transparent 2.3px);
+  background-size: 6px 6px;
+  transform: rotate(15deg);
+}
+
+/* ---------- Display type: Anton headlines, misregistered red plate ---------- */
+
+[data-kino-theme='programme'] .display,
+[data-kino-theme='programme'] .brand-mark,
+[data-kino-theme='programme'] .hero-word,
+[data-kino-theme='programme'] .row-head h2,
+[data-kino-theme='programme'] .section-head h2,
+[data-kino-theme='programme'] .dir-card h3,
+[data-kino-theme='programme'] .ep-num {
+  font-family: var(--font-spine);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: .005em;
+  font-synthesis: none;
+}
+[data-kino-theme='programme'] .display { line-height: .95; text-shadow: var(--title-shadow); }
+[data-kino-theme='programme'] .brand-mark { font-size: 28px; letter-spacing: .02em; text-shadow: 1.5px 1px 0 rgba(211, 38, 28, .55); }
+[data-kino-theme='programme'] .brand-sub {
+  font-family: var(--font-display); font-style: italic; font-size: 15px;
+  letter-spacing: 0; text-transform: none; color: var(--muted);
+}
+
+/* The big KINO behind the home shelf: printed in spot red, ink plate slipped */
+[data-kino-theme='programme'] .hero-word {
+  color: var(--prog-spot);
+  opacity: 1;
+  line-height: .86;
+  mix-blend-mode: multiply;
+  text-shadow: -.012em .01em 0 rgba(21, 19, 17, .16);
+}
+
+[data-kino-theme='programme'] .row-head h2,
+[data-kino-theme='programme'] .section-head h2 { font-size: clamp(26px, 2.4vw, 34px); line-height: 1; text-shadow: var(--title-shadow); }
+[data-kino-theme='programme'] .dir-card h3 { font-size: 30px; line-height: 1; text-shadow: var(--title-shadow); }
+[data-kino-theme='programme'] .ep-num { color: var(--accent); }
+
+/* Section heads: thick-thin double rule, as under a newspaper masthead */
+[data-kino-theme='programme'] .section-head {
+  border-bottom: 0;
+  padding-bottom: 12px;
+  background:
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom 3px / 100% 3px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom / 100% 1px no-repeat;
+}
+[data-kino-theme='programme'] .row-head {
+  padding-bottom: 8px;
+  background: linear-gradient(var(--prog-ink), var(--prog-ink)) center bottom / 100% 1px no-repeat;
+}
+[data-kino-theme='programme'] .row-head.page-pad { background-size: min(calc(100% - 80px), 1200px) 1px; }
+[data-kino-theme='programme'] .page-head {
+  padding-bottom: 12px;
+  margin-bottom: 8px;
+  background:
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom 3px / 100% 3px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom / 100% 1px no-repeat;
+}
+
+/* ---------- Interface: Archivo 87, weights 400 / 500 / 700 only ---------- */
+
+[data-kino-theme='programme'] .eyebrow,
+[data-kino-theme='programme'] .mainnav a,
+[data-kino-theme='programme'] .icon-btn,
+[data-kino-theme='programme'] .cap-orig,
+[data-kino-theme='programme'] .chip,
+[data-kino-theme='programme'] .btn,
+[data-kino-theme='programme'] .back,
+[data-kino-theme='programme'] .meta,
+[data-kino-theme='programme'] .tech dt,
+[data-kino-theme='programme'] .field,
+[data-kino-theme='programme'] .profile-name,
+[data-kino-theme='programme'] .theme-name,
+[data-kino-theme='programme'] .cover-kicker,
+[data-kino-theme='programme'] .spine-dir { font-weight: 700; }
+
+[data-kino-theme='programme'] .cover-title,
+[data-kino-theme='programme'] .spine-title,
+[data-kino-theme='programme'] .cover-badge,
+[data-kino-theme='programme'] .spine-badge { font-weight: 400; font-synthesis: none; }
+
+[data-kino-theme='programme'] .meta { color: var(--muted); letter-spacing: .1em; }
+
+/* ---------- Masthead ---------- */
+
+[data-kino-theme='programme'] .topbar {
+  padding-bottom: 16px;
+  background:
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom 4px / 100% 3px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left bottom 0 / 100% 1px no-repeat,
+    color-mix(in srgb, var(--bg) 94%, transparent);
+}
+[data-kino-theme='programme'] .mainnav a { color: var(--muted); letter-spacing: .12em; }
+[data-kino-theme='programme'] .mainnav a:hover { color: var(--fg); }
+[data-kino-theme='programme'] .mainnav a[aria-current='page'] { color: var(--fg); box-shadow: inset 0 -3px 0 var(--prog-spot); }
+
+[data-kino-theme='programme'] .top-actions .icon-btn,
+[data-kino-theme='programme'] .sec-move .icon-btn,
+[data-kino-theme='programme'] .search-top .icon-btn { border-radius: 0; border-color: var(--prog-rule); }
+[data-kino-theme='programme'] .top-actions .icon-btn:hover,
+[data-kino-theme='programme'] .sec-move .icon-btn:hover:not(:disabled) { border-color: var(--fg); }
+[data-kino-theme='programme'] .top-actions .icon-btn[aria-current='page'] { border-color: var(--fg); color: var(--fg); box-shadow: 3px 3px 0 var(--prog-spot); }
+[data-kino-theme='programme'] .avatar { box-shadow: 0 0 0 1px var(--prog-ink), 2px 2px 0 1px var(--prog-ink); font-family: var(--font-spine); font-weight: 400; }
+
+/* ---------- Covers, spines, shelf ---------- */
+
+[data-kino-theme='programme'] .cover::after,
+[data-kino-theme='programme'] .spine::after {
+  background-image: radial-gradient(rgba(0, 0, 0, .18) 1.2px, transparent 1.6px);
+  background-size: 4px 4px;
+}
+[data-kino-theme='programme'] .cover { border-radius: 1px; }
+
+/* Floor: a halftone shadow pool, then a heavy ink rule */
+[data-kino-theme='programme'] .shelf-floor { background: none; }
+[data-kino-theme='programme'] .shelf-floor::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(circle, var(--floor) 0 1.1px, transparent 1.5px);
+  background-size: 5px 5px;
+  -webkit-mask-image: radial-gradient(50% 50% at 50% 45%, #000 15%, rgba(0, 0, 0, .4) 55%, transparent 80%);
+  mask-image: radial-gradient(50% 50% at 50% 45%, #000 15%, rgba(0, 0, 0, .4) 55%, transparent 80%);
+}
+[data-kino-theme='programme'] .shelf-floor::after { top: 88%; height: 6px; margin-top: -3px; left: 5%; right: 5%; background: var(--floor-line); }
+
+[data-kino-theme='programme'] .shelf-arrow { border-radius: 0; border-color: var(--prog-rule); background: var(--surface); box-shadow: 3px 3px 0 var(--prog-ink); transition: transform .15s var(--ease); }
+[data-kino-theme='programme'] .shelf-arrow:hover { border-color: var(--fg); transform: translate(-1px, -1px); }
+[data-kino-theme='programme'] .shelf-arrow:active { transform: translate(3px, 3px); }
+
+/* The listing: a programme entry under the title in focus */
+[data-kino-theme='programme'] .cap-title {
+  font-family: var(--font-display); font-style: italic; font-weight: 400;
+  letter-spacing: -.005em; text-shadow: none; color: var(--fg);
+}
+[data-kino-theme='programme'] .cap-title:hover { color: var(--accent); }
+[data-kino-theme='programme'] .cap-orig { color: var(--accent); letter-spacing: .16em; }
+[data-kino-theme='programme'] .cap-meta {
+  font-size: 14px; color: var(--muted);
+  font-variant-caps: all-small-caps; letter-spacing: .07em; font-variant-numeric: lining-nums tabular-nums;
+}
+[data-kino-theme='programme'] .cap-item::after {
+  content: ''; display: block; width: min(240px, 60%); height: 6px; margin-top: 8px;
+  background:
+    radial-gradient(circle, var(--prog-spot) 0 3px, transparent 3.5px) center / 9px 6px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) left center / calc(50% - 10px) 1px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) right center / calc(50% - 10px) 1px no-repeat;
+  transform-origin: 50% 50%;
+  animation: prog-rule-set .55s var(--ease) both;
+}
+[data-kino-theme='programme'] .cap-item[data-leaving]::after { animation: none; }
+@keyframes prog-rule-set {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+/* ---------- Grids: column rules between the listings ---------- */
+
+[data-kino-theme='programme'] .grid-item,
+[data-kino-theme='programme'] .dir-card { position: relative; }
+[data-kino-theme='programme'] .cover-grid .grid-item::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -12px; right: -12px; pointer-events: none;
+  border-inline: 1px solid var(--line);
+}
+[data-kino-theme='programme'] .grid-item .thumb { box-shadow: 5px 5px 0 var(--prog-shadow); }
+[data-kino-theme='programme'] .grid-item h3 { font-weight: 600; font-size: 18px; line-height: 1.2; }
+[data-kino-theme='programme'] .grid-item:hover h3 { color: var(--accent); }
+
+/* Cards and list rows: square, printed, a flat shadow */
+[data-kino-theme='programme'] .resume-card,
+[data-kino-theme='programme'] .dir-card,
+[data-kino-theme='programme'] .sec-item,
+[data-kino-theme='programme'] .episode,
+[data-kino-theme='programme'] .theme-card {
+  border-radius: 0;
+  border-color: var(--prog-rule);
+  background: var(--surface);
+  box-shadow: 4px 4px 0 rgba(21, 19, 17, .18);
+}
+[data-kino-theme='programme'] .resume-card:hover,
+[data-kino-theme='programme'] .dir-card:hover,
+[data-kino-theme='programme'] .episode:hover { border-color: var(--fg); box-shadow: 4px 4px 0 var(--prog-ink); }
+[data-kino-theme='programme'] .episode.is-current { border-color: var(--accent); box-shadow: 4px 4px 0 var(--prog-spot); }
+[data-kino-theme='programme'] .theme-card[aria-checked='true'] { border-color: var(--fg); box-shadow: 4px 4px 0 var(--prog-spot), 0 0 0 1px var(--fg); }
+[data-kino-theme='programme'] .theme-preview { border-radius: 0; }
+[data-kino-theme='programme'] .resume-card h3 { font-weight: 600; }
+[data-kino-theme='programme'] .resume-card .thumb { box-shadow: 3px 3px 0 var(--prog-shadow); }
+[data-kino-theme='programme'] .resume-card .progress { height: 5px; border-radius: 0; background: var(--line); }
+[data-kino-theme='programme'] .resume-card .progress span { background: var(--prog-ink); }
+
+/* ---------- Controls ---------- */
+
+[data-kino-theme='programme'] .chips { border-radius: 0; border-color: var(--prog-rule); background: var(--surface); }
+[data-kino-theme='programme'] .chip + .chip { border-left-color: var(--prog-rule); }
+[data-kino-theme='programme'] .chip { color: var(--muted); }
+[data-kino-theme='programme'] .chip:hover { color: var(--fg); }
+[data-kino-theme='programme'] .chip[aria-pressed='true'] { background: var(--prog-ink); color: var(--surface); }
+
+[data-kino-theme='programme'] .btn {
+  border-radius: 0; border-width: 2px;
+  box-shadow: 3px 3px 0 var(--prog-ink);
+  transition: transform .15s var(--ease);
+}
+[data-kino-theme='programme'] .btn:hover { filter: none; transform: translate(-1px, -1px); }
+[data-kino-theme='programme'] .btn:active { transform: translate(3px, 3px); box-shadow: none; }
+[data-kino-theme='programme'] .btn:not(.btn-primary) { background: var(--surface); }
+[data-kino-theme='programme'] .btn:disabled { transform: none; }
+
+[data-kino-theme='programme'] .back,
+[data-kino-theme='programme'] .pill { border-radius: 0; border-color: var(--prog-rule); }
+[data-kino-theme='programme'] .back:hover,
+[data-kino-theme='programme'] .pill:hover { border-color: var(--fg); }
+[data-kino-theme='programme'] kbd { border-radius: 0; border-color: var(--prog-rule); box-shadow: 1px 1px 0 var(--prog-rule); }
+
+[data-kino-theme='programme'] .field input { border-radius: 0; border-color: var(--prog-rule); background: var(--surface); }
+[data-kino-theme='programme'] .field input:focus { border-color: var(--prog-ink); box-shadow: 0 0 0 2px var(--prog-ink); }
+[data-kino-theme='programme'] .form-error { font-weight: 700; }
+
+/* ---------- Title page: the programme note ---------- */
+
+[data-kino-theme='programme'] .film-title { text-transform: uppercase; }
+[data-kino-theme='programme'] .synopsis,
+[data-kino-theme='programme'] .director-head .bio {
+  text-align: justify; hyphens: auto; -webkit-hyphens: auto; text-wrap: pretty;
+  font-variant-numeric: oldstyle-nums;
+}
+[data-kino-theme='programme'] .synopsis::first-letter,
+[data-kino-theme='programme'] .director-head .bio::first-letter {
+  float: left; margin: .08em .08em 0 0;
+  font-family: var(--font-spine); font-weight: 400; font-size: 3.1em; line-height: .82;
+  color: var(--accent); text-shadow: .03em .03em 0 rgba(21, 19, 17, .22);
+}
+[data-kino-theme='programme'] .byline { color: var(--muted); }
+[data-kino-theme='programme'] .tech { border-top: 0; background: linear-gradient(var(--prog-ink), var(--prog-ink)) left top / 100% 1px no-repeat; }
+[data-kino-theme='programme'] .tech > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+[data-kino-theme='programme'] .film-cover .cover { box-shadow: 12px 12px 0 var(--prog-shadow); }
+[data-kino-theme='programme'] .missing-note { border-radius: 0; border-color: var(--prog-rule); background: var(--surface); color: var(--muted); }
+
+/* Director timeline */
+[data-kino-theme='programme'] .timeline-axis { border-top: 2px solid var(--prog-ink); }
+[data-kino-theme='programme'] .tick { background: var(--prog-ink); }
+[data-kino-theme='programme'] .tl-dot { border-color: var(--prog-ink); background: var(--prog-spot); }
+[data-kino-theme='programme'] .tl-dot.is-missing { background: var(--bg); }
+[data-kino-theme='programme'] .tl-dot.is-active { box-shadow: 2px 2px 0 var(--prog-ink); }
+[data-kino-theme='programme'] .legend span::before { border-color: var(--prog-ink); background: var(--prog-spot); }
+[data-kino-theme='programme'] .legend .l-missing::before { background: transparent; }
+
+/* Profiles */
+[data-kino-theme='programme'] .profile-face { font-family: var(--font-spine); font-weight: 400; box-shadow: 4px 4px 0 var(--prog-ink); }
+[data-kino-theme='programme'] .profile-btn:hover .profile-face,
+[data-kino-theme='programme'] .profile-btn:focus-visible .profile-face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg), 6px 6px 0 5px var(--prog-spot); }
+
+/* Search */
+[data-kino-theme='programme'] .search { background: color-mix(in srgb, var(--bg) 97%, transparent); }
+[data-kino-theme='programme'] .search input { font-style: italic; border-bottom: 3px solid var(--prog-ink); }
+[data-kino-theme='programme'] .search input:focus { border-bottom-color: var(--prog-spot); }
+
+/* Footer: the colophon */
+[data-kino-theme='programme'] .footer {
+  border-top: 0; padding-top: 30px;
+  background:
+    linear-gradient(var(--prog-ink), var(--prog-ink)) center top / calc(100% - 80px) 1px no-repeat,
+    linear-gradient(var(--prog-ink), var(--prog-ink)) center top 3px / calc(100% - 80px) 3px no-repeat;
+  font-variant-caps: all-small-caps; letter-spacing: .06em; font-size: 14px;
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 860px) {
+  [data-kino-theme='programme'] {
+    --case-shadow: 5px 5px 0 var(--prog-shadow);
+    --title-shadow: .025em .025em 0 rgba(211, 38, 28, .45);
+    --wall:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .11' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .32 0 0 0 0 .22 0 0 0 .26 -.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 360px 360px,
+      radial-gradient(120% 80% at 28% 18%, rgba(120, 100, 60, .07), transparent 60%);
+  }
+  [data-kino-theme='programme'] .ambient::before { background-size: 5px 5px; }
+  [data-kino-theme='programme'] .topbar { padding-bottom: 14px; }
+  [data-kino-theme='programme'] .row-head.page-pad { background-size: calc(100% - 32px) 1px; }
+  [data-kino-theme='programme'] .footer { background-size: calc(100% - 32px) 1px, calc(100% - 32px) 3px; }
+  [data-kino-theme='programme'] .grid-item .thumb { box-shadow: 4px 4px 0 var(--prog-shadow); }
+  [data-kino-theme='programme'] .film-cover .cover { box-shadow: 8px 8px 0 var(--prog-shadow); }
+  [data-kino-theme='programme'] .synopsis,
+  [data-kino-theme='programme'] .director-head .bio { text-align: left; }
+  [data-kino-theme='programme'] .tech > div + div { border-left: 0; padding-left: 0; }
+}

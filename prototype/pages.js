@@ -350,8 +350,8 @@
       </li>`;
     }).join('');
     const themes = S.THEMES.map((t) => `<button class="theme-card" type="button" role="radio" aria-checked="${state.theme === t.id}" data-theme-pick="${t.id}">
-        <span class="theme-preview" style="background:${t.bg};color:${t.fg}" aria-hidden="true">
-          <span class="tp-word">Kino</span><span class="tp-pill" style="background:${t.accent};color:${t.bg}">Lecture</span>
+        <span class="theme-preview" data-kino-theme="${t.id}" aria-hidden="true">
+          <span class="tp-word">Kino</span><span class="tp-pill">Lecture</span>
         </span>
         <span class="theme-name">${esc(t.name)}</span>
         <span class="small">${esc(t.desc)}</span>

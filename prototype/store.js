@@ -40,12 +40,17 @@
     { id: 'kind:doc', on: true }, { id: 'kind:anim', on: true }, { id: 'recent', on: false },
   ];
 
+  // Each theme lives in themes/<id>.css (contract: docs/design/themes-contract.md).
+  // bg, fg and accent mirror the theme file; bg also tints the browser bar (meta theme-color).
   const THEMES = [
-    { id: 'velours', name: 'Velours', desc: 'Bordeaux profond et or, comme les fauteuils d’une salle.', bg: '#2b0b12', accent: '#e9b44c', fg: '#f6e9d7' },
-    { id: 'cobalt', name: 'Cobalt', desc: 'Bleu encre et orange vif, comme une affiche sérigraphiée.', bg: '#0c1a4d', accent: '#ff7a45', fg: '#f3ecdf' },
-    { id: 'salle', name: 'Salle obscure', desc: 'Noir chaud et rouge signal, pour les séances de nuit.', bg: '#141110', accent: '#e8553f', fg: '#ede6dc' },
-    { id: 'papier', name: 'Papier', desc: 'Papier crème et bleu cobalt, pour la journée.', bg: '#ece8e0', accent: '#1f3fb0', fg: '#141414' },
+    { id: 'palais', name: 'Palais', desc: 'Velours rouge, laiton et carton crème : un palais du cinéma des années 30, juste avant le noir.', bg: '#1c080c', accent: '#c9a24a', fg: '#f2e4c9' },
+    { id: 'console', name: 'Console', desc: 'Ardoise, ambre et cyan : ta collection sur l’écran de bord d’un vaisseau des années 70.', bg: '#0a141b', accent: '#ffb000', fg: '#d6e4e6' },
+    { id: 'cabine', name: 'Cabine', desc: 'Noir de cabine et faisceau du projecteur : la séance vue depuis la lucarne du projectionniste.', bg: '#0c0b0a', accent: '#d8402a', fg: '#ece4d4' },
+    { id: 'programme', name: 'Programme', desc: 'Papier journal, encre noire et rouge d’imprimerie : le programme du mois d’un cinéma de répertoire.', bg: '#e8e2d1', accent: '#d3261c', fg: '#151311' },
   ];
+  const DEFAULT_THEME = 'palais';
+  /** Theme ids saved by earlier versions of the prototype. */
+  const LEGACY_THEMES = { velours: 'palais', cobalt: 'console', salle: 'cabine', papier: 'programme' };
 
   const PROFILES = [
     { id: 'alex', name: 'Alex', color: '#c4543b' },
@@ -56,7 +61,7 @@
 
   const state = {
     source: 'demo',   // 'demo' or 'server'
-    theme: 'velours', ambient: true, profile: null, home: DEFAULT_HOME,
+    theme: DEFAULT_THEME, ambient: true, profile: null, home: DEFAULT_HOME,
     libView: 'shelf', kind: 'all', decade: 'all', format: 'all', overlay: null,
   };
   const shelfMemory = {};   // position of each shelf, kept while the page is open
@@ -66,7 +71,8 @@
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem('kino-proto') || '{}');
-      if (THEMES.some((t) => t.id === saved.theme)) state.theme = saved.theme;
+      const theme = LEGACY_THEMES[saved.theme] || saved.theme;
+      if (THEMES.some((t) => t.id === theme)) state.theme = theme;
       if (typeof saved.ambient === 'boolean') state.ambient = saved.ambient;
       if (PROFILES.some((p) => p.id === saved.profile)) state.profile = saved.profile;
       if (saved.libView === 'grid' || saved.libView === 'shelf') state.libView = saved.libView;
@@ -156,6 +162,9 @@
     const root = document.documentElement;
     root.dataset.kinoTheme = state.theme;
     root.dataset.ambient = state.ambient ? 'on' : 'off';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const theme = THEMES.find((t) => t.id === state.theme);
+    if (meta && theme) meta.content = theme.bg;
   }
   /** Tints the page's ambient light with the colour of the title in focus. */
   function setAmbient(color) {

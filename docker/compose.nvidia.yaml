@@ -1,0 +1,22 @@
+# Optional: let the Kino server use an NVIDIA graphics card to convert videos (NVENC / NVDEC).
+# Needs the NVIDIA driver on the host and GPU support in Docker
+# (Docker Desktop on Windows with WSL 2, or the NVIDIA Container Toolkit on Linux).
+#
+# Turn it on in .env:
+#   COMPOSE_FILE=compose.yaml;compose.nvidia.yaml      (Windows)
+#   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml      (Linux / NAS)
+# then run `docker compose up -d`, and in the server dashboard choose
+# Playback > Transcoding > Hardware acceleration: NVIDIA NVENC.
+
+services:
+  kino:
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, video, compute, utility]

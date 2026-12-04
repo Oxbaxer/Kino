@@ -25,6 +25,18 @@ services:
       # Your films and series, read-only: Kino never modifies your files
       - ${KINO_MEDIA:-./media}:/media:ro
 
+  # The Kino interface (web client). Open http://<this-machine>:8080 from any device on the network.
+  kino-web:
+    image: nginx:${KINO_WEB_NGINX_VERSION:-1.29-alpine}
+    container_name: kino-web
+    restart: unless-stopped
+    ports:
+      - "${KINO_WEB_PORT:-8080}:80"
+    volumes:
+      # Serves the client straight from this repository: `git pull` updates it, no rebuild needed
+      - ../prototype:/usr/share/nginx/html:ro
+      - ./kino-web.conf:/etc/nginx/conf.d/default.conf:ro
+
 volumes:
   kino-config:
   kino-cache:

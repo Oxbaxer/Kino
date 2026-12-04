@@ -19,6 +19,9 @@ once the fork carries its own changes.
 4. Open http://localhost:8096 (or `http://<server-ip>:8096` from another device) and follow the setup wizard.
    When adding a library, your media folder appears inside the server as **`/media`**.
 
+5. Open the Kino interface at http://localhost:8080 (or `http://<server-ip>:8080` from a phone, tablet or TV)
+   and sign in with the account created in the wizard.
+
 Finish the setup wizard before changing `.env` or restarting the server: a restart during the wizard
 locks it once the administrator account exists, and the rest of the setup must then be done from the dashboard.
 
@@ -27,6 +30,14 @@ locks it once the administrator account exists, and the rest of the setup must t
 - Your media folder is mounted **read-only**: Kino never modifies or deletes your files.
 - Settings, users and the library database live in the `kino-config` Docker volume; thumbnails in `kino-cache`.
 - The server restarts on its own with Docker.
+- The Kino interface is served by a small `kino-web` container (nginx) straight from the `prototype/` folder:
+  `git pull` updates it, with no rebuild.
+- **NVIDIA graphics card** (optional): video conversion is much faster on the card than on the processor,
+  and HDR / Dolby Vision is tone-mapped properly for screens that cannot show it. Follow the steps at the top of
+  `compose.nvidia.yaml`. Measured on an RTX 5070 Ti with a 4K Dolby Vision film: jumping ahead went from about
+  7 s to 1 s before the picture is back, and conversion runs at about 8× real time.
+- On Windows, the first time you open Kino from another device, the firewall may ask whether to allow Docker
+  on private networks: answer yes.
 
 ## Update
 

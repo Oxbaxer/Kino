@@ -1,0 +1,45 @@
+# Optional: Kino from outside the home, for family and friends, at https://<name>.duckdns.org
+#
+# - caddy: the HTTPS doorman. It gets and renews the certificate (the padlock) by itself and passes
+#   everything to kino-web, which serves the interface and, at /server/, the server.
+# - duckdns: keeps <name>.duckdns.org pointing at the home's Internet address when it changes.
+#
+# Turn it on in .env, next to the files already listed there:
+#   COMPOSE_FILE=compose.yaml;compose.remote.yaml      (Windows; add the other files you use)
+#   COMPOSE_FILE=compose.yaml:compose.remote.yaml      (Linux / NAS)
+# fill in KINO_DUCKDNS_NAME and KINO_DUCKDNS_TOKEN, then run `docker compose up -d`.
+# The Internet box must send ports 80 and 443 to this machine (see the README, « Accès depuis l'extérieur »).
+#
+# Only the interface is published. The download programs keep answering on this machine only.
+
+name: kino
+
+services:
+  caddy:
+    image: caddy:${KINO_CADDY_VERSION:-2-alpine}
+    container_name: kino-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KINO_DOMAIN: ${KINO_DUCKDNS_NAME:?Set KINO_DUCKDNS_NAME in .env}.duckdns.org
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - kino-caddy:/data
+    depends_on:
+      - kino-web
+
+  duckdns:
+    image: lscr.io/linuxserver/duckdns:${KINO_DUCKDNS_VERSION:-latest}
+    container_name: kino-duckdns
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      SUBDOMAINS: ${KINO_DUCKDNS_NAME:?Set KINO_DUCKDNS_NAME in .env}
+      TOKEN: ${KINO_DUCKDNS_TOKEN:?Set KINO_DUCKDNS_TOKEN in .env}
+      UPDATE_IP: ipv4
+      LOG_FILE: "false"
+
+volumes:
+  kino-caddy:

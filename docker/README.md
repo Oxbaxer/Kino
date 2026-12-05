@@ -88,3 +88,22 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
 - Their pages answer only on this machine (127.0.0.1), never on the network.
 - If the VPN does not connect while the provider's own app works, the key is the problem: create a new
   access token and get a new key. If WireGuard is blocked on your network, use OpenVPN (see `.env.example`).
+
+## Access from outside the home (optional)
+
+`compose.remote.yaml` publishes Kino at `https://<name>.duckdns.org` for family and friends
+(step-by-step guide for non-technical users: the README, « Accès depuis l'extérieur »).
+
+1. Sign in at https://www.duckdns.org, add a sub domain, and put its name and the token in `.env`
+   (`KINO_DUCKDNS_NAME`, `KINO_DUCKDNS_TOKEN`).
+2. Add `compose.remote.yaml` to `COMPOSE_FILE` in `.env`, then run `docker compose up -d`.
+3. On the Internet box, forward TCP ports 80 and 443 to this machine (and reserve its local address).
+
+- `kino-caddy` (Caddy) gets and renews the Let's Encrypt certificate and passes everything to `kino-web`.
+- `kino-web` is the single entry point: the interface at `/`, the server at `/server/` (API, pictures,
+  video, WebSocket), requests at `/requests-api/`. Sign-in is limited to 10 attempts a minute per address.
+  The client offers `<this address>/server` as the server address, at home and outside alike.
+- `kino-duckdns` keeps the name pointing at the home's IPv4 address.
+- Only the interface is published: the server port (8096) and the download programs are not.
+- The server sees every visitor through the proxy, as a local address: per-user remote streaming limits do not
+  apply yet.

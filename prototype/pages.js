@@ -409,9 +409,10 @@
   /** Sign-in form. onSignedIn() loads the library once the server has accepted the user. */
   function renderConnect({ error = '', onSignedIn }) {
     const saved = window.KinoServer.current();
-    // The Kino server usually runs on the machine that serves this page (docker/compose.yaml).
+    // The page's own address leads to the server at /server/ (docker/kino-web.conf): the same link
+    // works at home and from outside (compose.remote.yaml).
     const sameMachine = /^https?:$/.test(location.protocol) && location.hostname
-      ? `${location.protocol}//${location.hostname}:8096` : 'http://localhost:8096';
+      ? `${location.origin}/server` : 'http://localhost:8096';
     const defaultUrl = saved?.url || (location.port === '8096' ? location.origin : sameMachine);
     document.getElementById('app').innerHTML = `<main class="profiles connect" id="main" tabindex="-1">
       <span class="brand-mark">Kino</span>

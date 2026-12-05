@@ -1,0 +1,18 @@
+# The HTTPS doorman of compose.remote.yaml. KINO_DOMAIN is <name>.duckdns.org (set in compose.remote.yaml).
+# Caddy gets the certificate by itself (Let's Encrypt) and sends http:// visitors to https://.
+
+{$KINO_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	reverse_proxy kino-web:80 {
+		# Video goes out as it comes.
+		flush_interval -1
+	}
+}

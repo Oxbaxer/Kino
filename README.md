@@ -25,7 +25,8 @@ Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez ri
 8. [Étape 6 — Créer votre compte et ajouter vos films](#étape-6--créer-votre-compte-et-ajouter-vos-films)
 9. [Étape 7 — Regarder vos films](#étape-7--regarder-vos-films)
 10. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
-11. [Options](#options) (notes IMDb, carte graphique, demandes de films)
+11. [Options](#options) (notes IMDb, carte graphique, demandes de films,
+    [accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis))
 12. [En cas de problème](#en-cas-de-problème)
 13. [Le projet Kino](#le-projet-kino)
 
@@ -520,6 +521,128 @@ C'est tout : Kino transmet ces sites au reste tout seul.
   « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
   qui correspondent.
 
+### Accès depuis l'extérieur (famille et amis)
+
+Avec cette option, Kino a **sa propre adresse sur Internet**, par exemple **`https://monkino.duckdns.org`**.
+Vos proches l'ouvrent dans leur navigateur, de chez eux ou en vacances, et se connectent avec leur compte. Rien à
+installer de leur côté. La connexion est **chiffrée** (le petit cadenas 🔒 dans la barre d'adresse).
+
+> [!IMPORTANT]
+> Kino devient joignable depuis Internet : **chaque compte doit avoir un mot de passe solide** (au moins 12
+> caractères, différent de vos autres mots de passe), surtout le vôtre (l'administrateur). Les programmes de
+> téléchargement, eux, restent accessibles **uniquement** depuis l'ordinateur de Kino.
+
+Cela demande 4 choses, à faire une seule fois : une adresse fixe pour l'ordinateur dans votre box, une adresse web
+gratuite (DuckDNS), quelques lignes dans le `.env`, et l'ouverture de deux « portes » dans votre box.
+
+#### a) Donner une adresse fixe à l'ordinateur de Kino
+
+Votre box donne une adresse à chaque appareil de la maison (l'**Adresse IPv4**, voir l'étape 7), mais elle peut la
+changer. Il faut lui demander de **toujours donner la même** à l'ordinateur de Kino, sinon l'accès depuis
+l'extérieur s'arrêtera un jour sans prévenir.
+
+1. Notez l'**Adresse IPv4** de l'ordinateur de Kino (`ipconfig` dans PowerShell, voir l'étape 7).
+2. Ouvrez la page de réglages de votre box (voir le tableau du point d), cherchez le menu **DHCP** et ajoutez une
+   **réservation** (on dit aussi *bail statique*, *bail permanent* ou *IP fixe*) pour l'ordinateur de Kino, avec
+   cette adresse. En général, il suffit de choisir l'ordinateur dans une liste.
+
+#### b) Créer votre adresse web (DuckDNS, gratuit)
+
+Votre box a une adresse sur Internet, mais c'est une suite de chiffres qui peut changer. **DuckDNS** donne un nom
+facile à retenir qui suit toujours la bonne adresse. Kino le tient à jour tout seul.
+
+1. Allez sur https://www.duckdns.org et connectez-vous avec l'un des comptes proposés en haut de la page
+   (Google, GitHub, Reddit…). C'est gratuit.
+2. Dans la case **sub domain**, tapez le nom que vous voulez (par exemple `monkino` : en minuscules, sans espace
+   ni accent ; s'il est déjà pris, essayez-en un autre), puis cliquez sur **add domain**.
+3. En haut de la page, à côté de **token**, il y a un long code : c'est votre **jeton DuckDNS**. Gardez la page
+   ouverte, vous allez le copier.
+
+> [!CAUTION]
+> Ce jeton est secret : avec lui, n'importe qui pourrait détourner votre adresse. Il va **uniquement** dans le
+> fichier `.env`.
+
+#### c) Écrire les réglages dans le `.env`
+
+Ouvrez le `.env` (`notepad .env` dans PowerShell, depuis `C:\Kino\docker`), puis tout en bas :
+
+1. après **`KINO_DUCKDNS_NAME=`**, écrivez **le nom seul**, sans `.duckdns.org` (par exemple
+   `KINO_DUCKDNS_NAME=monkino`) ;
+2. après **`KINO_DUCKDNS_TOKEN=`**, collez le **jeton** ;
+3. ajoutez `compose.remote.yaml` à la ligne **`COMPOSE_FILE=`** :
+   - si cette ligne n'existe pas encore, ajoutez tout en bas :
+
+     ```
+     COMPOSE_FILE=compose.yaml;compose.remote.yaml
+     ```
+
+   - si elle existe déjà (par exemple pour les demandes de films), ajoutez `;compose.remote.yaml` **au bout** de
+     cette ligne, sans espace. Exemple : `COMPOSE_FILE=compose.yaml;compose.downloads.yaml;compose.remote.yaml`.
+     *(Il ne doit y avoir **qu'une seule** ligne `COMPOSE_FILE=` dans le fichier.)*
+
+   > *Votre `.env` date d'avant cette option et n'a pas les lignes `KINO_DUCKDNS_…` ? Ajoutez-les simplement tout
+   > en bas, chacune sur sa ligne.*
+
+4. Enregistrez (**Ctrl + S**) et fermez.
+
+#### d) Ouvrir deux portes dans votre box
+
+Quand quelqu'un tape votre adresse, sa demande arrive à votre box. Il faut dire à la box de l'envoyer à
+l'ordinateur de Kino. Cela s'appelle une **redirection de ports** (ou *NAT/PAT*). Il faut en créer **deux** :
+
+| Port externe | Port interne | Protocole | Vers l'appareil |
+|---|---|---|---|
+| **443** | **443** | **TCP** | l'ordinateur de Kino (son adresse IPv4) |
+| **80** | **80** | **TCP** | l'ordinateur de Kino (son adresse IPv4) |
+
+Où trouver ce réglage selon votre box (les noms de menus peuvent varier un peu selon le modèle) :
+
+| Box | Page de réglages | Menu à chercher |
+|---|---|---|
+| **Orange** (Livebox) | http://192.168.1.1 — mot de passe : par défaut, les 8 premiers caractères de la clé Wi-Fi (sous la box) | **Réseau avancé** › **NAT/PAT** (et **DHCP** pour le point a) |
+| **Free** (Freebox) | http://mafreebox.freebox.fr | **Paramètres de la Freebox** › **Gestion des ports** (et **DHCP** › *Baux statiques*) |
+| **SFR** (box SFR) | http://192.168.1.1 | **Réseau** › **NAT / Translation de ports** |
+| **Bouygues** (Bbox) | https://mabbox.bytel.fr | **Services de la box** › **Redirection de ports** (ou *NAT/PAT*) |
+| Autre | En général http://192.168.1.1 ou http://192.168.0.1 | Cherchez « redirection de ports », « NAT » ou « port forwarding » |
+
+> [!NOTE]
+> **Abonnés Free :** certaines lignes Free partagent leur adresse Internet avec d'autres abonnés, ce qui empêche
+> d'ouvrir les ports 80 et 443. Dans votre **espace abonné** sur free.fr, menu **Ma Freebox**, cliquez sur
+> **Demander une adresse IP fixe V4 full-stack** (gratuit), puis redémarrez la Freebox une demi-heure plus tard.
+
+#### e) Démarrer et vérifier
+
+1. Dans PowerShell, depuis `C:\Kino\docker` :
+
+   ```powershell
+   docker compose up -d
+   ```
+
+   Si Windows demande d'autoriser Docker sur les réseaux, cliquez sur **Autoriser**.
+2. Attendez **2 minutes** : Kino obtient tout seul son certificat (le cadenas).
+3. **Testez depuis l'extérieur de la maison :** sur votre téléphone, **coupez le Wi-Fi** (pour passer en 4G/5G),
+   puis ouvrez **`https://monkino.duckdns.org`** (avec votre nom). La page de connexion de Kino doit s'afficher,
+   avec le cadenas 🔒. Connectez-vous.
+
+✅ **C'est réussi si :** Kino s'ouvre sur le téléphone en 4G/5G, avec le cadenas.
+
+> [!TIP]
+> **À la maison**, continuez d'utiliser l'adresse habituelle (`http://192.168.1.20:8080`, avec votre adresse) :
+> certaines box ne savent pas ouvrir leur propre adresse Internet depuis l'intérieur.
+
+#### f) Inviter vos proches
+
+1. Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**. Donnez-lui un nom et un
+   **mot de passe solide**.
+2. Envoyez-lui l'adresse (`https://monkino.duckdns.org`), son nom d'utilisateur et son mot de passe
+   (de préférence par deux moyens différents : l'adresse par e-mail, le mot de passe par SMS).
+3. Il ouvre l'adresse, se connecte… et c'est tout.
+
+**Pour couper l'accès depuis l'extérieur :** retirez `;compose.remote.yaml` de la ligne `COMPOSE_FILE=` du
+`.env`, enregistrez, puis dans PowerShell : `docker compose up -d --remove-orphans`.
+Pour couper l'accès d'**une seule** personne : **Administration** › **Utilisateurs**, désactivez ou supprimez
+son compte.
+
 ---
 
 ## En cas de problème
@@ -534,6 +657,8 @@ C'est tout : Kino transmet ces sites au reste tout seul.
 | Un film est mal reconnu (mauvaise affiche) | Renommez le fichier avec le titre exact et l'année entre parenthèses, puis **Administration** › **Médiathèques** › **Analyser toutes les médiathèques**. |
 | L'écran de bienvenue de l'étape 6 n'apparaît plus | Il a été interrompu après la création du compte. Connectez-vous sur `http://localhost:8080`, puis ajoutez les bibliothèques dans **Administration** › **Médiathèques** › **Ajouter une médiathèque**. |
 | Un autre écran de la maison n'accède pas à Kino | Vérifiez l'adresse (`ipconfig`, ligne Adresse IPv4), le **`:8080`** à la fin, et que les deux appareils sont sur la même box. Vérifiez aussi que vous avez cliqué sur **Autoriser** dans la fenêtre du pare-feu. |
+| Kino ne s'ouvre pas depuis l'extérieur | Testez bien en 4G/5G, Wi-Fi coupé. Vérifiez les deux redirections (80 et 443) dans la box, et que l'adresse IPv4 de l'ordinateur n'a pas changé (`ipconfig`). Abonnés Free : voir l'encadré « adresse IP fixe V4 full-stack ». Dans PowerShell, `docker logs kino-caddy` et `docker logs kino-duckdns` donnent des indices (`KO` côté DuckDNS = jeton ou nom mal recopié). |
+| Le navigateur parle d'un certificat ou d'une connexion « non sécurisée » | Attendez quelques minutes après le démarrage. Si ça dure, c'est que la box n'envoie pas encore les ports 80 et 443 à l'ordinateur de Kino. |
 | Rien ne se télécharge (option demandes) | Le VPN ne se connecte sans doute pas. Dans PowerShell : `docker logs kino-vpn`. Si le texte parle de clé (*key*) ou d'authentification, refaites l'étape « b) Obtenir la clé du VPN » avec un **nouveau** jeton. |
 
 **Toujours bloqué ?** Sur cette page GitHub, cliquez sur l'onglet **Issues** en haut, puis **New issue**

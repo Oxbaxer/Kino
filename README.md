@@ -24,12 +24,14 @@ Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez ri
 7. [Étape 5 — Démarrer Kino](#étape-5--démarrer-kino)
 8. [Étape 6 — Créer votre compte et ajouter vos films](#étape-6--créer-votre-compte-et-ajouter-vos-films)
 9. [Étape 7 — Regarder vos films](#étape-7--regarder-vos-films)
-10. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
-11. [Options](#options) (notes IMDb, carte graphique, demandes de films,
+10. [Les fonctions de Kino](#les-fonctions-de-kino) (journal de visionnage, films à emporter sans connexion,
+    choisir ce que Kino propose)
+11. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
+12. [Options](#options) (notes IMDb, carte graphique, demandes de films,
     [application pour la télé](#lapplication-pour-la-télé-android-tv-google-tv),
     [accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis))
-12. [En cas de problème](#en-cas-de-problème)
-13. [Le projet Kino](#le-projet-kino)
+13. [En cas de problème](#en-cas-de-problème)
+14. [Le projet Kino](#le-projet-kino)
 
 ---
 
@@ -346,6 +348,60 @@ Les autres écrans doivent être connectés à **la même box Internet** (le mê
 
 Chacun peut avoir son propre compte, avec ses films vus, sa liste d'envies et ses réglages.
 Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**.
+
+---
+
+## Les fonctions de Kino
+
+Kino ne fait pas que lire des films. Voici trois fonctions à connaître ; les autres (sagas, « Ce soir », carte des
+liens, séance commune…) se découvrent toutes seules dans les menus.
+
+### Le journal de visionnage
+
+Le menu **Journal** garde la liste des films que vous avez vus, mois par mois, avec vos statistiques de l'année
+(nombre de films, heures passées, réalisateurs les plus vus).
+
+- **Tout seul :** un film regardé dans Kino jusqu'au bout s'ajoute au journal, une fois par jour.
+- **À la main :** pour un film vu au cinéma ou sur un disque, ouvrez sa fiche et appuyez sur **Journal**. Vous
+  choisissez la date, des étoiles, l'endroit (Kino, disque, cinéma…) et pouvez écrire un petit mot.
+
+Chaque membre de la famille a son propre journal, rangé sur le serveur : il le retrouve sur tous ses écrans.
+
+### Emporter des films sans connexion (train, avion)
+
+Sur un téléphone, une tablette ou un ordinateur portable, vous pouvez **garder un film** pour le regarder là où il
+n'y a pas d'Internet.
+
+1. Sur la fiche d'un film, appuyez sur **Télécharger**. Pour une série, chaque épisode a un petit bouton rond, et
+   **Télécharger la saison** prend toute la saison d'un coup.
+2. Choisissez la **qualité** (la taille s'affiche à côté de chacune), la **langue** et les **sous-titres**, puis
+   **Télécharger**.
+3. **Gardez Kino ouvert** jusqu'à la fin : le serveur prépare le film pendant qu'il arrive, et l'écran reste allumé
+   tout seul. Sur un téléphone, changer d'application arrête le téléchargement (il faudra le relancer).
+4. Vos films gardés sont dans le menu **Téléchargements** (la flèche vers le bas, en haut à droite). Sans
+   connexion, Kino s'ouvre directement dessus.
+
+> [!IMPORTANT]
+> Les navigateurs ne gardent des films **qu'avec l'adresse sécurisée** de Kino (`https://…`, voir
+> [Accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis)). Avec l'adresse de la maison
+> (`http://192.168…:8080`), le bouton **Télécharger** n'apparaît pas. Le plus simple : installez Kino comme une
+> application depuis l'adresse `https://…` (même partie du guide), puis téléchargez depuis l'application.
+
+Un film téléchargé ne peut pas être envoyé sur une télé (Chromecast, Apple TV) : il est lu par l'appareil lui-même.
+
+### Choisir ce que Kino propose (pour le propriétaire)
+
+Vous trouvez qu'il y a trop de choses ? Dans **Administration** › **Fonctionnalités**, chaque fonction a son
+interrupteur : Ce soir, Sagas, Carte des liens, Journal, Souhaits et demandes, Notes des critiques,
+Téléchargements, Séance commune, Diffuser sur la télé, Écran de veille. Quelques réglages en plus :
+
+- **Journal** : ajouter ou non tout seul les films vus jusqu'au bout ;
+- **Téléchargements** : la qualité la plus haute permise (une qualité plus basse prend moins de place et fait moins
+  travailler l'ordinateur de Kino).
+
+Ce que vous coupez disparaît pour tout le monde, des menus comme des fiches ; **rien n'est effacé**, tout revient
+quand vous le rallumez. Pour une seule personne, **Administration** › **Utilisateurs** › son compte ›
+**Permissions** : décochez **Télécharger** ou réglez la **séance commune**.
 
 ---
 
@@ -717,7 +773,8 @@ texte (SRT) peuvent ne pas s'y afficher.
 Kino apparaît alors avec son icône (le K doré de Kino) et s'ouvre en plein écran, sans barre de navigateur. Il n'y a
 rien à mettre à jour : l'application affiche toujours la dernière version de Kino. Les navigateurs ne proposent
 l'installation **que** depuis l'adresse `https://` : avec l'adresse de la maison (`http://192.168…:8080`), Kino
-reste une simple page web.
+reste une simple page web. C'est aussi le cas pour
+[emporter des films sans connexion](#emporter-des-films-sans-connexion-train-avion).
 
 #### g) Inviter vos proches
 
@@ -748,6 +805,8 @@ son compte.
 | Un autre écran de la maison n'accède pas à Kino | Vérifiez l'adresse (`ipconfig`, ligne Adresse IPv4), le **`:8080`** à la fin, et que les deux appareils sont sur la même box. Vérifiez aussi que vous avez cliqué sur **Autoriser** dans la fenêtre du pare-feu. |
 | Kino ne s'ouvre pas depuis l'extérieur | Testez bien en 4G/5G, Wi-Fi coupé. Vérifiez les deux redirections (80 et 443) dans la box, et que l'adresse IPv4 de l'ordinateur n'a pas changé (`ipconfig`). Abonnés Free : voir l'encadré « adresse IP fixe V4 full-stack ». Dans PowerShell, `docker logs kino-caddy` et `docker logs kino-duckdns` donnent des indices (`KO` côté DuckDNS = jeton ou nom mal recopié). |
 | Le navigateur parle d'un certificat ou d'une connexion « non sécurisée » | Attendez quelques minutes après le démarrage. Si ça dure, c'est que la box n'envoie pas encore les ports 80 et 443 à l'ordinateur de Kino. |
+| Le bouton **Télécharger** n'apparaît pas sur un film | Ouvrez Kino avec son adresse `https://…` (pas `http://192.168…`) : les navigateurs ne gardent des films qu'avec elle. Vérifiez aussi que la fonction n'est pas coupée (**Administration** › **Fonctionnalités**) et que la personne a le droit **Télécharger** (**Administration** › **Utilisateurs**). |
+| Un téléchargement s'est arrêté (« interrompu ») | Kino a été fermé ou l'appareil s'est mis en veille. Dans **Téléchargements**, appuyez sur **Réessayer** et gardez Kino ouvert jusqu'à la fin. |
 | Rien ne se télécharge (option demandes) | Le VPN ne se connecte sans doute pas. Dans PowerShell : `docker logs kino-vpn`. Si le texte parle de clé (*key*) ou d'authentification, refaites l'étape « b) Obtenir la clé du VPN » avec un **nouveau** jeton. |
 
 **Toujours bloqué ?** Sur cette page GitHub, cliquez sur l'onglet **Issues** en haut, puis **New issue**

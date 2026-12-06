@@ -270,6 +270,10 @@
     <p class="muted dl-intro">Les films et les épisodes gardés sur cet appareil, à regarder sans connexion.</p></div></header>`;
 
   function listHTML(records) {
+    if (!D.supported() && !window.isSecureContext) {
+      // Browsers keep files only for secure addresses (https://…, or this computer itself).
+      return '<div class="jr-empty"><p><strong>Les téléchargements demandent l’adresse sécurisée de Kino.</strong></p><p class="muted">Avec l’adresse de la maison (http://…), le navigateur refuse de garder des films. Ouvre Kino avec son adresse en https://… (celle de l’accès depuis l’extérieur), puis télécharge.</p></div>';
+    }
     if (!D.supported()) return '<div class="jr-empty"><p><strong>Ce navigateur ne sait pas garder de films.</strong></p><p class="muted">Ouvre Kino dans Chrome, Edge ou Safari récent, ou installe-le comme une application.</p></div>';
     if (!records.length) {
       return `<div class="jr-empty"><p><strong>Rien de téléchargé.</strong></p>

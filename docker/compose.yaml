@@ -114,6 +114,21 @@ services:
       # The server's settings folder: only its data/backups/*.zip made by this service are ever deleted
       - kino-config:/kino-config
 
+  # Removes what video conversions leave behind once nothing touched them for 2 hours (a device that went
+  # to sleep never says « stop »; the server itself waits a whole day). Only that folder is touched.
+  kino-cleanup:
+    image: node:${KINO_CLEANUP_NODE_VERSION:-24-alpine}
+    container_name: kino-cleanup
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      CLEANUP_DIR: /kino-cache/transcodes
+      CLEANUP_IDLE_MINUTES: ${KINO_CLEANUP_IDLE_MINUTES:-120}
+    volumes:
+      - ../services/cleanup:/app:ro
+      - kino-cache:/kino-cache
+
 volumes:
   kino-config:
   kino-cache:

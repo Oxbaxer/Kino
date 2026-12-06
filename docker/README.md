@@ -65,6 +65,14 @@ server key (`KINO_API_KEY`, or the one created in Administration › Clés et se
 `kino-config` volume only to delete its own old files in `data/backups/`; backups made by hand are never
 removed. Settings and history live in the `kino-backup` volume.
 
+## Conversions cleanup
+
+The `kino-cleanup` container removes what the server's video conversions leave in the `kino-cache` volume
+(`transcodes/`) once none of a conversion's files changed for 2 hours. The server removes them itself when a
+viewer stops, but a device that goes to sleep or loses its connection never says so, and the server's own
+cleanup only clears files older than a day (a 4K film can leave 7 GB). Set `KINO_CLEANUP_IDLE_MINUTES` in
+`.env` to change the delay.
+
 ## Update
 
 Change `KINO_SERVER_VERSION` in `.env`, then run `docker compose up -d` again.

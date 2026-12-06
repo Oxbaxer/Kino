@@ -426,6 +426,10 @@ Quand il trouve **quelque chose de nouveau**, un petit point s'allume sur le bou
 bouclier, en haut à droite) : **orange** pour un point à regarder, **rouge** pour un problème. Il s'éteint dès que
 vous ouvrez **État du serveur**, et ne revient que si un nouveau point apparaît.
 
+**La place sur le disque se gère toute seule.** Quand un film doit être converti pendant qu'on le regarde, Kino
+écrit des fichiers temporaires. Il les efface dès qu'on arrête et, si un appareil s'est mis en veille sans
+prévenir, **2 heures plus tard** au plus tard. Même avec beaucoup de comptes, ces fichiers ne s'accumulent pas.
+
 ### Faire une sauvegarde
 
 **Administration** › **Sauvegarde** › **Sauvegarder maintenant** copie vos comptes, vos réglages, ce que chacun a

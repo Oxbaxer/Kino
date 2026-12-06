@@ -1,0 +1,32 @@
+// Kino cleanup: which leftover files of the server's video conversions to remove. Pure, tested by
+// cleanup.test.mjs. Each conversion writes many pieces named after one 32-character id
+// (<id>.m3u8, <id>0.mp4, <id>1.mp4…). The server removes them when the viewer stops, but when that
+// message never arrives (device asleep, connection cut) they stay a whole day. Here a conversion is
+// over once none of its files changed for a while: then all of them go together.
+
+const STREAM_ID = /^([0-9a-f]{32})/;
+
+/**
+ * @param {{ name: string, mtimeMs: number, size: number }[]} files the folder's plain files
+ * @param {number} now ms
+ * @param {number} idleMs how long without any change before a conversion counts as abandoned
+ * @returns {{ names: string[], bytes: number, streams: number }} what to remove
+ */
+export function staleFiles(files, now, idleMs) {
+  const groups = new Map();   // id (or the file's own name) → files
+  for (const f of files) {
+    const key = f.name.match(STREAM_ID)?.[1] ?? f.name;
+    groups.set(key, [...(groups.get(key) || []), f]);
+  }
+  const stale = [...groups.values()].filter((group) => now - Math.max(...group.map((f) => f.mtimeMs)) > idleMs);
+  const flat = stale.flat();
+  return { names: flat.map((f) => f.name), bytes: flat.reduce((sum, f) => sum + (f.size || 0), 0), streams: stale.length };
+}
+
+const GB = 1e9;
+const MB = 1e6;
+
+/** « 7,4 Go » / « 120 Mo », for the log. */
+export function sizeFR(bytes) {
+  return bytes >= GB ? `${(bytes / GB).toFixed(1).replace(".", ",")} Go` : `${Math.round(bytes / MB)} Mo`;
+}

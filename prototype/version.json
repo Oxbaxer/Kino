@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.06",
+  "version": "2026.12.06.1",
   "history": [
+    {
+      "version": "2026.12.06.1",
+      "items": [
+        "Les fichiers temporaires d’un film regardé sont effacés 2 heures après, même si l’appareil s’est mis en veille sans prévenir."
+      ]
+    },
     {
       "version": "2026.12.06",
       "items": [

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../series.js';
 
-const { toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, nextUpBySeries } = globalThis.KinoSeries;
+const { toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, nextUpBySeries } = globalThis.KinoSeries;
 
 const BASE = 'http://server';
 const MINUTE = 600_000_000;
@@ -237,4 +237,29 @@ test('shuffled keeps every episode once, in a new order, and leaves the list as 
   assert.notDeepEqual(out, list);
   assert.deepEqual(list, ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(shuffled([]), []);
+});
+
+test('prevBefore goes back across seasons and stops at the first episode', () => {
+  const eps = episodes([item(1, 1), item(1, 2), item(2, 1), item(0, 1)]);
+  assert.equal(prevBefore(eps, 'e2-1').id, 'e1-2');
+  assert.equal(prevBefore(eps, 'e1-1'), null);
+  assert.equal(prevBefore(eps, 'e0-1'), null);
+});
+
+test('random play never comes back to an episode watched in this session', () => {
+  let state = randomStart(['a', 'b', 'c']);
+  assert.deepEqual(state.history, ['a']);
+  state = randomNext(state);
+  assert.equal(state.history[state.at], 'b');
+  state = randomPrev(state);                       // back to a
+  assert.equal(state.history[state.at], 'a');
+  state = randomNext(state);                       // suivant: c, not b again
+  assert.equal(state.history[state.at], 'c');
+  assert.equal(randomNext(state), null);           // all watched: nothing more
+  assert.equal(randomPrev(randomStart(['a'])), null);
+});
+
+test('random play with a single episode has no next', () => {
+  assert.equal(randomNext(randomStart(['a'])), null);
+  assert.equal(randomStart([]), null);
 });

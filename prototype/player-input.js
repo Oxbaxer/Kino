@@ -17,8 +17,9 @@
   let p = null;
   // Controller functions, set by bind().
   let on; let later; let cancel; let state; let togglePlay; let jump; let showChrome; let hideChrome; let scheduleHide;
-  let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusOption; let toggleFullscreen;
-  let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let playNext;
+  let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusPanelStart; let toggleFullscreen;
+  let leave; let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let playNext; let playPrev;
+  let castButton; let airplayButton;
 
   // ---------- Keyboard and remote ----------
 
@@ -107,7 +108,7 @@
     if (isBackKey(key)) { e.preventDefault(); closePanel(); return; }
     const t = document.activeElement;
     if (!t?.classList.contains('player-option')) {
-      if (key === 'ArrowDown') { e.preventDefault(); focusOption('audio', p.audioIndex); }
+      if (key === 'ArrowDown') { e.preventDefault(); focusPanelStart(); }
       return;
     }
     const group = t.closest('[role="radiogroup"]');
@@ -128,6 +129,7 @@
 
   /** Every key belongs to the player while it is open (window, capture phase). */
   function onKeyDown(e) {
+    if (p.minimized) return; // shrunk to the mini bar while casting: the keys are the page's again
     e.stopPropagation();
     const phase = p.root.dataset.phase;
     if (phase === 'launch') { e.preventDefault(); finishLaunch(); return; }
@@ -136,7 +138,7 @@
     if (key === 'Tab') { trapTab(e); return; }
     if (p.dialog || state() === 'ended') { if (isBackKey(key)) { e.preventDefault(); close(); } return; }
     if (p.panelOpen) { panelKey(e); return; }
-    if (isBackKey(key)) { e.preventDefault(); close(); return; }
+    if (isBackKey(key)) { e.preventDefault(); leave(); return; }
     if (mediaKey(key) || letterKey(key)) { e.preventDefault(); return; }
     if (p.root.dataset.chrome === 'hidden' || p.peek) hiddenKey(e); else visibleKey(e);
   }
@@ -237,18 +239,23 @@
   // ---------- Buttons ----------
 
   const ACTIONS = {
-    back: () => close(),
+    back: () => leave(),
     leave: () => close(),
     toggle: () => { togglePlay(); showChrome(); },
     back10: () => jump(-JUMP_SECONDS),
     fwd10: () => jump(JUMP_SECONDS),
     mute: () => toggleMute(),
     fullscreen: () => toggleFullscreen(),
-    tracks: () => openPanel(),
+    tracks: () => openPanel('tracks'),
+    quality: () => openPanel('quality'),
+    cast: () => castButton(),
+    airplay: () => airplayButton(),
     'close-panel': () => closePanel(),
     restart: () => restart(),
     retry: () => retry(),
     next: () => playNext(),
+    nextep: () => playNext(),
+    prevep: () => playPrev(),
   };
 
   function onClick(e) {
@@ -266,9 +273,9 @@
   function bind(ctx, api) {
     p = ctx;
     ({
-      on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close,
-      openPanel, closePanel, focusOption, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
-      restart, retry, selectTrack, playNext,
+      on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close, leave,
+      openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
+      restart, retry, selectTrack, playNext, playPrev, castButton, airplayButton,
     } = api);
     const { root, els } = p;
     on(window, 'keydown', onKeyDown, true);

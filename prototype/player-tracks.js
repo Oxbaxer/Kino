@@ -6,10 +6,39 @@
 
   const PREFS_KEY = 'kino-player';
   const MAX_REMEMBERED_FILMS = 200;
+  const MBIT = 1000000;
+
+  // ---------- Picture quality ----------
+
+  /**
+   * The qualities offered in the player. mbit 0 is "Auto": the most the server allows (the original at home;
+   * outside, the server's limit). The server picks the picture size from the bit rate: up to 13.5 Mbit/s 1080p,
+   * up to 6 Mbit/s 720p, up to 3 Mbit/s 540p.
+   */
+  const QUALITIES = Object.freeze([
+    { mbit: 0, name: 'Auto', short: 'Auto', detail: 'La meilleure que permet la connexion' },
+    { mbit: 10, name: 'Haute', short: '1080p', detail: '1080p · 10 Mbit/s' },
+    { mbit: 4, name: 'Moyenne', short: '720p', detail: '720p · 4 Mbit/s' },
+    { mbit: 1.5, name: 'Économie', short: 'Éco', detail: 'Petit écran ou connexion faible · 1,5 Mbit/s' },
+  ]);
+
+  /** The quality offered for `mbit`; Auto when it is not one of them. */
+  function qualityOf(mbit) {
+    return QUALITIES.find((q) => q.mbit === mbit) || QUALITIES[0];
+  }
+
+  /** The bit rate to ask the server for, in bit/s; undefined for Auto (the player's own maximum). */
+  function maxBitrate(mbit) {
+    const q = qualityOf(mbit);
+    return q.mbit ? Math.round(q.mbit * MBIT) : undefined;
+  }
 
   // ---------- Preferences (this browser only) ----------
 
-  /** @returns {{films: Object<string, {a?: number, s?: number}>, audioLang: string, volume: (number|undefined)}} */
+  /**
+   * @returns {{films: Object<string, {a?: number, s?: number}>, audioLang: string, volume: (number|undefined),
+   *   quality: number}} quality: the mbit of one of QUALITIES, 0 for Auto
+   */
   function readPrefs() {
     try {
       const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
@@ -17,8 +46,9 @@
         films: saved.films && typeof saved.films === 'object' ? saved.films : {},
         audioLang: typeof saved.audioLang === 'string' ? saved.audioLang : '',
         volume: typeof saved.volume === 'number' ? saved.volume : undefined,
+        quality: qualityOf(saved.quality).mbit,
       };
-    } catch { return { films: {}, audioLang: '', volume: undefined }; }
+    } catch { return { films: {}, audioLang: '', volume: undefined, quality: 0 }; }
   }
 
   /** Merges `changes` into the saved preferences, keeping the most recent films only. */
@@ -103,5 +133,7 @@
       }, (e) => { if (token === ctx.trackToken) throw e; });
   }
 
-  window.KinoPlayerTracks = { readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt };
+  window.KinoPlayerTracks = {
+    QUALITIES, qualityOf, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+  };
 })();

@@ -21,7 +21,7 @@
   const RETRIES = 3;
   const RETRY_GAP_MS = 5000;
   const JUMP_SECONDS = 10;
-  const NEXT_COUNTDOWN_SECONDS = 10;
+  const NEXT_COUNTDOWN_SECONDS = 5;
   const MIN_RESUME_SECONDS = 120;
   // Jellyfin defaults: below 5 % the resume point is dropped, above 90 % the title counts as watched.
   const MIN_RESUME_RATIO = 0.05;
@@ -94,14 +94,22 @@
   function createContext(film, root, opener) {
     const q = (sel) => root.querySelector(sel);
     return {
-      film, root, opener, video: q('.player-video'),
+      // video: the <video> of the page, or a KinoCast RemoteVideo while the film plays on a TV.
+      film, root, opener, video: q('.player-video'), localVideo: q('.player-video'), videoListeners: [], castOff: null, airplayOff: null, airplayActive: false,
       els: {
         announce: q('[data-player-announce]'), loader: q('.player-loader-label'), seek: q('[data-el="seek"]'),
         seekBox: q('.player-seek'), elapsed: q('[data-el="elapsed"]'), remaining: q('[data-el="remaining"]'),
         endtime: q('[data-el="endtime"]'), volume: q('[data-el="volume"]'), mute: q('[data-player="mute"]'),
         toggles: [...root.querySelectorAll('[data-player="toggle"]')], main: q('.player-btn--main'),
         back: q('[data-player="back"]'), tracks: q('[data-player="tracks"]'), fullscreen: q('[data-player="fullscreen"]'),
+        quality: q('[data-player="quality"]'), qualityLabel: q('[data-el="quality-label"]'),
+        // panel and cols point at the open panel (tracks or quality); player-input.js reads them on each key.
         transcode: q('.player-transcode'), panel: q('.player-panel'), cols: q('.player-panel-cols'),
+        panels: {
+          tracks: q('.player-panel:not(.player-panel--quality)'), quality: q('.player-panel--quality:not(.player-panel--cast)'),
+          cast: q('.player-panel--cast'),
+        },
+        cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'),
         bottom: q('.player-bottom'), dock: q('.player-dock'), stage: q('.player-stage'), mark: q('.player-mark'),
         preview: q('.player-preview'), previewTime: q('.player-preview-time'), endcard: q('.player-endcard'),
         rippleBack: q('.player-ripple--back'), rippleFwd: q('.player-ripple--fwd'),
@@ -110,8 +118,8 @@
       info: null, session: null, hls: null, hlsRecovered: false, loadId: 0,
       audioIndex: null, subChoice: -1, subActive: -1, burned: -1,
       trackEl: null, trackFor: null, trackToken: 0, blobUrl: null,
-      pendingSeek: null, startAt: 0, played: false, closing: false, recovering: false, lostAt: 0, group: null, groupReady: false, next: null,
-      panelOpen: false, dialog: null, overBar: false, tabbed: false, peek: false, scrubbing: false,
+      pendingSeek: null, startAt: 0, played: false, closing: false, recovering: false, lostAt: 0, group: null, groupReady: false, next: null, prev: null,
+      quality: T.readPrefs().quality, panelKind: 'tracks', panelOpen: false, dialog: null, overBar: false, tabbed: false, peek: false, scrubbing: false,
       lastSecond: -1, lastMinute: -1, rippleSide: null, rippleTotal: 0, lastTap: null, pointerType: '', skipClickUntil: 0,
     };
   }
@@ -129,8 +137,9 @@
   function setLoaderLabel(text) { p.els.loader.textContent = text; }
 
   function canHide() {
-    return state() === 'playing' && !p.panelOpen && !p.overBar && !p.tabbed && !p.dialog
-      && p.root.dataset.phase !== 'exit';
+    // While casting, the controls stay: they are the TV's remote.
+    return state() === 'playing' && !p.panelOpen && !p.overBar && !p.tabbed && !p.dialog && !p.video.isRemote
+      && !p.airplayActive && p.root.dataset.phase !== 'exit';
   }
 
   function scheduleHide(ms = HIDE_MS) {
@@ -280,7 +289,7 @@
     els.volume.value = String(video.volume);
     els.volume.setAttribute('aria-valuetext', `${Math.round(video.volume * 100)} %`);
     els.mute.setAttribute('aria-label', silent ? 'Rétablir le son' : 'Couper le son');
-    T.writePrefs({ volume: video.volume });
+    if (!video.isRemote) T.writePrefs({ volume: video.volume }); // the TV's volume is not this device's
   }
 
   function paintTracksButton() {
@@ -434,6 +443,7 @@
       p.hls.loadSource(info.url);
       p.hls.attachMedia(p.video);
     } else {
+      if (p.video.isRemote) p.video.prepare({ mimeType: info.mimeType, startAt: at, meta: castMeta(), tracks: castTracks(info) });
       p.video.src = info.url;
     }
     if (autoplay) play();
@@ -462,7 +472,8 @@
     const ctx = p;
     const id = ++p.loadId;
     const info = await PB.getPlaybackInfo(p.film.id, {
-      startTicks: PB.secondsToTicks(at), audioIndex: audio ?? undefined, subtitleIndex: sub,
+      startTicks: PB.secondsToTicks(at), audioIndex: audio ?? undefined, subtitleIndex: sub, maxBitrate: T.maxBitrate(p.quality),
+      profile: p.video.profile,
     });
     if (ctx !== p || id !== p.loadId) { endSession(info); return false; }
     stopReports(at);
@@ -486,6 +497,7 @@
     try {
       const info = await PB.getPlaybackInfo(p.film.id, {
         startTicks: PB.secondsToTicks(at), audioIndex: memory.a ?? undefined, subtitleIndex: requestedSub,
+        maxBitrate: T.maxBitrate(p.quality), profile: p.video.profile,
       });
       if (ctx !== p) { endSession(info); return; }
       adoptTracks(info, memory);
@@ -523,7 +535,9 @@
   /** Shows the active text subtitle through a <track>; image subtitles are burned in by the server. */
   function applyTextSubtitle() {
     const t = subtitleTrack(p.subActive);
-    if (!t || !t.isExternal || p.burned === t.index) { T.removeTrack(p); return; }
+    const shown = t && t.isExternal && p.burned !== t.index ? t : null;
+    if (p.video.isRemote) { p.video.showText(shown ? shown.index : null); return; } // the TV draws them
+    if (!shown) { T.removeTrack(p); return; }
     const ctx = p;
     T.showVtt(ctx, t).catch(() => { if (ctx === p) announce('Ces sous-titres ne sont pas disponibles.'); });
   }
@@ -531,7 +545,8 @@
   // ---------- Track panel ----------
 
   function renderPanel() {
-    p.els.cols.innerHTML = V.panelColumns({
+    if (p.panelKind === 'cast') { p.els.cols.innerHTML = V.castHelp(); return; }
+    p.els.cols.innerHTML = p.panelKind === 'quality' ? V.qualityColumn(T.QUALITIES, p.quality) : V.panelColumns({
       audio: p.info?.audioTracks || [], subtitles: p.info?.subtitleTracks || [],
       audioIndex: p.audioIndex, subtitleIndex: p.subChoice,
       audioLang: audioTrack()?.lang || '',
@@ -544,23 +559,59 @@
       ?.focus({ preventScroll: true });
   }
 
-  function openPanel() {
+  /** Focuses the current choice of the open panel: the audio track, or the quality. */
+  function focusPanelStart() {
+    if (p.panelKind === 'quality') focusOption('quality', p.quality);
+    else if (p.panelKind === 'cast') p.els.panel.querySelector('button')?.focus({ preventScroll: true });
+    else focusOption('audio', p.audioIndex);
+  }
+
+  /** The button that opens a panel. @param {'tracks'|'quality'|'cast'} kind */
+  const panelButton = (kind) => ({ quality: p.els.quality, cast: p.els.cast }[kind] || p.els.tracks);
+
+  /** Opens the track panel, the quality menu or the cast help. @param {'tracks'|'quality'|'cast'} [kind] */
+  function openPanel(kind = 'tracks') {
     if (!p.info || p.dialog || state() === 'ended') return;
+    if (p.panelOpen) {
+      const same = p.panelKind === kind;
+      closePanel();
+      if (same) return;
+    }
+    p.panelKind = kind;
+    p.els.panel = p.els.panels[kind];
+    p.els.cols = p.els.panel.querySelector('.player-panel-cols');
     renderPanel();
     p.panelOpen = true;
     p.els.panel.setAttribute('data-open', '');
-    p.els.tracks.setAttribute('aria-expanded', 'true');
+    panelButton(kind).setAttribute('aria-expanded', 'true');
     showChrome();
-    focusOption('audio', p.audioIndex);
+    focusPanelStart();
   }
 
   function closePanel() {
     if (!p.panelOpen) return;
     p.panelOpen = false;
     p.els.panel.removeAttribute('data-open');
-    p.els.tracks.setAttribute('aria-expanded', 'false');
-    p.els.tracks.focus({ preventScroll: true });
+    panelButton(p.panelKind).setAttribute('aria-expanded', 'false');
+    panelButton(p.panelKind).focus({ preventScroll: true });
     scheduleHide();
+  }
+
+  function paintQualityButton() {
+    const q = T.qualityOf(p.quality);
+    p.els.qualityLabel.textContent = q.short;
+    p.els.quality.setAttribute('aria-label', V.qualityButtonLabel(q));
+  }
+
+  /** Asks the server for the same moment at another bit rate, remembered on this device. */
+  function selectQuality(mbit) {
+    const q = T.qualityOf(mbit);
+    if (q.mbit === p.quality) return;
+    p.quality = q.mbit;
+    T.writePrefs({ quality: q.mbit });
+    paintQualityButton();
+    swapSource(p.audioIndex, p.burned);
+    announce(`Qualité : ${q.name}`);
   }
 
   async function swapSource(audio, sub) {
@@ -597,6 +648,8 @@
   function selectTrack(option) {
     const index = Number(option.dataset.index);
     const kind = option.dataset.kind;
+    // The quality menu closes once a choice is made, like a drop-down list.
+    if (kind === 'quality') { selectQuality(index); closePanel(); return; }
     if (kind === 'audio') selectAudio(index); else selectSubtitle(index);
     T.rememberFilm(trackKey(), { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
     renderPanel();
@@ -746,6 +799,7 @@
   }
 
   function onEnded() {
+    if (p.minimized) { endWhileMinimized(); return; }
     closePanel();
     setState('ended');
     report();
@@ -789,29 +843,208 @@
     return true;
   }
 
-  function playNext() {
-    if (!p?.next) return;
-    const { next } = p;
+  /** Leaves this episode for another one ({ label, open() } from pages-series.js). */
+  function playOther(other) {
+    if (!other) return;
+    const wasMinimized = p.minimized;
     cancel('next');
     close({ external: true });
-    next.open();
+    other.open();
+    // Still on the TV and the viewer was browsing: the next episode stays in the mini bar.
+    if (wasMinimized && p?.video.isRemote) minimize();
+  }
+  const playNext = () => playOther(p?.next);
+  const playPrev = () => playOther(p?.prev);
+
+  /** « Épisode précédent » / « Épisode suivant » in the dock, for a series (not in a shared session). */
+  function paintEpisodeButtons() {
+    [['prevep', p.prev, 'Épisode précédent'], ['nextep', p.next, 'Épisode suivant']].forEach(([action, other, text]) => {
+      const btn = p.root.querySelector(`[data-player="${action}"]`);
+      if (!btn) return;
+      btn.hidden = !other || Boolean(p.group);
+      if (other) { btn.setAttribute('aria-label', `${text} : ${other.label}`); btn.title = `${text} : ${other.label}`; }
+    });
   }
 
+  /** Listens to the current media: the page's <video>, or the TV while casting. */
   function bindVideo() {
     const v = p.video;
-    on(v, 'playing', onPlaying);
-    on(v, 'pause', onPause);
-    on(v, 'waiting', onWaiting);
-    on(v, 'canplay', onCanPlay);
-    on(v, 'seeked', onSeeked);
-    on(v, 'ended', onEnded);
-    on(v, 'error', onMediaError);
-    on(v, 'loadedmetadata', onLoadedMetadata);
-    on(v, 'durationchange', setSeekRange);
-    on(v, 'timeupdate', () => { if (!p.raf) paint(); });
-    on(v, 'progress', () => { if (!p.raf) paint(); });
-    on(v, 'volumechange', paintVolume);
+    const onVideo = (type, fn) => { on(v, type, fn); p.videoListeners.push([type, fn]); };
+    onVideo('playing', onPlaying);
+    onVideo('pause', onPause);
+    onVideo('waiting', onWaiting);
+    onVideo('canplay', onCanPlay);
+    onVideo('seeked', onSeeked);
+    onVideo('ended', onEnded);
+    onVideo('error', onMediaError);
+    onVideo('loadedmetadata', onLoadedMetadata);
+    onVideo('durationchange', setSeekRange);
+    onVideo('timeupdate', () => { if (!p.raf) paint(); });
+    onVideo('progress', () => { if (!p.raf) paint(); });
+    onVideo('volumechange', paintVolume);
   }
+
+  function unbindVideo() {
+    const v = p.video;
+    p.videoListeners.forEach(([type, fn]) => v.removeEventListener(type, fn));
+    p.listeners = p.listeners.filter(([target]) => target !== v);
+    p.videoListeners = [];
+  }
+
+  // ---------- Casting to a TV (player-cast.js) ----------
+
+  const CAST = window.KinoCast;
+
+  /** Title, episode line and picture shown by the TV. */
+  function castMeta() {
+    const f = p.film;
+    return { title: f.title || '', subtitle: f.episode ? f.seriesTitle || '' : String(f.year || ''), image: f.backdrop || f.poster || '' };
+  }
+
+  /** The text subtitles the TV can draw (image subtitles are burned in by the server). */
+  function castTracks(info) {
+    return info.subtitleTracks.filter((t) => t.isExternal && t.vttUrl)
+      .map((t) => ({ index: t.index, url: t.vttUrl, lang: t.lang, label: V.subtitleName(t) }));
+  }
+
+  /** Swaps the media the player drives, and asks the server for a stream fit for it at `at` seconds. */
+  async function switchMedia(next, at, autoplay) {
+    const ctx = p;
+    stopReports(at);
+    destroyHls(p);
+    T.removeTrack(p);
+    unbindVideo();
+    if (p.video.isRemote) p.video.release({ stop: true });
+    else { p.video.pause(); p.video.removeAttribute('src'); p.video.load(); }
+    p.video = next;
+    bindVideo();
+    p.root.toggleAttribute('data-cast', !!next.isRemote);
+    paintVolume();
+    showChrome();
+    try {
+      await loadSource({ at, audio: p.audioIndex, sub: p.burned, autoplay });
+    } catch (e) {
+      if (ctx === p) handleError(e, at);
+    }
+  }
+
+  /** The TV is connected: the film goes on there, from where it is. */
+  function castStart() {
+    if (!p || p.video.isRemote || p.group || p.dialog || state() === 'ended') return;
+    const remote = CAST.createRemoteVideo();
+    if (!remote) return;
+    p.els.castDevice.textContent = CAST.deviceName();
+    announce(`Lecture sur ${CAST.deviceName()}`);
+    switchMedia(remote, position(), true);
+  }
+
+  /** The TV is gone: the film comes back here, paused where the TV stopped. */
+  function castEnd() {
+    if (!p || !p.video.isRemote) return;
+    if (p.minimized) { close({ external: true }); return; } // nothing to come back to on this page
+    const at = p.video.position;
+    announce('Lecture sur cet appareil');
+    switchMedia(p.localVideo, at, false);
+  }
+
+  // ---------- Mini bar while casting (player-mini.js) ----------
+
+  /**
+   * Leaving the player while the film plays on the TV only shrinks it: the film goes on there,
+   * the viewer browses Kino with a small bar to pause it, open the player again or stop it.
+   */
+  function minimize() {
+    if (!p || p.minimized || !window.KinoPlayerMini) return;
+    const hadFocus = p.root.contains(document.activeElement);
+    closePanel();
+    cancel('hide');
+    p.minimized = true;
+    p.root.hidden = true;
+    if (S.state.overlay?.close === p.overlayClose) S.state.overlay = null;
+    const app = document.getElementById('app');
+    if (app) app.inert = false;
+    document.documentElement.classList.remove('player-open');
+    if (document.fullscreenElement) document.exitFullscreen().catch(noop);
+    const meta = castMeta();
+    const title = p.film.episode ? `${meta.subtitle} · ${p.film.title}` : meta.title;
+    p.mini = window.KinoPlayerMini.show({
+      video: p.video, title, image: meta.image, device: CAST.deviceName(),
+      onOpen: restore, onStop: () => close({ external: true }),
+    });
+    if (hadFocus) p.mini.focus();
+    announceOnPage(`Le film continue sur ${CAST.deviceName()}.`);
+  }
+
+  /** Back from the mini bar to the full player. */
+  function restore() {
+    if (!p || !p.minimized) return;
+    p.mini?.remove();
+    p.mini = null;
+    p.minimized = false;
+    p.root.hidden = false;
+    S.state.overlay = { type: 'player', opener: document.activeElement, close: p.overlayClose, ownsKeys: true };
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
+    document.documentElement.classList.add('player-open');
+    showChrome({ focusMain: true });
+  }
+
+  /** Back, Échap or ← in the player: shrink it while casting, close it otherwise. */
+  function leave() {
+    if (p?.video.isRemote && !p.group && !p.dialog && state() !== 'ended') minimize(); else close();
+  }
+
+  /** The episode ended on the TV while the viewer browsed: the next one, or the bar goes away. */
+  function endWhileMinimized() {
+    setState('ended');
+    report();
+    if (p.next && !p.group) playNext(); else close({ external: true });
+  }
+
+  function paintCastButton(castState) {
+    const btn = p.els.cast;
+    // Hidden where there is nothing to offer: another browser, no TV around, or watching together.
+    btn.hidden = p.group != null || !['insecure', 'available', 'connecting', 'connected'].includes(castState);
+    btn.toggleAttribute('data-connected', castState === 'connected');
+    btn.setAttribute('aria-label', castState === 'connected' ? `Diffusé sur ${CAST.deviceName()} : arrêter ou changer` : 'Diffuser sur la télé');
+  }
+
+  function onCastState(castState) {
+    if (!p) return;
+    paintCastButton(castState);
+    if (castState === 'connected') castStart();
+    else if (p.video.isRemote) castEnd();
+  }
+
+  function castButton() {
+    if (CAST.state() === 'insecure') { openPanel('cast'); return; }
+    CAST.request();
+  }
+
+  function bindCast() {
+    if (!CAST) return;
+    CAST.init();
+    p.castOff = CAST.onChange(onCastState);
+    paintCastButton(CAST.state());
+    p.airplayOff = CAST.watchAirPlay(p.localVideo, onAirPlay);
+  }
+
+  /** AirPlay: Safari plays the page's own <video> on the Apple TV; only the button and the note change. */
+  function onAirPlay({ available, active }) {
+    if (!p) return;
+    const btn = p.els.airplay;
+    btn.hidden = p.group != null || !(available || active);
+    btn.toggleAttribute('data-connected', active);
+    btn.setAttribute('aria-label', active ? 'AirPlay : arrêter ou changer d’appareil' : 'AirPlay : diffuser sur une Apple TV');
+    if (active === p.airplayActive) return;
+    p.airplayActive = active;
+    p.root.toggleAttribute('data-cast', active);
+    if (active) p.els.castDevice.textContent = 'l’Apple TV';
+    announce(active ? 'Lecture sur l’Apple TV' : 'Lecture sur cet appareil');
+    showChrome();
+  }
+
+  function airplayButton() { CAST.pickAirPlay(p.localVideo); }
 
   // ---------- Watching together (together.js) ----------
 
@@ -846,8 +1079,8 @@
 
   const INPUT_API = {
     on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
-    close: () => close(), openPanel, closePanel, focusOption, toggleFullscreen, toggleMute, setVolume, seekTo,
-    position, duration, restart, retry, selectTrack, playNext,
+    close: () => close(), leave, openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo,
+    position, duration, restart, retry, selectTrack, playNext, playPrev, castButton, airplayButton,
   };
 
   function bindControls() {
@@ -878,7 +1111,10 @@
     ctx.raf = 0;
     destroyHls(ctx);
     T.removeTrack(ctx);
-    ctx.video.pause();
+    ctx.castOff?.();
+    ctx.airplayOff?.();
+    // Leaving the player stops the film on the TV too; the TV stays connected for the next one.
+    if (ctx.video.isRemote) ctx.video.release({ stop: true }); else ctx.video.pause();
     if (document.fullscreenElement) document.exitFullscreen().catch(noop);
   }
 
@@ -927,6 +1163,7 @@
     const stopped = stopReports();
     ctx.group?.closed();
     teardown(ctx);
+    ctx.mini?.remove();
     if (S.state.overlay?.close === ctx.overlayClose) S.state.overlay = null;
     p = null;
     const app = document.getElementById('app');
@@ -935,7 +1172,7 @@
     const resume = saveProgress(ctx, at, ended);
     syncSeries(ctx.film, stopped);
     if (!external) returnToFilmPage(ctx, resume);
-    exitAnimation(ctx.root, ctx.video);
+    exitAnimation(ctx.root, ctx.localVideo);
   }
 
   function restoreVolume() {
@@ -950,9 +1187,10 @@
    * @param {{restart?: boolean, sourceEl?: Element|null, startAt?: number, group?: object, next?: object}} [options]
    *   restart: start from the beginning; sourceEl: the film page's `.film-cover .thumb`, flown in at launch;
    *   startAt: seconds (a shared session's position); group: a shared session (together.js), opens paused;
-   *   next: the episode after this one, { label, open() }, offered at the end (pages-series.js)
+   *   next: the episode after this one, { label, open() }, offered at the end (pages-series.js);
+   *   prev: the episode before it, same shape; both also get a button in the dock
    */
-  function open(film, { restart: fromStart = false, sourceEl = null, startAt = null, group = null, next = null } = {}) {
+  function open(film, { restart: fromStart = false, sourceEl = null, startAt = null, group = null, next = null, prev = null } = {}) {
     if (p) close({ external: true });
     const host = document.createElement('div');
     host.innerHTML = V.template(film, S.dirById[film.dir]);
@@ -962,6 +1200,7 @@
     p.startAt = startAt != null ? Math.max(0, startAt) : startSeconds(film, fromStart);
     p.group = group;
     p.next = next;
+    p.prev = prev;
     p.overlayClose = () => close({ external: true });
     S.state.overlay = { type: 'player', opener: p.opener, close: p.overlayClose, ownsKeys: true };
     document.body.appendChild(root);
@@ -973,6 +1212,19 @@
     bindControls();
     if (group) addGroupBadge();
     restoreVolume();
+    paintQualityButton();
+    paintEpisodeButtons();
+    bindCast();
+    // Already connected to a TV: the film starts there.
+    const remote = !group && CAST?.state() === 'connected' ? CAST.createRemoteVideo() : null;
+    if (remote) {
+      unbindVideo();
+      p.video = remote;
+      bindVideo();
+      root.toggleAttribute('data-cast', true);
+      p.els.castDevice.textContent = CAST.deviceName();
+      paintVolume();
+    }
     setLoaderLabel(LABELS.loading);
     root.focus({ preventScroll: true });
     later('slow', () => { if (state() === 'opening') setLoaderLabel(LABELS.slow); }, SLOW_OPENING_MS);

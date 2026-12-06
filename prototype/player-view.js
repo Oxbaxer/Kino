@@ -137,6 +137,23 @@
       </div>`;
   }
 
+  /**
+   * Inner HTML of the quality menu.
+   * @param {ReadonlyArray<{mbit:number, name:string, detail:string}>} qualities @param {number} current mbit
+   */
+  function qualityColumn(qualities, current) {
+    return `<div class="player-panel-group" role="radiogroup" aria-labelledby="pl-quality">
+        <p class="player-panel-label" id="pl-quality">Qualité de l'image</p>
+        ${qualities.map((q) => option('quality', q.mbit, q.mbit === current, q.name, esc(q.detail))).join('')}
+        <p class="player-panel-note">Hors de chez toi, le serveur peut limiter le débit.</p>
+      </div>`;
+  }
+
+  /** "Qualité : Auto". @param {{name:string}} quality */
+  function qualityButtonLabel(quality) {
+    return `Qualité : ${quality.name}`;
+  }
+
   /** "Audio et sous-titres : Japonais, sous-titres Français". */
   function tracksButtonLabel(audioTrack, subtitleTrack) {
     const audio = audioTrack ? parseLabel(audioTrack.label).lang : '';
@@ -189,12 +206,18 @@
 
   function dock() {
     return `<div class="player-dock">
+      <button class="player-btn player-btn--episode" type="button" aria-label="Épisode précédent" data-player="prevep" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg>
+      </button>
       <button class="player-btn player-btn--seek" type="button" aria-label="Reculer de 10 secondes" data-player="back10">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span class="player-btn-num" aria-hidden="true">10</span>
       </button>
       <button class="player-btn player-btn--main" type="button" aria-label="Lecture" data-player="toggle">${ICON_PLAY}${ICON_PAUSE}</button>
       <button class="player-btn player-btn--seek" type="button" aria-label="Avancer de 10 secondes" data-player="fwd10">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/></svg><span class="player-btn-num" aria-hidden="true">10</span>
+      </button>
+      <button class="player-btn player-btn--episode" type="button" aria-label="Épisode suivant" data-player="nextep" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg>
       </button>
       <button class="player-btn player-btn--mute" type="button" aria-label="Couper le son" data-player="mute">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6"/></svg>
@@ -209,6 +232,17 @@
       <button class="player-btn player-btn--pill player-btn--tracks" type="button" aria-label="Audio et sous-titres" data-player="tracks">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14h4M13 14h4M7 10h10"/></svg>
         <span class="player-btn-label">Audio et sous-titres</span>
+      </button>
+      <button class="player-btn player-btn--pill player-btn--quality" type="button" aria-label="Qualité : Auto"
+        aria-haspopup="dialog" aria-expanded="false" data-player="quality">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span class="player-btn-label" data-el="quality-label">Auto</span>
+      </button>
+      <button class="player-btn player-btn--cast" type="button" aria-label="Diffuser sur la télé" data-player="cast" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg>
+      </button>
+      <button class="player-btn player-btn--airplay" type="button" aria-label="AirPlay : diffuser sur une Apple TV" data-player="airplay" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1M12 15l5 6H7z"/></svg>
       </button>
       <button class="player-btn player-btn--fullscreen" type="button" aria-label="Plein écran" data-player="fullscreen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
@@ -228,6 +262,52 @@
     return `<section class="player-panel" role="dialog" aria-label="Audio et sous-titres">
       <div class="player-panel-head">
         <h3 class="player-panel-title">Audio et sous-titres</h3>
+        <button class="player-btn" type="button" aria-label="Fermer" data-player="close-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="player-panel-cols"></div>
+    </section>`;
+  }
+
+  /** Why the cast button cannot send to a TV from here, shown in the small panel. */
+  function castHelp() {
+    return `<div class="player-panel-group">
+        <p class="player-cast-help">Pour envoyer le film sur un <strong>Chromecast</strong> ou une <strong>Google TV</strong>,
+          ouvre Kino avec son adresse sécurisée, celle qui commence par <strong>https://</strong>
+          (par exemple <code>https://monkino.duckdns.org</code>), même à la maison.</p>
+        <p class="player-panel-note">Google n'autorise la diffusion que depuis une adresse sécurisée. Si tu n'en as pas,
+          vois « Accès depuis l'extérieur » dans le guide d'installation.</p>
+      </div>`;
+  }
+
+  /** The cast help: same small panel as the quality menu. */
+  function castPanel() {
+    return `<section class="player-panel player-panel--quality player-panel--cast" role="dialog" aria-label="Diffuser sur la télé">
+      <div class="player-panel-head">
+        <h3 class="player-panel-title">Diffuser sur la télé</h3>
+        <button class="player-btn" type="button" aria-label="Fermer" data-player="close-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="player-panel-cols"></div>
+    </section>`;
+  }
+
+  /** "Lecture sur Salon": shown over the stage while the film plays on a TV. */
+  function castNote(film) {
+    const image = film.backdrop || film.poster;
+    return `<div class="player-cast-note" aria-hidden="true">
+      ${image ? `<img class="player-cast-art" src="${esc(image)}" alt="">` : ''}
+      <p class="player-cast-label"><span class="player-cast-eyebrow">Lecture sur</span><span data-el="cast-device">la télé</span></p>
+    </div>`;
+  }
+
+  /** The quality menu: a small panel that unfolds above its button. */
+  function qualityPanel() {
+    return `<section class="player-panel player-panel--quality" role="dialog" aria-label="Qualité de l'image">
+      <div class="player-panel-head">
+        <h3 class="player-panel-title">Qualité</h3>
         <button class="player-btn" type="button" aria-label="Fermer" data-player="close-panel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
@@ -257,7 +337,7 @@
     return `<div class="player" role="dialog" aria-modal="true" aria-label="Lecteur : ${esc(film.title)}" tabindex="-1"
         data-phase="launch" data-launch="cover" data-chrome="shown" data-state="opening">
       <div class="player-veil" aria-hidden="true"></div>
-      <div class="player-stage"><video class="player-video" playsinline preload="auto"></video></div>
+      <div class="player-stage"><video class="player-video" playsinline preload="auto"></video>${castNote(film)}</div>
       <div class="player-lamp" aria-hidden="true"></div>
       <div class="player-launch-cover" aria-hidden="true"></div>
       <div class="player-scrim player-scrim--top player-chrome" aria-hidden="true"></div>
@@ -272,6 +352,8 @@
       </div>
       <footer class="player-bottom player-chrome">${seekBar()}${dock()}</footer>
       ${panel()}
+      ${qualityPanel()}
+      ${castPanel()}
       ${endCard(film, director)}
     </div>`;
   }
@@ -311,6 +393,6 @@
 
   window.KinoPlayerView = {
     clock, remaining, spoken, endTime, parseLabel, sameLang, isFrench, forcedTrack,
-    subtitleName, panelColumns, tracksButtonLabel, template, dialog, errorDialog,
+    subtitleName, panelColumns, qualityColumn, castHelp, tracksButtonLabel, qualityButtonLabel, template, dialog, errorDialog,
   };
 })();

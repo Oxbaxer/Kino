@@ -11,8 +11,22 @@
 		-Server
 	}
 
-	reverse_proxy kino-web:80 {
-		# Video goes out as it comes.
-		flush_interval -1
+	# Everyone who comes through this door is outside the home, and the server must know it to apply the
+	# limits set for outside (bit rate). Docker Desktop (Windows, Mac) hides the visitor's address behind its own
+	# private one, which the server would take for a device of the home: such visitors are sent on with an address
+	# from the documentation range (203.0.113.0/24), which is never local. Real public addresses (Linux, NAS) pass as
+	# they are. The server trusts this only from kino-web (KnownProxies, see docker/README.md).
+	@hidden client_ip private_ranges
+	handle @hidden {
+		reverse_proxy kino-web:80 {
+			header_up X-Forwarded-For 203.0.113.10
+			# Video goes out as it comes.
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy kino-web:80 {
+			flush_interval -1
+		}
 	}
 }

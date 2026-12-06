@@ -1,7 +1,8 @@
 // Kino prototype: a series on the Kino server, on its title page (pages-film.js).
 // The play button knows where the viewer is (resume, next episode, from the start); below, the
-// seasons and their episodes. An episode plays in Kino's player, which offers the next one at the end.
-// « Lecture aléatoire » plays the whole series, or one season, in a random order. Each episode, and
+// seasons and their episodes. An episode plays in Kino's player, with buttons for the episode before and
+// after, and the next one starts by itself at the end.
+// « Lecture aléatoire » plays the whole series, or one season, in a random order, each episode once. Each episode, and
 // each season at once, can be marked seen or not seen.
 // API: window.KinoSeriesPage = { mount(series), resume(series, episodeId) }.
 (function () {
@@ -104,28 +105,40 @@
 
   // ---------- Playing ----------
 
+  const epLabel = (ep, random) => `${random ? 'Au hasard · ' : ''}${K.label(ep)}${ep.name ? ` · ${ep.name}` : ''}`;
+
   /**
-   * The episode after `ep`, for the player's end card: the next one of the series, or of the random
-   * order when `queue` is given (each then starts from its beginning).
+   * The player's « Épisode précédent » / « Épisode suivant » (dock buttons, end card) for `ep`.
+   * In order: the episodes around it. In random play (`random`, series.js randomStart): « suivant »
+   * draws an episode not watched yet in this session (none once all are seen); « précédent » goes back
+   * to the one watched before. Random episodes start from their beginning.
    */
-  function nextHook(series, data, ep, queue) {
-    const next = queue ? queue[queue.indexOf(ep) + 1] : K.nextAfter(data.episodes, ep.id);
-    if (!next) return null;
+  function navHooks(series, data, ep, random) {
+    const hook = (other, nextRandom) => other && {
+      label: epLabel(other, Boolean(random)),
+      open: () => play(series, data, other, { restart: Boolean(random), random: nextRandom }),
+    };
+    if (!random) {
+      return { next: hook(K.nextAfter(data.episodes, ep.id)), prev: hook(K.prevBefore(data.episodes, ep.id)) };
+    }
+    const ahead = K.randomNext(random);
+    const back = K.randomPrev(random);
     return {
-      label: `${queue ? 'Au hasard · ' : ''}${K.label(next)}${next.name ? ` · ${next.name}` : ''}`,
-      open: () => play(series, data, next, { restart: Boolean(queue), queue }),
+      next: ahead && hook(ahead.history[ahead.at], ahead),
+      prev: back && hook(back.history[back.at], back),
     };
   }
 
-  function play(series, data, ep, { restart, queue = null }) {
-    window.KinoPlayer.open(K.toPlayable(series, ep), { restart, next: nextHook(series, data, ep, queue) });
+  function play(series, data, ep, { restart, random = null }) {
+    const { next, prev } = navHooks(series, data, ep, random);
+    window.KinoPlayer.open(K.toPlayable(series, ep), { restart, next: next || null, prev: prev || null });
   }
 
   /** « Lecture aléatoire »: the whole series or one season, in a new random order each time. */
   function shuffle(series, data, scope, season) {
     const list = scope === 'all' ? wholeSeries(data) : data.seasons.find((x) => x.number === season)?.episodes || [];
-    const queue = K.shuffled(list);
-    if (queue.length) play(series, data, queue[0], { restart: true, queue });
+    const random = K.randomStart(K.shuffled(list));
+    if (random) play(series, data, random.history[0], { restart: true, random });
   }
 
   // ---------- Seen / not seen ----------

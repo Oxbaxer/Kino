@@ -2,7 +2,7 @@
 // The pure part (episodes, order, what to watch next) works without a page, for the tests.
 // Libraries are not always tidy: season folders with their own names (« Livre I »), bonus videos
 // without numbers, file names as titles. Kino sorts them anyway: see toEpisode and normalize.
-// API: window.KinoSeries = { load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
+// API: window.KinoSeries = { load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
 (function (root) {
   'use strict';
 
@@ -116,6 +116,37 @@
     const list = regular(episodes);
     const i = list.findIndex((ep) => ep.id === id);
     return i >= 0 ? list[i + 1] || null : null;
+  }
+
+  /** The episode before `id` in watching order (bonus episodes aside), or null. */
+  function prevBefore(episodes, id) {
+    const list = regular(episodes);
+    const i = list.findIndex((ep) => ep.id === id);
+    return i > 0 ? list[i - 1] : null;
+  }
+
+  /**
+   * Random play, as { order, history, at }: `order` the episodes drawn at random (each once),
+   * `history` those watched so far in this session, in that order, `at` the place of the current one.
+   * @returns the state at the first of `order`
+   */
+  function randomStart(order) {
+    return order.length ? { order, history: [order[0]], at: 0 } : null;
+  }
+
+  /**
+   * « Suivant » in random play: an episode not watched yet in this session, never one seen before
+   * (even after going back with « précédent »). Null once every episode has been watched.
+   */
+  function randomNext(state) {
+    const fresh = state.order.find((ep) => !state.history.includes(ep));
+    if (!fresh) return null;
+    return { order: state.order, history: [...state.history, fresh], at: state.history.length };
+  }
+
+  /** « Précédent » in random play: the episode watched before the current one, or null. */
+  function randomPrev(state) {
+    return state.at > 0 ? { ...state, at: state.at - 1 } : null;
   }
 
   /**
@@ -274,5 +305,5 @@
     return { seasons: seasonsOf(episodes, seasonRes?.Items || []), episodes };
   }
 
-  root.KinoSeries = { load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
+  root.KinoSeries = { load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

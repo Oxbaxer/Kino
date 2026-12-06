@@ -9,6 +9,8 @@
   const PORT_MAX = 65535;
   const SLOW_MS_MIN = 100;
   const CONCURRENCY_MAX = 64;
+  const MBIT = 1000000;
+  const REMOTE_MBIT_MAX = 1000;
   // An address, subnet or host name, optionally excluded with a leading "!" (accepted by the server).
   // Only clearly malformed entries are refused: a lone or misplaced "!", quotes, angle brackets.
   const LIST_ENTRY = /^!?[^\s!<>"'`]+$/;
@@ -233,6 +235,15 @@
     });
   }
 
+  function generalRemote(ui, { config }) {
+    const mbit = Math.round((config.RemoteClientBitrateLimit || 0) / MBIT);
+    return ui.card({
+      title: 'Lecture hors de la maison',
+      intro: 'Ce que le serveur envoie au plus à quelqu’un qui regarde depuis l’extérieur (adresse en .duckdns.org). Le film est converti en temps réel quand il dépasse. Chaque profil peut avoir sa propre limite (Utilisateurs), et chacun peut choisir une qualité plus basse dans le lecteur.',
+      body: ui.field({ id: 'remoteBitrate', label: 'Débit maximum hors de la maison (Mbit/s)', hint: '0 = pas de limite. 20 donne une très bonne image en 1080p ; ne dépasse pas le débit montant de ta box, partagé entre tous ceux qui regardent.', type: 'number', value: mbit, min: 0, max: REMOTE_MBIT_MAX }),
+    });
+  }
+
   function generalAdvanced(ui, { config, info }) {
     const paths = readOnly(ui, [
       { label: 'Dossier du cache', value: info?.CachePath || config.CachePath, hint: 'Vignettes et fichiers temporaires. Se change dans la configuration Docker, pas ici.' },
@@ -258,6 +269,7 @@
       SlowResponseThresholdMs: checkInteger(values.slowThreshold, { label: 'Seuil de lenteur', min: SLOW_MS_MIN, max: 60000 }),
       LibraryScanFanoutConcurrency: checkInteger(values.scanConcurrency, { label: 'Analyses en parallèle', min: 0, max: CONCURRENCY_MAX }),
       LibraryMetadataRefreshConcurrency: checkInteger(values.refreshConcurrency, { label: 'Mises à jour en parallèle', min: 0, max: CONCURRENCY_MAX }),
+      RemoteClientBitrateLimit: checkInteger(values.remoteBitrate, { label: 'Débit hors de la maison', min: 0, max: REMOTE_MBIT_MAX }) * MBIT,
     };
   }
 
@@ -272,7 +284,7 @@
       title: 'Général',
       intro: 'Le nom de ton serveur et la langue dans laquelle il parle et décrit tes films.',
       load: loadGeneral,
-      body: (ui, data) => generalIdentity(ui, data) + generalAdvanced(ui, data),
+      body: (ui, data) => generalIdentity(ui, data) + generalRemote(ui, data) + generalAdvanced(ui, data),
       apply: applyGeneral,
     }),
   });

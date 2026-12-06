@@ -188,6 +188,42 @@
     };
   }
 
+  /**
+   * A DeviceProfile for a Chromecast or a Google TV (Default Media Receiver). What every model plays:
+   * H.264 up to 1080p in SDR, AAC / MP3 / Opus / FLAC sound; anything else is converted by the server (HLS).
+   */
+  function castProfile(maxBitrate) {
+    return {
+      Name: `${CLIENT} ${VERSION} Chromecast`,
+      MaxStreamingBitrate: maxBitrate,
+      MaxStaticBitrate: maxBitrate,
+      DirectPlayProfiles: [
+        { Container: 'mp4,m4v', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac,mp3,opus,flac' },
+        { Container: 'webm', Type: 'Video', VideoCodec: 'vp8,vp9', AudioCodec: 'vorbis,opus' },
+      ],
+      TranscodingProfiles: [{
+        Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts', VideoCodec: 'h264', AudioCodec: 'aac,mp3',
+        MaxAudioChannels: String(STEREO), MinSegments: '1', BreakOnNonKeyFrames: true,
+      }],
+      ContainerProfiles: [],
+      CodecProfiles: [{
+        Type: 'Video', Codec: 'h264',
+        Conditions: [
+          { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
+          { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '41', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'Width', Value: '1920', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'Height', Value: '1080', IsRequired: false },
+        ],
+      }],
+      SubtitleProfiles: [
+        { Format: 'vtt', Method: 'External' },
+        ...IMAGE_SUBTITLES.map((format) => ({ Format: format, Method: 'Encode' })),
+      ],
+    };
+  }
+
   // ---------- Track labels ----------
 
   const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
@@ -261,18 +297,18 @@
   /**
    * Asks the server how this browser should play a title.
    * @param {string} itemId
-   * @param {{startTicks?: number, audioIndex?: number, subtitleIndex?: number, maxBitrate?: number}} [options]
-   *   subtitleIndex -1 turns subtitles off.
+   * @param {{startTicks?: number, audioIndex?: number, subtitleIndex?: number, maxBitrate?: number,
+   *   profile?: 'cast'}} [options] subtitleIndex -1 turns subtitles off; profile 'cast': for a Chromecast
    */
   async function getPlaybackInfo(itemId, {
-    startTicks = 0, audioIndex, subtitleIndex, mediaSourceId = itemId, maxBitrate = DEFAULT_MAX_BITRATE,
+    startTicks = 0, audioIndex, subtitleIndex, mediaSourceId = itemId, maxBitrate = DEFAULT_MAX_BITRATE, profile,
   } = {}) {
     const s = session();
     const id = encodeURIComponent(itemId);
     const body = {
       // The server applies AudioStreamIndex / SubtitleStreamIndex only to the media source named here.
       UserId: s.userId, MediaSourceId: mediaSourceId, StartTimeTicks: startTicks, MaxStreamingBitrate: maxBitrate,
-      DeviceProfile: deviceProfile(maxBitrate),
+      DeviceProfile: profile === 'cast' ? castProfile(maxBitrate) : deviceProfile(maxBitrate),
       EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
       AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AutoOpenLiveStream: true,
       AlwaysBurnInSubtitleWhenTranscoding: false,

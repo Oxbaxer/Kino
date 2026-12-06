@@ -76,7 +76,26 @@ lecture », from `/cleanup-api/cleanup`, administrators only); the container mou
 
 ## Update
 
-Change `KINO_SERVER_VERSION` in `.env`, then run `docker compose up -d` again.
+Administration › Mise à jour › « Mettre à jour maintenant » does it all: `kino-updater` (services/updater, at
+`/update-api/`, admins only, no published port) starts one fixed job in a short-lived container `kino-update-run`
+(image `docker:cli`), so the job survives Kino's containers restarting. It:
+
+1. gets the new files: `git pull --ff-only` for a git copy (refused when tracked files were changed by hand), else
+   GitHub's ZIP copied over the Kino folder (`.env` is not in it; the Docker volumes are never touched);
+2. runs `docker compose pull`, `docker compose up -d`, then restarts Kino's own services (their code is mounted).
+
+Versions: `prototype/version.json` (`YYYY.MM.DD[.N]`) is the version. On each push to main that changes it,
+`.github/workflows/release.yml` tags the commit `v<version>` and publishes a GitHub release with its French notes.
+« Revenir à une version précédente » lists those tags (GitHub API, read at most hourly by kino-updater,
+`GET /versions`) and installs one with `POST /update {version}`: the tag's ZIP, or for a git copy
+`git checkout --detach` on the tag (« Mettre à jour maintenant » goes back to `main`). Only published tags are
+accepted. Versions older than the first tag cannot be chosen.
+
+It reuses the project name and compose files recorded on its own container by Docker Compose, and reaches the
+Kino folder through Docker Desktop's `/run/desktop/mnt/host/<drive>/…` on Windows. kino-updater mounts Docker's
+socket for that: it never runs anything the page sends. By hand, as before: get the new files, then
+`docker compose pull` and `docker compose up -d`. To change only the server version, change
+`KINO_SERVER_VERSION` in `.env`, then run `docker compose up -d` again.
 
 ## Stop
 
@@ -101,8 +120,9 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
 - Downloads go to `Telechargements` in your media folder, then Radarr moves films to `Film` and Sonarr
   files episodes in `serie/<Série>/Saison NN`. These programs write in your media folder; the server
   itself still reads it only.
-- A finished download is shared for 2 days, then qBittorrent stops it and Radarr / Sonarr remove it from
-  `Telechargements` (the library copy is a hard link and stays).
+- A finished download is shared for 2 days (Administration › Téléchargements: 1 day to no limit, `seedingDays`
+  in the requests settings, applied to qBittorrent at once and at every start), then qBittorrent stops it and
+  Radarr / Sonarr remove it from `Telechargements` (the library copy is a hard link and stays: no extra space).
 - Their pages answer only on this machine (127.0.0.1), never on the network. Each one also answers only to
   its own names (`*__SERVER__ALLOWEDHOSTS` in `compose.downloads.yaml`: the service and container names Kino
   and Prowlarr use, `localhost`, `127.0.0.1`).

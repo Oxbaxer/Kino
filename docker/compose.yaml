@@ -133,6 +133,26 @@ services:
       # The shared administrator check
       - ../services/keys:/keys:ro
 
+  # « Mettre à jour » in Administration › Mise à jour: fetches the new Kino from GitHub and starts it again, in a
+  # short-lived container (kino-update-run). It needs Docker's socket for that, so it only ever starts that one
+  # fixed job, for administrators, and publishes no port (the interface reaches it at /update-api/).
+  kino-updater:
+    image: node:${KINO_UPDATER_NODE_VERSION:-24-alpine}
+    container_name: kino-updater
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      # Only to check that whoever asks is an administrator
+      KINO_URL: http://kino:8096
+      UPDATER_IMAGE: docker:${KINO_UPDATER_DOCKER_VERSION:-cli}
+    volumes:
+      - ../services/updater:/app:ro
+      - ../services/keys:/keys:ro
+      # Read-only, to tell a git copy from a ZIP one
+      - ..:/kino:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
 volumes:
   kino-config:
   kino-cache:

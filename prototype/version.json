@@ -1,6 +1,15 @@
 {
-  "version": "2026.12.06.2",
+  "version": "2026.12.06.3",
   "history": [
+    {
+      "version": "2026.12.06.3",
+      "items": [
+        "Mise à jour : un bouton « Mettre à jour maintenant » télécharge la nouvelle version de Kino et le redémarre, sans rien décompresser.",
+        "Mise à jour : chaque version est publiée sur GitHub avec ses nouveautés, et tu peux revenir à une version précédente en un clic.",
+        "Téléchargements : choisis combien de temps un film terminé reste partagé (de 1 jour à sans limite).",
+        "Téléchargements : pour chaque fichier, depuis quand il est partagé, ce qui a été envoyé (et le ratio), et combien de personnes y sont connectées."
+      ]
+    },
     {
       "version": "2026.12.06.2",
       "items": [

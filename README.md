@@ -457,9 +457,26 @@ automatique échoue, **État du serveur** vous le signale.
 
 **Avant de commencer**, faites une sauvegarde (ci-dessus).
 
-**Administration** › **Mise à jour** vous dit si une nouvelle version est sortie et ce qu'elle apporte. Elle
-reprend les étapes ci-dessous, avec un bouton **Copier** pour chaque commande. Pour cela, Kino lit le numéro de
-la dernière version sur GitHub, au plus toutes les six heures ; rien d'autre n'est envoyé.
+**Administration** › **Mise à jour** vous dit si une nouvelle version est sortie et ce qu'elle apporte. Pour
+cela, Kino lit le numéro de la dernière version sur GitHub, au plus toutes les six heures ; rien d'autre n'est
+envoyé.
+
+**En un clic** : sur cette même page, cliquez sur **Mettre à jour maintenant**. Kino télécharge la nouvelle
+version, la met à la place de l'ancienne et redémarre (il est indisponible quelques minutes). Vos comptes,
+réglages, clés et votre fichier `.env` sont conservés. La page suit chaque étape et se recharge à la fin.
+
+> Pour que Kino puisse se relancer lui-même, le petit service `kino-updater` a accès à Docker. Il ne fait
+> qu'une seule chose, la mise à jour, et seul un administrateur peut la lancer.
+
+**Versions** : chaque version de Kino porte un numéro daté (par exemple `2026.12.06.3`). La page montre celle
+installée sur votre serveur et la dernière publiée ; toutes sont listées dans les
+[versions publiées](https://github.com/Oxbaxer/Kino/releases), chacune avec ce qu'elle apporte et son fichier ZIP.
+
+**Revenir en arrière** : si une nouvelle version vous pose problème, **Revenir à une version précédente** (même
+page) réinstalle une version publiée plus tôt, de la même façon. **Mettre à jour maintenant** ramène ensuite à la
+dernière. Faites une sauvegarde avant.
+
+**À la main** (une seule fois si votre Kino est plus ancien que le bouton, ou si le bouton ne marche pas) :
 
 1. Retéléchargez le ZIP depuis cette page (étape 1, points 1 à 3) et extrayez-le dans `C:\` (points 4 à 6).
 2. Ouvrez le nouveau dossier `C:\Kino-main`, sélectionnez tout (**Ctrl + A**), copiez (**Ctrl + C**), ouvrez
@@ -596,7 +613,8 @@ relie entre eux **tout seul**. Pour votre information :
 - les fichiers arrivent d'abord dans un dossier `Telechargements` de votre bibliothèque, puis sont rangés
   automatiquement dans `Film`, ou dans `serie\<nom de la série>\Saison 01`…, **sans prendre de place en double** ;
 - un téléchargement terminé reste partagé avec les autres pendant **2 jours**, puis il est arrêté et nettoyé
-  automatiquement. Le film, lui, reste dans votre bibliothèque.
+  automatiquement. Le film, lui, reste dans votre bibliothèque. Cette durée se change dans **Administration** ›
+  **Téléchargements** (de 1 jour à sans limite) : partager plus longtemps ne prend aucune place en plus.
 
 #### d) Ajouter des sites de recherche (le seul réglage à faire)
 

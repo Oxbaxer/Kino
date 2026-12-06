@@ -9,6 +9,7 @@
 import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createReader } from "../keys/stored.mjs";
 
 const STACK = process.env.KINO_STACK_DIR || "/stack";
 const MEDIA = "/media";
@@ -19,7 +20,13 @@ export const APPS = {
   sonarr: { url: "http://sonarr:8989", api: "/api/v3", root: `${MEDIA}/serie`, category: "sonarr", categoryField: "tvCategory" },
 };
 const PROWLARR = { url: "http://prowlarr:9696", api: "/api/v1" };
-const SERVER = { host: "kino", port: 8096, apiKey: process.env.KINO_API_KEY || "" };
+// The server key saved in Kino (Administration › Clés et services) wins over docker/.env.
+const readKeys = createReader();
+const SERVER = {
+  host: "kino",
+  port: 8096,
+  get apiKey() { return readKeys().kino || process.env.KINO_API_KEY || ""; },
+};
 const NAME = "Kino";
 const ANY_LANGUAGE = { id: -1, name: "Any" };
 const HTTP_TIMEOUT_MS = 20_000;

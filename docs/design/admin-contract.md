@@ -27,6 +27,7 @@ Golden rule: always usable and intuitive for the greatest number. French UI ("tu
 | `prototype/admin/settings-playback.js` | settings agent | section `playback` |
 | `prototype/admin/settings-system.js` | settings agent | sections `devices`, `apikeys`, `plugins` |
 | `prototype/admin/features.js` | main session | section `features`: Kino's features on or off for everyone (`prototype/features.js`), saved as a `/* kino-features:{…} */` comment in the branding custom CSS (`/Branding/Configuration`, `POST /System/Configuration/branding`) |
+| `prototype/admin/keys.js` | main session | section `keys` (« Clés et services »): the services' keys (OMDb, MDBList, TMDb, server key) saved, tested and created through the keys service (`services/keys`, at `/keys-api/`, admins only). Keys are never sent back to the page; a key saved there wins over `docker/.env` and is read hot by kino-ratings and kino-requests. VPN and DuckDNS stay in `.env` (read only at container start) and are shown read-only |
 
 Section files only call `KinoAdmin.register(...)` and use the kit below. They never touch other files.
 

@@ -18,8 +18,8 @@
 
   const STEPS = [
     'Crée une clé gratuite sur <strong>omdbapi.com</strong> (1 000 demandes par jour).',
-    'Dans Administration › Clés API, crée une clé nommée « Notes ».',
-    'Dans le fichier <code>docker/.env</code>, renseigne <code>OMDB_API_KEY</code> (la clé OMDb) et <code>KINO_API_KEY</code> (la clé « Notes »), puis lance <code>docker compose up -d</code>.',
+    'Dans <a href="#/admin/keys">Administration › Clés et services</a>, ajoute cette clé OMDb.',
+    'Sur la même page, clique sur « Créer automatiquement » pour la clé du serveur Kino.',
   ];
 
   function setupCard(ui) {

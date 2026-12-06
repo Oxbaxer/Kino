@@ -38,8 +38,12 @@ import {
 import {
   ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, queues, snapshotOf, moveTitle, prepareRoots,
 } from "./arr.mjs";
+import { createReader } from "../keys/stored.mjs";
 
 const cfg = loadConfig(process.env);
+// The TMDb key saved in Kino (Administration › Clés et services) wins over docker/.env, read hot.
+const readKeys = createReader();
+const tmdbKey = () => readKeys().tmdb || cfg.tmdbKey;
 const FILE = path.join(cfg.dataDir, "requests.json");
 const SETTINGS_FILE = path.join(cfg.dataDir, "settings.json");
 const NEWS_FILE = path.join(cfg.dataDir, "news.json");
@@ -122,8 +126,9 @@ function limitRate(user) {
 const titles = new Map();   // "kind:id" → { details, until }
 
 async function tmdb(route, params = {}) {
-  if (!cfg.tmdbKey) throw new HttpError(503, "La recherche hors bibliothèque n’est pas encore activée : il manque la clé TMDb (TMDB_API_KEY) dans docker/.env.");
-  const auth = tmdbAuth(cfg.tmdbKey);
+  const key = tmdbKey();
+  if (!key) throw new HttpError(503, "La recherche hors bibliothèque n’est pas encore activée : ajoute la clé TMDb dans Administration › Clés et services.");
+  const auth = tmdbAuth(key);
   const query = new URLSearchParams({ language: "fr-FR", ...params, ...auth.query });
   const res = await fetch(`${TMDB}${route}?${query}`, { headers: auth.headers, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) }).catch(() => null);
   if (!res) throw new HttpError(503, "TMDb ne répond pas : réessaie dans un instant.");
@@ -435,7 +440,7 @@ async function readJson(req) {
 
 async function route(req, url) {
   const parts = url.pathname.split("/").filter(Boolean);
-  if (req.method === "GET" && url.pathname === "/health") return { tmdb: Boolean(cfg.tmdbKey) };
+  if (req.method === "GET" && url.pathname === "/health") return { tmdb: Boolean(tmdbKey()) };
   const user = await whoIs(req);
   limitRate(user);
   if (req.method === "GET" && parts[0] === "search" && parts.length === 1) {
@@ -495,7 +500,7 @@ await loadRequests();
 await loadSettings();
 await loadSeen();
 await loadCategories();
-server.listen(cfg.port, () => console.log(`requests: listening on ${cfg.port}, ${requests.length} requests, TMDb ${cfg.tmdbKey ? "on" : "off (no TMDB_API_KEY)"}`));
+server.listen(cfg.port, () => console.log(`requests: listening on ${cfg.port}, ${requests.length} requests, TMDb ${tmdbKey() ? "on" : "off (no TMDb key yet)"}`));
 relink();
 setInterval(relink, RELINK_MS).unref();
 setInterval(watch, WATCH_MS).unref();

@@ -3,6 +3,7 @@
 // docs/design/ratings-contract.md). Zero dependencies, Node 24. Keys are never logged or stored.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createReader, effectiveEnv } from "../keys/stored.mjs";
 import {
   MESSAGES, loadConfig, readLibrary, parseOmdb, pickDue, rollDay, computeCoverage,
   parseMdblist, mergeOmdb, withRt, pickRtDue,
@@ -198,10 +199,23 @@ async function runOnce(cfg) {
   return doc;
 }
 
+// Keys saved in Kino (Administration › Clés et services) are read at every run, no restart needed.
+const readKeys = createReader();
+const configNow = () => loadConfig(effectiveEnv(process.env, readKeys()));
+
+/** Waits until the next run, or less if a key was just changed in Kino. */
+async function waitNextRun(minutes) {
+  const before = JSON.stringify(readKeys());
+  for (let i = 0; i < minutes; i += 1) {
+    await sleep(60_000);
+    if (JSON.stringify(readKeys()) !== before) return;
+  }
+}
+
 async function main() {
   let cfg;
   try {
-    cfg = loadConfig(process.env);
+    cfg = configNow();
   } catch (err) {
     console.error(`ratings: ${err.message}`);
     process.exit(1);
@@ -213,11 +227,12 @@ async function main() {
 
   for (;;) {
     try {
+      cfg = configNow();
       await runOnce(cfg);
     } catch (err) {
       console.error(`ratings: run failed (${err.name}: ${err.message})`);
     }
-    await sleep(cfg.everyMinutes * 60_000);
+    await waitNextRun(cfg.everyMinutes);
   }
 }
 

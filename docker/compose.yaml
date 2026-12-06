@@ -62,8 +62,37 @@ services:
     volumes:
       - ../services/ratings:/app:ro
       - kino-ratings:/data
+      # Keys saved in Administration › Clés et services (they win over the ones above)
+      - ../services/keys:/keys:ro
+      - kino-keys:/kino-keys:ro
+
+  # Saves, tests and creates the services' keys from Administration › Clés et services, so nobody
+  # has to edit .env for them. Only administrators can use it; keys are never shown back.
+  kino-keys:
+    image: node:${KINO_KEYS_NODE_VERSION:-24-alpine}
+    container_name: kino-keys
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    depends_on:
+      - kino
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      KINO_URL: http://kino:8096
+      # The .env keys, to tell where each key comes from and to test it. Never sent to the page.
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      KINO_API_KEY: ${KINO_API_KEY:-}
+      # Only whether these are filled in (their values stay out of this service).
+      KINO_VPN_SET: ${KINO_VPN_WIREGUARD_KEY:+yes}
+      KINO_DUCKDNS_SET: ${KINO_DUCKDNS_TOKEN:+yes}
+      KINO_DUCKDNS_NAME: ${KINO_DUCKDNS_NAME:-}
+    volumes:
+      - ../services/keys:/app:ro
+      - kino-keys:/kino-keys
 
 volumes:
   kino-config:
   kino-cache:
   kino-ratings:
+  kino-keys:

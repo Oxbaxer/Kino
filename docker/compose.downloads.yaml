@@ -126,6 +126,9 @@ services:
     volumes:
       - ../services/requests:/app:ro
       - kino-requests:/data
+      # Keys saved in Administration › Clés et services (they win over the ones above)
+      - ../services/keys:/keys:ro
+      - kino-keys:/kino-keys:ro
       - kino-radarr:/stack/radarr:ro
       - kino-sonarr:/stack/sonarr:ro
       - kino-prowlarr:/stack/prowlarr:ro

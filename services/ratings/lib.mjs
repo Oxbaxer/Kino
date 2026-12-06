@@ -7,12 +7,12 @@ const DAY_MS = 86_400_000;
 export const MESSAGES = {
   ok: "",
   quota: "Quota du jour atteint : la collecte reprend demain.",
-  "no-key": "Ajoute ta clé OMDb (OMDB_API_KEY) dans docker/.env pour récupérer les notes IMDb et Rotten Tomatoes.",
-  "bad-key": "OMDb a refusé ta clé (OMDB_API_KEY) : vérifie-la dans docker/.env.",
-  "no-server-key": "Ajoute la clé du serveur Kino (KINO_API_KEY) dans docker/.env : crée-la dans Administration › Clés API.",
+  "no-key": "Ajoute ta clé OMDb dans Administration › Clés et services pour récupérer les notes IMDb et Rotten Tomatoes.",
+  "bad-key": "OMDb a refusé ta clé : vérifie-la dans Administration › Clés et services.",
+  "no-server-key": "Ajoute la clé du serveur Kino dans Administration › Clés et services : le bouton « Créer automatiquement » s’en charge.",
   "server-error": "Le serveur Kino est injoignable : nouvelle tentative au prochain passage.",
   "omdb-down": "OMDb est injoignable : nouvelle tentative au prochain passage.",
-  "mdblist-bad-key": "MDBList a refusé ta clé (MDBLIST_API_KEY) : vérifie-la dans docker/.env. Les notes IMDb restent à jour.",
+  "mdblist-bad-key": "MDBList a refusé ta clé : vérifie-la dans Administration › Clés et services. Les notes IMDb restent à jour.",
 };
 
 function positiveInt(raw, name, fallback) {

@@ -428,7 +428,7 @@ Déposez simplement les nouveaux fichiers dans `Film` ou `serie`. Kino les trouv
    **Remplacer les fichiers dans la destination**.
    *(Votre fichier `.env` n'est pas touché : il n'existe pas dans le ZIP.)*
 3. Supprimez le dossier `C:\Kino-main`, devenu inutile.
-4. Ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez ces deux commandes, **l'une après l'autre** :
+4. Ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez ces trois commandes, **l'une après l'autre** :
 
    ```powershell
    docker compose pull
@@ -438,6 +438,12 @@ Déposez simplement les nouveaux fichiers dans `Film` ou `serie`. Kino les trouv
    docker compose up -d
    ```
 
+   ```powershell
+   docker compose restart kino-web
+   ```
+
+   *(La dernière relance seulement l'interface, pour qu'elle prenne ses nouveaux réglages : quelques secondes.)*
+
 Vos comptes, vos films vus et vos réglages sont conservés.
 
 ---
@@ -446,17 +452,19 @@ Vos comptes, vos films vus et vos réglages sont conservés.
 
 Tout ce qui suit est **facultatif**. Kino fonctionne très bien sans. Revenez-y quand l'installation de base marche.
 
-### La clé Kino (nécessaire pour les options ci-dessous)
+### Les clés, depuis Kino (page « Clés et services »)
 
-Les options ont besoin d'une **clé** : un long code secret qui leur permet de parler à Kino. Une seule clé sert
-pour toutes les options.
+Certaines options ont besoin d'une **clé** : un long code secret qui leur permet de parler à un service en ligne.
+Inutile d'ouvrir un fichier : tout se règle dans Kino, dans **Administration** › **Clés et services**.
 
-1. Dans Kino (`http://localhost:8080`) : **Administration** › **Clés d'API** › **Nouvelle clé**.
-2. Comme nom, tapez **`Kino`**, puis validez.
-3. La clé s'affiche : cliquez sur **Copier**.
-4. Ouvrez PowerShell dans `C:\Kino\docker` (étape 4.1) et tapez `notepad .env`.
-5. Trouvez la ligne `KINO_API_KEY=` et collez la clé **juste après le `=`**, sans espace (**Ctrl + V**).
-6. Enregistrez (**Ctrl + S**) et fermez.
+- **Ajouter** : collez la clé, Kino l'essaie aussitôt, puis l'enregistre. Elle sert **tout de suite**, sans rien
+  redémarrer, et n'est **plus jamais réaffichée** (elle reste sur votre serveur).
+- **Tester** : vérifie à tout moment qu'une clé fonctionne encore.
+- **La clé du serveur Kino** (nécessaire pour les notes et les demandes) : cliquez simplement sur
+  **Créer automatiquement**.
+
+*Si vous aviez déjà mis vos clés dans le fichier `.env`, elles continuent de marcher : la page l'indique
+(« Dans le fichier .env »). Une clé ajoutée dans Kino passe avant celle du `.env`.*
 
 ### Les notes IMDb et Rotten Tomatoes
 
@@ -464,11 +472,10 @@ Pour afficher les notes des sites IMDb et Rotten Tomatoes sur chaque film.
 
 1. Allez sur https://www.omdbapi.com/apikey.aspx, choisissez **FREE**, remplissez votre e-mail et validez.
    Ouvrez l'e-mail reçu et cliquez sur le lien d'activation : l'e-mail contient aussi votre clé.
-2. Ouvrez le `.env` (`notepad .env`) et collez cette clé après **`OMDB_API_KEY=`**. Vérifiez que la clé Kino est
-   bien après `KINO_API_KEY=` (voir juste au-dessus).
+2. Dans Kino, **Administration** › **Clés et services** : sous **Notes IMDb (OMDb)**, cliquez sur **Ajouter** et
+   collez la clé. Sous **Clé du serveur Kino**, cliquez sur **Créer automatiquement**.
 3. *Facultatif, pour le score Rotten Tomatoes :* créez un compte sur https://mdblist.com, puis allez dans
-   **Preferences** › **API**, créez une clé et collez-la après **`MDBLIST_API_KEY=`**.
-4. Enregistrez, puis dans PowerShell : `docker compose up -d`.
+   **Preferences** › **API**, créez une clé et ajoutez-la sous **Rotten Tomatoes (MDBList)**.
 
 Les notes arrivent petit à petit (environ 900 titres par jour). Le suivi est dans **Administration** › **Notes**.
 
@@ -493,7 +500,7 @@ endroit.
 - un abonnement **NordVPN** (payant). Un VPN fait passer votre connexion par un intermédiaire : avec Kino, **tous**
   les téléchargements passent par lui, et si le VPN est coupé, plus rien ne se télécharge ;
 - un compte **TMDb** (gratuit) : c'est la grande base de données de films qui permet de chercher des titres ;
-- la **clé Kino** (voir plus haut).
+- la **clé du serveur Kino** (voir « Les clés, depuis Kino » plus haut).
 
 #### a) Obtenir la clé TMDb
 
@@ -521,14 +528,13 @@ endroit.
 4. PowerShell affiche une longue suite de lettres et de chiffres, qui se termine souvent par `=`. C'est votre
    **clé VPN**. Sélectionnez-la à la souris, puis appuyez sur **Entrée** : elle est copiée.
 
-#### c) Tout écrire dans le `.env`
+#### c) Écrire la clé VPN dans le `.env`
 
-Ouvrez le `.env` (`notepad .env`), puis :
+Le VPN se règle dans le fichier `.env`, car il ne lit sa clé qu'au démarrage. Ouvrez le `.env` (`notepad .env`),
+puis :
 
 1. collez la **clé VPN** juste après **`KINO_VPN_WIREGUARD_KEY=`** ;
-2. collez la **clé TMDb** juste après **`TMDB_API_KEY=`** ;
-3. vérifiez que la **clé Kino** est bien après **`KINO_API_KEY=`** ;
-4. allez **tout en bas** du fichier, et ajoutez cette ligne sur une nouvelle ligne :
+2. allez **tout en bas** du fichier, et ajoutez cette ligne sur une nouvelle ligne :
 
    ```
    COMPOSE_FILE=compose.yaml;compose.downloads.yaml
@@ -536,11 +542,15 @@ Ouvrez le `.env` (`notepad .env`), puis :
 
    *(Si vous utilisez aussi la carte NVIDIA, écrivez plutôt
    `COMPOSE_FILE=compose.yaml;compose.downloads.yaml;compose.nvidia.yaml`.)*
-5. Enregistrez (**Ctrl + S**), fermez, puis dans PowerShell :
+3. Enregistrez (**Ctrl + S**), fermez, puis dans PowerShell :
 
    ```powershell
    docker compose up -d
    ```
+
+4. Dans Kino, **Administration** › **Clés et services** : sous **Recherche hors bibliothèque (TMDb)**, cliquez sur
+   **Ajouter** et collez la **clé TMDb**. Vérifiez que la **Clé du serveur Kino** est bien là (sinon,
+   **Créer automatiquement**).
 
 Docker télécharge et installe les programmes de téléchargement (quelques minutes), puis Kino les règle et les
 relie entre eux **tout seul**. Pour votre information :

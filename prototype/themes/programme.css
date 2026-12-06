@@ -93,7 +93,6 @@
 /* ---------- Display type: Anton headlines, misregistered red plate ---------- */
 
 [data-kino-theme='programme'] .display,
-[data-kino-theme='programme'] .brand-mark,
 [data-kino-theme='programme'] .hero-word,
 [data-kino-theme='programme'] .row-head h2,
 [data-kino-theme='programme'] .section-head h2,
@@ -106,7 +105,6 @@
   font-synthesis: none;
 }
 [data-kino-theme='programme'] .display { line-height: .95; text-shadow: var(--title-shadow); }
-[data-kino-theme='programme'] .brand-mark { font-size: 28px; letter-spacing: .02em; text-shadow: 1.5px 1px 0 rgba(211, 38, 28, .55); }
 [data-kino-theme='programme'] .brand-sub {
   font-family: var(--font-display); font-style: italic; font-size: 15px;
   letter-spacing: 0; text-transform: none; color: var(--muted);

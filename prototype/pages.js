@@ -18,7 +18,7 @@
 
   function renderProfiles() {
     document.getElementById('app').innerHTML = `<main class="profiles" id="main" tabindex="-1">
-      <span class="brand-mark">Kino</span>
+      ${UI.logo('big')}
       <h1 class="display">Qui regarde ?</h1>
       <div class="profile-list">
         ${S.PROFILES.map((p) => `<button class="profile-btn" type="button" data-profile="${p.id}">
@@ -406,27 +406,36 @@
 
   // ---------- Server sign-in ----------
 
-  /** Sign-in form. onSignedIn() loads the library once the server has accepted the user. */
-  function renderConnect({ error = '', onSignedIn }) {
+  /**
+   * Sign-in form. onSignedIn() loads the library once the server has accepted the user.
+   * attachedUrl: the server found next to this page (app.js); its address is then folded away, and there is
+   * no way back to the demo.
+   */
+  function renderConnect({ error = '', onSignedIn, attachedUrl = null }) {
     const saved = window.KinoServer.current();
     // The page's own address leads to the server at /server/ (docker/kino-web.conf): the same link
     // works at home and from outside (compose.remote.yaml).
     const sameMachine = /^https?:$/.test(location.protocol) && location.hostname
       ? `${location.origin}/server` : 'http://localhost:8096';
-    const defaultUrl = saved?.url || (location.port === '8096' ? location.origin : sameMachine);
+    const defaultUrl = saved?.url || attachedUrl || (location.port === '8096' ? location.origin : sameMachine);
+    const urlField = `<label class="field"><span>Adresse du serveur</span>
+          <input name="url" type="url" inputmode="url" autocomplete="url" value="${esc(defaultUrl)}" required></label>`;
+    // Kino knows its own server: the address is only there for someone who wants another one.
+    const urlBlock = attachedUrl && defaultUrl === attachedUrl
+      ? `<details class="connect-other"><summary class="small">Autre serveur</summary>${urlField}</details>` : urlField;
+    const demoLink = attachedUrl ? '' : '<a class="small" href="#/profiles">Revenir à la démonstration</a>';
     document.getElementById('app').innerHTML = `<main class="profiles connect" id="main" tabindex="-1">
-      <span class="brand-mark">Kino</span>
+      ${UI.logo('big')}
       <h1 class="display">Connexion</h1>
       <form class="connect-form" novalidate>
-        <label class="field"><span>Adresse du serveur</span>
-          <input name="url" type="url" inputmode="url" autocomplete="url" value="${esc(defaultUrl)}" required></label>
         <label class="field"><span>Nom d'utilisateur</span>
           <input name="user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
         <label class="field"><span>Mot de passe</span>
           <input name="pw" type="password" autocomplete="current-password"></label>
+        ${urlBlock}
         <p class="form-error" role="alert">${esc(error)}</p>
         <button class="btn btn-primary" type="submit">Se connecter</button>
-        <a class="small" href="#/profiles">Revenir à la démonstration</a>
+        ${demoLink}
       </form>
     </main>`;
     const form = document.querySelector('.connect-form');
@@ -451,7 +460,7 @@
 
   function renderLoading(message) {
     document.getElementById('app').innerHTML = `<main class="profiles" id="main" tabindex="-1" aria-busy="true">
-      <span class="brand-mark">Kino</span><p class="muted" role="status">${esc(message)}</p></main>`;
+      ${UI.logo('big')}<p class="muted" role="status">${esc(message)}</p></main>`;
   }
 
   function renderNotFound() {

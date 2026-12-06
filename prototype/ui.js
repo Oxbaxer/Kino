@@ -28,11 +28,20 @@
       <h3>${esc(f.title)}</h3><span class="small">${S.years(f)} · ${esc(S.dirById[f.dir].name)}${f.owned ? '' : ' · absent'}</span></a>`;
   }
 
+  /**
+   * Kino's logo (brand/kino-logo.png: art/logo-kino-light.webp, transparent, trimmed to 200 px high).
+   * @param {'small'|'big'} size small in the top bar, big on the welcome pages
+   * @param {string} alt empty when the logo sits inside a link that already says "Kino"
+   */
+  function logo(size = 'small', alt = 'Kino') {
+    return `<img class="brand-logo brand-logo--${size}" src="brand/kino-logo.png" alt="${alt}" width="555" height="200" decoding="async">`;
+  }
+
   function topbar(active) {
     const p = S.profile();
     const link = (hash, label, key) => `<a href="${hash}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`;
     return `<header class="topbar">
-      <a class="brand" href="#/home" aria-label="Kino, accueil"><span class="brand-mark">Kino</span><span class="brand-sub">Vidéothèque</span></a>
+      <a class="brand" href="#/home" aria-label="Kino, accueil">${logo('small', '')}<span class="brand-sub">Vidéothèque</span></a>
       <nav class="mainnav" aria-label="Navigation principale">
         ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight')}${link('#/wishlist', 'Souhaits<span class="nav-count nav-count--inline" data-news-count hidden></span>', 'wishlist')}
       </nav>
@@ -141,5 +150,5 @@
     pause.focus();
   }
 
-  window.KinoUI = { ICONS, thumb, gridItem, page, closeOverlay, openSearch, openPlayer };
+  window.KinoUI = { ICONS, logo, thumb, gridItem, page, closeOverlay, openSearch, openPlayer };
 })();

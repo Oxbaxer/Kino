@@ -32,7 +32,7 @@
       if (e.kind === 'auth') await Server.signOut();
       P.renderConnect({
         error: e.kind === 'auth' ? 'Ta session a expiré : reconnecte-toi.' : e.message,
-        onSignedIn: startServer,
+        onSignedIn: startServer, attachedUrl,
       });
     }
   }
@@ -42,7 +42,30 @@
     state.source = 'demo';
     S.setLibrary(window.KINO_DATA);
     forgetShelfPositions();
-    S.go('#/profiles');
+    S.go(attachedUrl ? '#/connect' : '#/profiles');
+  }
+
+  // ---------- The server next to this page ----------
+
+  const PROBE_TIMEOUT_MS = 4000;
+  /** The server served with this page (kino-web, at /server), when it answers; null otherwise (demo). */
+  let attachedUrl = null;
+
+  /** Looks for a Kino server at this page's own address: with one, Kino opens on its sign-in, never the demo. */
+  async function findAttachedServer() {
+    if (!/^https?:$/.test(location.protocol)) return null;
+    const url = `${location.origin}/server`;
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), PROBE_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${url}/System/Info/Public`, { signal: timeout.signal, cache: 'no-store' });
+      const info = res.ok ? await res.json() : null;
+      return info && typeof info.Id === 'string' ? url : null;
+    } catch {
+      return null; // no server here: the demo stays available
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Administration (#/admin/<section>/<arg>): server administrators only, never in the demo. */
@@ -106,7 +129,11 @@
   function renderRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const [name, arg] = parts;
-    if (name === 'connect') { P.renderConnect({ onSignedIn: startServer }); return false; }
+    // With a server next to this page, whoever is not signed in sees its sign-in, not the demo.
+    if (name === 'connect' || (attachedUrl && !S.isServer())) {
+      P.renderConnect({ onSignedIn: startServer, attachedUrl });
+      return false;
+    }
     if (S.isServer() && name === 'profiles') { S.go('#/home'); return false; }
     if (!S.isServer() && !state.profile && name !== 'profiles') { S.go('#/profiles'); return false; }
     const pages = {
@@ -144,7 +171,7 @@
     if (action === 'signout') signOut();
   });
 
-  // Up / down arrows move between shelves (TV remote), Escape goes back, "/" searches.
+  // Escape goes back, "/" searches.
   document.addEventListener('keydown', (e) => {
     // The real player handles every key itself (Escape included) while it is open.
     if (state.overlay?.ownsKeys) return;
@@ -157,15 +184,7 @@
       return;
     }
     if (e.key === '/' && !typing && !state.overlay && state.profile) { e.preventDefault(); UI.openSearch(); return; }
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && target?.classList.contains('shelf-viewport')) {
-      const all = [...document.querySelectorAll('.shelf-viewport')];
-      const next = all[all.indexOf(target) + (e.key === 'ArrowDown' ? 1 : -1)];
-      if (next) {
-        e.preventDefault();
-        next.focus({ preventScroll: true });
-        next.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      }
-    }
+    // The other arrows (TV remote) are spatial-nav.js's.
   });
 
   // Shelves are measured from the window: rebuild the page when its size changes a lot.
@@ -188,5 +207,16 @@
   window.addEventListener('hashchange', route);
   S.load();
   S.applyLook();
-  if (Server.loadSession()) startServer(); else route();
+  // Installable as an app (sw.js). Browsers allow it on https and on localhost only; elsewhere Kino
+  // simply stays a web page.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Kino: app install unavailable', err));
+  }
+  // The probe also runs when signed in: a session that expires then falls back to this server's sign-in.
+  const probe = findAttachedServer().then((url) => { attachedUrl = url; });
+  if (Server.loadSession()) startServer();
+  else {
+    P.renderLoading('Connexion à ton serveur…');
+    probe.then(route);
+  }
 })();

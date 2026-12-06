@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1c080c">
 <title>Kino · Prototype</title>
+<!-- Installable as an app (Android, iPhone, computer): manifest, icons and sw.js -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="icons/favicon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kino">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Every theme's families in one request (themes/*.css; see docs/design/themes-contract.md) -->
@@ -41,6 +50,8 @@
 <script src="player-view.js"></script>
 <script src="player-tracks.js"></script>
 <script src="player-input.js"></script>
+<script src="player-cast.js"></script>
+<script src="player-mini.js"></script>
 <script src="player.js"></script>
 <script src="subtitle-style.js"></script>
 <script src="ui.js"></script>
@@ -77,6 +88,7 @@
 <script src="admin/ratings.js"></script>
 <script src="admin/requests.js"></script>
 <script src="admin/categories.js"></script>
+<script src="spatial-nav.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

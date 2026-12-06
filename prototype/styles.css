@@ -86,6 +86,9 @@ body::after {
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* On the TV (Android TV app), seen from the sofa: a thicker ring, and no mouse pointer. */
+[data-tv] :focus-visible { outline-width: 4px; outline-offset: 4px; }
+[data-tv] .shelf-viewport:focus-visible { box-shadow: inset 0 0 0 4px var(--accent); }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -93,7 +96,7 @@ button { font: inherit; color: inherit; }
 }
 
 .display { font-family: var(--font-display); font-weight: 400; letter-spacing: -.02em; font-optical-sizing: auto; }
-.display, .cap-title, .brand-mark, .hero-word, .section-head h2, .row-head h2 { text-shadow: var(--title-shadow); }
+.display, .cap-title, .hero-word, .section-head h2, .row-head h2 { text-shadow: var(--title-shadow); }
 .mono, .tech dd, .ep-time { font-family: var(--font-mono); }
 
 .eyebrow {
@@ -111,8 +114,15 @@ button { font: inherit; color: inherit; }
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(14px);
 }
-.brand { display: flex; align-items: baseline; gap: 10px; text-decoration: none; }
-.brand-mark { font-family: var(--font-display); font-size: 30px; line-height: 1; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+/* Kino's logo (ui.js logo()): the same gold mark in every theme. */
+.brand-logo { display: block; width: auto; max-width: 100%; }
+.brand-logo--small { height: 34px; }
+.brand-logo--big { height: clamp(64px, 10vw, 112px); }
+@media (max-width: 860px) { .brand-logo--small { height: 28px; } }
+/* Gold on paper (Programme theme, light mode): a fine shadow keeps it readable. */
+[data-kino-theme='programme'] .brand-logo,
+[data-light='on'] .brand-logo { filter: drop-shadow(0 1px 1px rgb(70 35 10 / .5)); }
 .brand-sub { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 
 .mainnav { display: flex; gap: 4px; }
@@ -445,6 +455,8 @@ main { display: block; }
 .connect-form { display: flex; flex-direction: column; gap: 16px; width: min(420px, 100%); text-align: left; }
 .connect-form .btn { justify-content: center; }
 .connect-form > a { align-self: center; min-height: 44px; display: inline-flex; align-items: center; }
+.connect-other > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted, inherit); }
+.connect-other[open] > summary { margin-bottom: 8px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
 .field input {
   min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px;
@@ -501,4 +513,42 @@ main { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- Mini bar: a film playing on the TV while browsing (player-mini.js) ---------- */
+.mini-cast {
+  position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60;
+  transform: translateX(-50%); width: min(640px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 4px; padding: 8px 8px 12px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--fg); font-family: var(--font-ui);
+  animation: mini-cast-in .25s ease-out;
+}
+@keyframes mini-cast-in { from { opacity: 0; transform: translate(-50%, 16px); } }
+.mini-cast-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.mini-cast-art { width: 72px; height: 40px; flex: none; object-fit: cover; border-radius: 4px; }
+.mini-cast-text { min-width: 0; display: grid; gap: 1px; }
+.mini-cast-kicker { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.mini-cast-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-cast-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mini-cast-btn {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: none; color: inherit; cursor: pointer;
+}
+.mini-cast-btn:hover, .mini-cast-main:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.mini-cast-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mini-cast-btn .mini-cast-fill { fill: currentColor; stroke: none; }
+.mini-cast-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--fg) 15%, transparent); }
+.mini-cast-progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s linear; }
+html.mini-cast-open #app { padding-bottom: 96px; }
+@media (max-width: 560px) {
+  .mini-cast-art, .mini-cast-btn[data-mini="open"] { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-cast { animation: none; }
+  .mini-cast-progress span { transition: none; }
 }

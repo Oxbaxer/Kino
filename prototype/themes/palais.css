@@ -132,7 +132,6 @@
 }
 
 [data-kino-theme='palais'] .brand { gap: 12px; }
-[data-kino-theme='palais'] .brand-mark { font-weight: 600; font-style: italic; font-size: 32px; letter-spacing: .005em; }
 [data-kino-theme='palais'] .brand-sub { font-weight: 500; letter-spacing: .3em; color: var(--accent); }
 
 [data-kino-theme='palais'] .mainnav a { font-weight: 500; letter-spacing: .2em; }

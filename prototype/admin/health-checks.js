@@ -1,7 +1,7 @@
 // Kino administration: the judgement behind « État du serveur » (admin/health.js). Each check turns what the
 // server and Kino's services say into one line: a state (ok, warn, bad, off, unknown), a plain French
 // sentence, and where to fix it. Pure: no page, no network, so the tests can run it.
-// API: window.KinoHealthChecks = { server, libraries, storage, tasks, secure, keys, ratings, downloads, remote, update, backup, summary,
+// API: window.KinoHealthChecks = { server, libraries, storage, tasks, secure, keys, ratings, downloads, remote, update, backup, temporary, summary,
 //   seenKeys, alertOf }.
 (function (root) {
   'use strict';
@@ -11,7 +11,8 @@
   const MEDIA_FULL_GB = 10;
   const DATA_LOW_GB = 5;         // the server's own data (database, pictures)
   const DATA_FULL_GB = 2;
-  const BACKUP_OLD_DAYS = 30;    // past a month, a backup misses too much
+  const BACKUP_OLD_DAYS = 30;
+  const TEMP_HIGH_GB = 20;       // a few films at once stay well under this with a minute kept each side    // past a month, a backup misses too much
   const DAY_MS = 86400000;
   const gbFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
   const dateFR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -19,6 +20,7 @@
   const check = (id, title, state, text, action) => ({ id, title, state, text, ...(action ? { action } : {}) });
   const go = (label, href) => ({ label, href });
   const gb = (bytes) => `${gbFR.format(Math.floor(bytes / GB))} Go`;
+  const sizeText = (bytes) => (bytes >= GB ? `${(bytes / GB).toFixed(1).replace('.', ',')} Go` : `${Math.max(1, Math.round(bytes / 1e6))} Mo`);
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
   function server(info) {
@@ -100,7 +102,10 @@
     [/^DownloadClient/, 'ne joint pas qBittorrent, le programme qui télécharge.'],
     [/^Indexer/, 'ne trouve aucun site de recherche qui réponde : regarde Prowlarr.'],
     [/^RootFolder/, 'ne trouve pas son dossier de rangement.'],
+    [/^AllowedHosts/, 'répond à n’importe quelle adresse : la mise à jour de Kino le limite aux siennes.'],
   ];
+  /** Problems the next Kino update fixes (docker/compose.downloads.yaml): a link to « Mise à jour ». */
+  const BY_UPDATE = /^AllowedHosts/;
   const capital = (t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 
   function appCheck(id, issues) {
@@ -109,7 +114,8 @@
     const real = (Array.isArray(issues) ? issues : []).filter((i) => i && (i.type === 'error' || i.type === 'warning'));
     if (!real.length) return check(id, title, 'ok', 'Fonctionne.');
     const texts = [...new Set(real.map((i) => KNOWN.find(([re]) => re.test(String(i.source || '')))?.[1] || `signale : ${i.message}`))];
-    return check(id, title, real.some((i) => i.type === 'error') ? 'bad' : 'warn', texts.map(capital).join(' '));
+    const byUpdate = real.some((i) => BY_UPDATE.test(String(i.source || '')));
+    return check(id, title, real.some((i) => i.type === 'error') ? 'bad' : 'warn', texts.map(capital).join(' '), byUpdate ? go('Voir la mise à jour', '#/admin/update') : undefined);
   }
 
   const VPN = {
@@ -171,6 +177,26 @@
   }
 
   /** The line at the top of the page. */
+  /**
+   * The video conversions' files (services/cleanup, GET /cleanup: { bytes, streams, idleMinutes, lastSweep }, or
+   * null when that service is not there): a lot of them is worth a look, they are removed on their own anyway.
+   */
+  function temporary(data) {
+    const title = 'Fichiers de lecture';
+    if (!data || !Number.isFinite(data.bytes)) {
+      return check('temporary', title, 'unknown', 'Le service qui fait le ménage dans les fichiers de lecture ne répond pas.', go('Voir la mise à jour', '#/admin/update'));
+    }
+    const hours = Math.max(1, Math.round((data.idleMinutes || 120) / 60));
+    const last = data.lastSweep && Number.isFinite(Date.parse(data.lastSweep.at))
+      ? ` Dernier ménage : ${sizeText(data.lastSweep.bytes)} libérés le ${dateFR.format(new Date(data.lastSweep.at))}.` : '';
+    if (!data.bytes) return check('temporary', title, 'ok', `Aucun fichier de lecture en ce moment.${last}`);
+    const what = `${sizeText(data.bytes)} pour ${plural(data.streams || 1, 'lecture en cours ou récente', 'lectures en cours ou récentes')}`;
+    if (data.bytes > TEMP_HIGH_GB * GB) {
+      return check('temporary', title, 'warn', `${what} : c’est beaucoup. Tout est effacé ${hours} h après la fin de chaque lecture.${last}`);
+    }
+    return check('temporary', title, 'ok', `${what}, effacés au plus tard ${hours} h après.${last}`);
+  }
+
   function summary(list) {
     const bad = list.filter((c) => c.state === 'bad').length;
     const warn = list.filter((c) => c.state === 'warn').length;
@@ -198,5 +224,5 @@
     return { level: fresh.some((c) => c.state === 'bad') ? 'bad' : 'warn', count: fresh.length };
   }
 
-  root.KinoHealthChecks = { server, libraries, storage, tasks, secure, keys, ratings, downloads, remote, update, backup, summary, seenKeys, alertOf };
+  root.KinoHealthChecks = { server, libraries, storage, tasks, secure, keys, ratings, downloads, remote, update, backup, temporary, summary, seenKeys, alertOf };
 })(typeof window !== 'undefined' ? window : globalThis);

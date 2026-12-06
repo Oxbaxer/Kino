@@ -2,7 +2,7 @@
 // node --test services/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sizeFR, staleFiles } from "./lib.mjs";
+import { folderView, sizeFR, staleFiles } from "./lib.mjs";
 
 const H = 3_600_000;
 const now = 100 * H;
@@ -35,4 +35,18 @@ test("other files are judged on their own, nothing when the folder is empty", ()
 test("sizes are said the French way", () => {
   assert.equal(sizeFR(7.43e9), "7,4 Go");
   assert.equal(sizeFR(120e6), "120 Mo");
+});
+
+test("the folder's view counts the bytes, the files and the conversions", () => {
+  const files = [
+    { name: `${id1}.m3u8`, mtimeMs: now, size: 1 },
+    { name: `${id1}0.mp4`, mtimeMs: now, size: 1000 },
+    { name: `${id2}0.mp4`, mtimeMs: now, size: 500 },
+  ];
+  const last = { at: Date.UTC(2026, 11, 6, 10), bytes: 7e9, streams: 2 };
+  assert.deepEqual(folderView(files, 2 * H, last), {
+    bytes: 1501, files: 3, streams: 2, idleMinutes: 120,
+    lastSweep: { at: "2026-12-06T10:00:00.000Z", bytes: 7e9, streams: 2 },
+  });
+  assert.deepEqual(folderView([], 2 * H, null), { bytes: 0, files: 0, streams: 0, idleMinutes: 120, lastSweep: null });
 });

@@ -71,7 +71,8 @@ The `kino-cleanup` container removes what the server's video conversions leave i
 (`transcodes/`) once none of a conversion's files changed for 2 hours. The server removes them itself when a
 viewer stops, but a device that goes to sleep or loses its connection never says so, and the server's own
 cleanup only clears files older than a day (a 4K film can leave 7 GB). Set `KINO_CLEANUP_IDLE_MINUTES` in
-`.env` to change the delay.
+`.env` to change the delay. Administration › État du serveur shows how much the folder holds (« Fichiers de
+lecture », from `/cleanup-api/cleanup`, administrators only); the container mounts `services/keys` only for that check.
 
 ## Update
 
@@ -101,7 +102,9 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
   itself still reads it only.
 - A finished download is shared for 2 days, then qBittorrent stops it and Radarr / Sonarr remove it from
   `Telechargements` (the library copy is a hard link and stays).
-- Their pages answer only on this machine (127.0.0.1), never on the network.
+- Their pages answer only on this machine (127.0.0.1), never on the network. Each one also answers only to
+  its own names (`*__SERVER__ALLOWEDHOSTS` in `compose.downloads.yaml`: the service and container names Kino
+  and Prowlarr use, `localhost`, `127.0.0.1`).
 - If the VPN does not connect while the provider's own app works, the key is the problem: create a new
   access token and get a new key. If WireGuard is blocked on your network, use OpenVPN (see `.env.example`).
 

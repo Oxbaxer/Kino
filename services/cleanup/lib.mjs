@@ -23,6 +23,24 @@ export function staleFiles(files, now, idleMs) {
   return { names: flat.map((f) => f.name), bytes: flat.reduce((sum, f) => sum + (f.size || 0), 0), streams: stale.length };
 }
 
+/**
+ * What the folder holds right now, for Administration › État du serveur.
+ * @param {{ name: string, mtimeMs: number, size: number }[]} files
+ * @param {number} idleMs
+ * @param {{ at: number, bytes: number, streams: number } | null} lastSweep the last sweep that removed something
+ * @returns {{ bytes: number, files: number, streams: number, idleMinutes: number, lastSweep: object | null }}
+ */
+export function folderView(files, idleMs, lastSweep) {
+  const ids = new Set(files.map((f) => f.name.match(STREAM_ID)?.[1] ?? f.name));
+  return {
+    bytes: files.reduce((sum, f) => sum + (f.size || 0), 0),
+    files: files.length,
+    streams: ids.size,
+    idleMinutes: Math.round(idleMs / 60_000),
+    lastSweep: lastSweep ? { ...lastSweep, at: new Date(lastSweep.at).toISOString() } : null,
+  };
+}
+
 const GB = 1e9;
 const MB = 1e6;
 

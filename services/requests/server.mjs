@@ -16,6 +16,7 @@
 //   POST /requests/:id/approve        { picks: [{ guid, indexerId, season }] } → monitors, grabs, searches the rest
 //   POST /requests/:id/refuse         { reason }
 //   PUT  /requests/:id/category       { category } (a pending request)
+//   GET  /health/details              free space, Radarr / Sonarr problems, VPN (État du serveur)
 //   GET  /settings, PUT /settings     { minFreeGb } (and the free space now, read only)
 //   GET  /categories                  every category (with its folders) and TMDb genres
 //   POST /categories                  { name, kinds, rules } → folders, Radarr / Sonarr library folders

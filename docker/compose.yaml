@@ -123,11 +123,15 @@ services:
     command: ["node", "/app/server.mjs"]
     environment:
       TZ: ${TZ:-Europe/Paris}
+      # Only to check that whoever asks for the folder's size (État du serveur) is an administrator
+      KINO_URL: http://kino:8096
       CLEANUP_DIR: /kino-cache/transcodes
       CLEANUP_IDLE_MINUTES: ${KINO_CLEANUP_IDLE_MINUTES:-120}
     volumes:
       - ../services/cleanup:/app:ro
       - kino-cache:/kino-cache
+      # The shared administrator check
+      - ../services/keys:/keys:ro
 
 volumes:
   kino-config:

@@ -141,3 +141,29 @@ test('a failed automatic backup is worth a look, a working one is mentioned', ()
   assert.match(H.backup(recent, now, { lastError: null, settings: { enabled: true } }).text, /puis automatiquement/);
   assert.equal(H.backup(recent, now, null).state, 'ok');
 });
+
+test('the playback files: none, a few, too many, or no cleanup service', () => {
+  const none = H.temporary({ bytes: 0, files: 0, streams: 0, idleMinutes: 120, lastSweep: null });
+  assert.equal(none.state, 'ok');
+  assert.match(none.text, /Aucun fichier/);
+  const few = H.temporary({ bytes: 160e6, files: 9, streams: 2, idleMinutes: 120, lastSweep: { at: '2026-12-06T10:00:00Z', bytes: 7.9e9, streams: 3 } });
+  assert.equal(few.state, 'ok');
+  assert.match(few.text, /^160 Mo pour 2 lectures en cours ou récentes, effacés au plus tard 2 h après\. Dernier ménage : 7,9 Go libérés le 6 décembre 2026\.$/);
+  const many = H.temporary({ bytes: 24.5 * GB, files: 900, streams: 1, idleMinutes: 120, lastSweep: null });
+  assert.equal(many.state, 'warn');
+  assert.match(many.text, /^24,5 Go pour 1 lecture en cours ou récente : c’est beaucoup/);
+  assert.equal(H.temporary(null).state, 'unknown');
+  assert.equal(H.temporary(null).action.href, '#/admin/update');
+});
+
+test('an open Radarr points to the update, other problems keep their sentence only', () => {
+  const details = { freeGb: 600, minFreeGb: 50, vpn: 'connected', apps: {
+    radarr: [{ source: 'AllowedHostsCheck', type: 'warning', message: 'Allowed Hosts is not configured' }],
+    sonarr: [{ source: 'IndexerRssCheck', type: 'warning', message: 'x' }],
+  } };
+  const [, radarr, sonarr] = H.downloads({ tmdb: true }, details);
+  assert.equal(radarr.state, 'warn');
+  assert.match(radarr.text, /^Répond à n’importe quelle adresse/);
+  assert.deepEqual(radarr.action, { label: 'Voir la mise à jour', href: '#/admin/update' });
+  assert.equal(sonarr.action, undefined);
+});

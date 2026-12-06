@@ -73,6 +73,8 @@ services:
       # No password asked from this machine; the page is not reachable from the network.
       PROWLARR__AUTH__METHOD: Forms
       PROWLARR__AUTH__REQUIRED: DisabledForLocalAddresses
+      # Answers only to the names Kino uses and to this machine (its « Allowed Hosts »)
+      PROWLARR__SERVER__ALLOWEDHOSTS: prowlarr,kino-prowlarr,localhost,127.0.0.1
     ports:
       - "127.0.0.1:${KINO_PROWLARR_PORT:-9696}:9696"
     volumes:
@@ -86,6 +88,7 @@ services:
       <<: *servarr-env
       RADARR__AUTH__METHOD: Forms
       RADARR__AUTH__REQUIRED: DisabledForLocalAddresses
+      RADARR__SERVER__ALLOWEDHOSTS: radarr,kino-radarr,localhost,127.0.0.1
     ports:
       - "127.0.0.1:${KINO_RADARR_PORT:-7878}:7878"
     volumes:
@@ -100,6 +103,7 @@ services:
       <<: *servarr-env
       SONARR__AUTH__METHOD: Forms
       SONARR__AUTH__REQUIRED: DisabledForLocalAddresses
+      SONARR__SERVER__ALLOWEDHOSTS: sonarr,kino-sonarr,localhost,127.0.0.1
     ports:
       - "127.0.0.1:${KINO_SONARR_PORT:-8989}:8989"
     volumes:

@@ -1,7 +1,7 @@
 // Kino requests: links the download programs together (docs/design/requests-contract.md).
 // Idempotent: run it again any time, it only adds what is missing. Zero dependencies, Node 24.
 //   - qBittorrent: first settings (downloads folder, VPN interface only, no password inside Docker),
-//     sharing stopped after 2 days
+//     sharing stopped after the days chosen in Administration › Téléchargements (2 by default)
 //   - Radarr / Sonarr: library folders, qBittorrent as download client, server library refresh,
 //     Sonarr's season folders (« Saison 01 »), Radarr's profiles open to every language
 //   - Prowlarr: sends its indexers to Radarr and Sonarr
@@ -30,8 +30,9 @@ const SERVER = {
 const NAME = "Kino";
 const ANY_LANGUAGE = { id: -1, name: "Any" };
 const HTTP_TIMEOUT_MS = 20_000;
-const SEEDING_MINUTES = 2 * 24 * 60;   // a finished download is shared 2 days
-const STOP_TORRENT = 0;                // qBittorrent's « stop » once the limit is reached
+export const DEFAULT_SEEDING_DAYS = 2;   // a finished download is shared 2 days unless chosen otherwise
+const STOP_TORRENT = 0;                    // qBittorrent's « stop » once the limit is reached
+const DAY_MINUTES = 24 * 60;
 
 const log = (msg) => console.log(`link: ${msg}`);
 
@@ -147,23 +148,29 @@ export async function vpnState() {
  * qBittorrent and of the downloads folder; the library keeps its own copy (a hard link, no space lost).
  * Skipped quietly while qBittorrent waits for the VPN: the next run sets it.
  */
-async function ensureSeedingLimit() {
-  const base = `http://${QBIT.host}:${QBIT.port}/api/v2/app`;
+/** qBittorrent's settings for sharing `days` days, then stopping (0: no limit, shared until removed by hand). */
+export function seedingPrefs(days) {
+  return days > 0
+    ? { max_seeding_time_enabled: true, max_seeding_time: days * DAY_MINUTES, max_ratio_act: STOP_TORRENT }
+    : { max_seeding_time_enabled: false };
+}
+
+/** Sets qBittorrent's sharing time (it applies to the files already shared too). Resolves whether it is set. */
+export async function ensureSeedingLimit(days = DEFAULT_SEEDING_DAYS) {
+  const wanted = seedingPrefs(days);
+  const said = days > 0 ? `after ${days} day(s)` : "never (no limit)";
   try {
-    const prefs = await fetch(`${base}/preferences`, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) }).then((r) => r.json());
-    if (prefs.max_seeding_time_enabled && prefs.max_seeding_time === SEEDING_MINUTES && prefs.max_ratio_act === STOP_TORRENT) {
-      return log("qBittorrent: sharing already stops after 2 days");
+    const prefs = await qbitCall("/app/preferences");
+    if (Object.entries(wanted).every(([k, v]) => prefs?.[k] === v)) {
+      log(`qBittorrent: sharing already stops ${said}`);
+      return true;
     }
-    const wanted = { max_seeding_time_enabled: true, max_seeding_time: SEEDING_MINUTES, max_ratio_act: STOP_TORRENT };
-    const res = await fetch(`${base}/setPreferences`, {
-      method: "POST",
-      body: new URLSearchParams({ json: JSON.stringify(wanted) }),
-      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    log("qBittorrent: sharing now stops after 2 days");
+    await qbitCall("/app/setPreferences", { json: JSON.stringify(wanted) });
+    log(`qBittorrent: sharing now stops ${said}`);
+    return true;
   } catch (err) {
     log(`qBittorrent: sharing limit not set yet (${err.message}); next run`);
+    return false;
   }
 }
 
@@ -247,9 +254,9 @@ async function ensureProwlarrApp(call, name, app, appKey) {
   log(`prowlarr: sends its indexers to ${name}`);
 }
 
-export async function linkStack() {
+export async function linkStack({ seedingDays = DEFAULT_SEEDING_DAYS } = {}) {
   await seedQbittorrent();
-  await ensureSeedingLimit();
+  await ensureSeedingLimit(seedingDays);
   const keys = {};
   for (const [id, app] of Object.entries(APPS)) {
     keys[id] = await readKey(id);

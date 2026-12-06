@@ -14,7 +14,8 @@ export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export const DEFAULT_SETTINGS = { minFreeGb: 50, quality: { movie: 1080, tv: 1080 }, maxMovieGb: 40 };
+export const DEFAULT_SETTINGS = { minFreeGb: 50, quality: { movie: 1080, tv: 1080 }, maxMovieGb: 40, seedingDays: 2 };
+export const SEEDING_DAYS = [1, 2, 7, 14, 30, 0];   // 0: no limit
 const RESOLUTIONS = [720, 1080, 2160];
 
 export function loadConfig(env) {
@@ -225,8 +226,8 @@ export function refuseRequest(request, admin, reason, now) {
 }
 
 /**
- * The administrator's settings, each one optional: { minFreeGb, quality: { movie, tv }, maxMovieGb }
- * (resolutions 720, 1080 or 2160; maxMovieGb 0 for no limit). Throws InputError.
+ * The administrator's settings, each one optional: { minFreeGb, quality: { movie, tv }, maxMovieGb, seedingDays }
+ * (resolutions 720, 1080 or 2160; maxMovieGb and seedingDays 0 for no limit). Throws InputError.
  */
 export function parseSettings(body) {
   const out = {};
@@ -244,6 +245,10 @@ export function parseSettings(body) {
     const maxMovieGb = body.maxMovieGb;
     if (!Number.isInteger(maxMovieGb) || maxMovieGb < 0 || maxMovieGb > 1_000) throw new InputError("Indique une taille entre 0 et 1 000 Go.");
     out.maxMovieGb = maxMovieGb;
+  }
+  if (body?.seedingDays !== undefined) {
+    if (!SEEDING_DAYS.includes(body.seedingDays)) throw new InputError("Choisis une durée de partage proposée.");
+    out.seedingDays = body.seedingDays;
   }
   if (!Object.keys(out).length) throw new InputError("Rien à enregistrer.");
   return out;

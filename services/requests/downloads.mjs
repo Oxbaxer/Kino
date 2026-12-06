@@ -71,6 +71,11 @@ export function downloadsView(torrents, queues) {
         progress: Math.round(progress * 1000) / 10, size, left: Math.max(0, Math.round(size * (1 - progress))),
         speed: Number(t.dlspeed) || 0, eta: Number.isFinite(eta) && eta >= 0 && eta < NO_ETA ? eta : null,
         seeds: Number(t.num_seeds) || 0, sharedFor: Number(t.seeding_time) || 0,
+        // Sharing: what was sent, the ratio (sent / size), who is connected now, and who has or wants the file.
+        uploaded: Number(t.uploaded) || 0, ratio: Math.round((Number(t.ratio) || 0) * 100) / 100, upSpeed: Number(t.upspeed) || 0,
+        connected: { seeds: Number(t.num_seeds) || 0, peers: Number(t.num_leechs) || 0 },
+        swarm: { seeds: Math.max(0, Number(t.num_complete) || 0), peers: Math.max(0, Number(t.num_incomplete) || 0) },
+        completedAt: Number(t.completion_on) > 0 ? new Date(Number(t.completion_on) * 1000).toISOString() : null,
         inQueue: Boolean(q), problem: problemOf(q?.record),
       };
     });

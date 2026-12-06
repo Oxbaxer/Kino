@@ -17,7 +17,8 @@
 //   POST /requests/:id/refuse         { reason }
 //   PUT  /requests/:id/category       { category } (a pending request)
 //   GET  /health/details              free space, Radarr / Sonarr problems, VPN (État du serveur)
-//   GET  /settings, PUT /settings     { minFreeGb, quality: { movie, tv }, maxMovieGb } (and the free space now)
+//   GET  /settings, PUT /settings     { minFreeGb, quality: { movie, tv }, maxMovieGb, seedingDays } (and the free
+//                                     space now; `notice` when qBittorrent could not take the sharing time yet)
 //   GET  /categories                  every category (with its folders) and TMDb genres
 //   POST /categories                  { name, kinds, rules } → folders, Radarr / Sonarr library folders
 //   PUT  /categories/order            { ids } (first matching rule wins)
@@ -33,7 +34,7 @@ import {
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
   approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
-import { appClient, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
+import { appClient, ensureSeedingLimit, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
 import { createDownloadsRoute } from "./downloads.mjs";
 import { rankSources, enoughSpace } from "./sources.mjs";
@@ -308,9 +309,12 @@ async function adminRoute(req, parts, url, user) {
   if (parts[0] === "settings") {
     if (req.method === "GET") return settingsView();
     if (req.method === "PUT") {
-      await saveSettings({ ...settings, ...parseSettings(await readJson(req)) });
+      const changes = parseSettings(await readJson(req));
+      await saveSettings({ ...settings, ...changes });
       found.clear();   // the sources already found are ranked again with the new quality
-      return settingsView();
+      const view = await settingsView();
+      if (changes.seedingDays === undefined || await ensureSeedingLimit(settings.seedingDays)) return view;
+      return { ...view, notice: "Enregistré. qBittorrent ne répond pas pour l’instant : la durée s’appliquera dès son retour." };
     }
   }
   const request = findRequest(parts[1]);
@@ -523,7 +527,7 @@ const indexersRoute = createIndexersRoute({ prowlarr: prowlarrClient, readJson }
 const downloadsRoute = createDownloadsRoute({ qbit: qbitCall, app: appClient, vpn: vpnState });
 
 async function relink() {
-  try { await linkStack(); } catch (err) { console.error(`link: ${err.message}`); }
+  try { await linkStack({ seedingDays: settings.seedingDays }); } catch (err) { console.error(`link: ${err.message}`); }
 }
 
 await mkdir(cfg.dataDir, { recursive: true });

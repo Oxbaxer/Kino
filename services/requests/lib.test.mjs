@@ -124,6 +124,9 @@ test("settings and wanted seasons", () => {
   assert.throws(() => parseSettings({ quality: { movie: 4000, tv: 1080 } }), InputError);
   assert.throws(() => parseSettings({ maxMovieGb: 1.5 }), InputError);
   assert.throws(() => parseSettings({}), InputError);
+  assert.deepEqual(parseSettings({ seedingDays: 0 }), { seedingDays: 0 });
+  assert.deepEqual(parseSettings({ seedingDays: 14 }), { seedingDays: 14 });
+  assert.throws(() => parseSettings({ seedingDays: 3 }), InputError);
   assert.deepEqual(seasonsWanted({ seasons: "all" }, [0, 1, 2, 3]), [1, 2, 3]);
   assert.deepEqual(seasonsWanted({ seasons: [2, 9] }, [0, 1, 2, 3]), [2]);
 });

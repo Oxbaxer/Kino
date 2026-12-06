@@ -140,6 +140,7 @@
 .dl-main { flex: 1 1 320px; min-width: 0; }
 .dl-progress { width: 100%; height: 8px; margin: 8px 0 2px; accent-color: var(--accent); }
 .dl-release { overflow-wrap: anywhere; }
+.dl-stats { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
 .dl-problem { color: var(--adm-warn, #e0a030); }
 .cat-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 16px; }
 .cat-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }

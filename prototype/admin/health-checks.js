@@ -120,7 +120,7 @@
 
   const VPN = {
     connected: ['ok', 'Connecté : les téléchargements passent par le VPN.'],
-    firewalled: ['ok', 'Connecté, mais les autres ne peuvent pas te joindre : les téléchargements sont plus lents.'],
+    firewalled: ['ok', 'Connecté, mais il ne laisse personne te contacter : tu échanges avec moins de monde et tu envoies très peu (le ratio des sites privés en souffre).'],
     disconnected: ['bad', 'Pas de connexion : rien ne se télécharge. Vérifie la clé VPN dans le fichier .env.'],
   };
 

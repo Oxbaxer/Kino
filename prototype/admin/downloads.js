@@ -1,6 +1,7 @@
 // Kino admin: section "downloads" (Téléchargements). What is downloading now (progress, speed, time left),
 // with « Pause », « Reprendre » and « Retirer », and the finished files still shared for 2 days, with
-// « Arrêter le partage ». Refreshed every few seconds while the page is open. Only Kino's downloads show.
+// « Arrêter le partage », and how long finished files are shared (requests settings: seedingDays).
+// Refreshed every few seconds while the page is open. Only Kino's downloads show.
 // Talks to the requests service through window.KinoRequests.downloads (services/requests/downloads.mjs).
 (function () {
   'use strict';
@@ -8,7 +9,12 @@
   const R = window.KinoRequests;
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M4 18h16"/><path d="M4 21h10"/></svg>';
   const TITLE = 'Téléchargements';
-  const INTRO = 'Ce qui se télécharge en ce moment, et les fichiers terminés que Kino partage encore deux jours avant de les arrêter tout seul. Ils sont déjà dans ta bibliothèque.';
+  const INTRO = 'Ce qui se télécharge en ce moment, et les fichiers terminés que Kino partage encore un moment avant de les arrêter tout seul. Ils sont déjà dans ta bibliothèque.';
+  const SEEDING = [
+    { value: 1, label: '1 jour' }, { value: 2, label: '2 jours' }, { value: 7, label: '1 semaine' },
+    { value: 14, label: '2 semaines' }, { value: 30, label: '1 mois' }, { value: 0, label: 'Sans limite' },
+  ];
+  const SEEDING_HINT = 'Le fichier partagé est le même que celui de ta bibliothèque : partager plus longtemps ne prend aucune place en plus, mais occupe l’envoi de ta connexion (celui qui sert aussi à regarder Kino hors de chez toi). Les sites privés demandent souvent de partager un minimum : regarde leur règlement.';
   const REFRESH_MS = 5000;
   const STATE = {
     downloading: ['En cours', 'good'], starting: ['Démarrage', 'neutral'], waiting: ['En attente de partageurs', 'warn'],
@@ -17,15 +23,16 @@
   };
   const VPN = {
     connected: ['connecté.', 'good'],
-    firewalled: ['connecté, mais les autres ne peuvent pas te joindre : les téléchargements sont plus lents.', 'neutral'],
+    firewalled: ['connecté, mais il ne laisse personne te contacter : tu échanges avec moins de monde et tu envoies très peu (le ratio des sites privés en souffre). Seul un VPN qui propose la « redirection de port » change ça.', 'neutral'],
     disconnected: ['coupé : rien ne se télécharge. Regarde État du serveur.', 'bad'],
   };
   const sizeFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+  const ratioFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
-  let state = null;   // { items, vpn, busy: Set(id) }
+  let state = null;   // { items, vpn, busy: Set(id), seedingDays: number | null }
 
   const ui = () => window.KinoAdmin.ui;
-  const size = (bytes) => (bytes >= 1e9 ? `${sizeFR.format(bytes / 1e9)} Go` : `${Math.max(1, Math.round(bytes / 1e6))} Mo`);
+  const size = (bytes) => (bytes >= 1e9 ? `${sizeFR.format(bytes / 1e9)} Go` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} Mo` : `${Math.max(1, Math.round(bytes / 1e3))} Ko`);
 
   /** « 12 min », « 2 h 05 », « 1 j 4 h ». */
   function duration(seconds) {
@@ -36,13 +43,28 @@
     return `${Math.floor(h / 24)} j ${h % 24} h`;
   }
 
-  function detailText(d) {
-    if (d.done) return [size(d.size), d.eta ? `partagé encore ${duration(d.eta)}` : ''].filter(Boolean).join(' · ');
-    const parts = [`${sizeFR.format(d.progress)} %`, `${size(d.size - d.left)} sur ${size(d.size)}`];
-    if (d.state === 'downloading' && d.speed) parts.push(`${size(d.speed)}/s`);
-    if (d.state === 'downloading' && d.eta) parts.push(`reste ${duration(d.eta)}`);
-    if (d.state === 'waiting') parts.push(`${d.seeds} partageur${d.seeds > 1 ? 's' : ''} joignable${d.seeds > 1 ? 's' : ''}`);
-    return parts.join(' · ');
+  const count = new Intl.NumberFormat('fr-FR');
+  const people = (n, one, many) => `${count.format(n)} ${n > 1 ? many : one}`;
+
+  /** The figures of one download, one per line: where it stands, what was sent, who is there. */
+  function stats(d) {
+    const lines = [];
+    if (d.done) {
+      lines.push(`${size(d.size)} · partagé depuis ${duration(d.sharedFor)}`);
+      if (d.eta && state.seedingDays !== 0) lines.push(`Le partage s’arrête dans ${duration(d.eta)}`);
+    } else {
+      const now = [`${sizeFR.format(d.progress)} %`, `${size(d.size - d.left)} sur ${size(d.size)}`];
+      if (d.state === 'downloading' && d.speed) now.push(`${size(d.speed)}/s`);
+      if (d.state === 'downloading' && d.eta) now.push(`reste ${duration(d.eta)}`);
+      lines.push(now.join(' · '));
+    }
+    const sent = d.uploaded ? size(d.uploaded) : 'rien';
+    lines.push(`Envoyé : ${sent} · ratio ${ratioFR.format(d.ratio || 0)}${d.upSpeed ? ` · en ce moment ${size(d.upSpeed)}/s` : ''}`);
+    const c = d.connected || { seeds: 0, peers: 0 };
+    lines.push(c.seeds + c.peers === 0 ? 'Connectés : personne pour l’instant'
+      : `Connectés : ${people(c.seeds + c.peers, 'personne', 'personnes')} (${c.seeds} qui ${c.seeds > 1 ? 'ont' : 'a'} le fichier, ${c.peers} qui le ${c.peers > 1 ? 'téléchargent' : 'télécharge'})`);
+    if (d.swarm) lines.push(`Sur le réseau : ${people(d.swarm.seeds, 'personne a', 'personnes ont')} le fichier, ${people(d.swarm.peers, 'le télécharge', 'le téléchargent')}`);
+    return lines;
   }
 
   function actionsHTML(d) {
@@ -63,7 +85,7 @@
         <div class="dl-main">
           <h3 class="req-adm-title">${u.esc(d.title)} ${u.badge(label, tone)}</h3>
           ${bar}
-          <p class="small">${u.esc(detailText(d))}</p>
+          <ul class="dl-stats small">${stats(d).map((l) => `<li>${u.esc(l)}</li>`).join('')}</ul>
           ${d.problem ? `<p class="small dl-problem">${u.esc(d.problem)}</p>` : ''}
           <p class="small muted dl-release">${u.esc(d.release)}</p>
         </div>
@@ -76,20 +98,33 @@
     return items.length ? `<ul class="req-adm-list">${items.map(itemHTML).join('')}</ul>` : `<p class="adm-hint">${ui().esc(empty)}</p>`;
   }
 
+  function seedingCard() {
+    const u = ui();
+    if (state.seedingDays === null) return '';
+    return u.card({
+      title: 'Durée de partage',
+      intro: 'Combien de temps un fichier terminé reste partagé avant que Kino l’arrête et fasse le ménage dans Téléchargements.',
+      body: `${u.select({ id: 'seeding-days', label: 'Partager pendant', value: state.seedingDays, options: SEEDING, hint: SEEDING_HINT })}
+        <div class="req-adm-actions">${u.button({ label: 'Enregistrer', action: 'save-seeding' })}</div>`,
+    });
+  }
+
   function bodyHTML() {
     const u = ui();
     const [vpnText, vpnTone] = VPN[state.vpn] || ['impossible de savoir s’il est connecté.', 'neutral'];
     const running = state.items.filter((d) => !d.done);
     const shared = state.items.filter((d) => d.done);
+    const sharedIntro = state.seedingDays === 0 ? 'Le partage continue jusqu’à ce que tu l’arrêtes.'
+      : 'Le partage s’arrête tout seul au bout de la durée choisie plus bas ; le fichier reste dans ta bibliothèque.';
     return `<p class="small" role="status">${u.badge('VPN', vpnTone)} ${u.esc(vpnText)}</p>`
       + u.card({ title: running.length ? `En cours (${running.length})` : 'En cours', body: listHTML(running, 'Rien ne se télécharge en ce moment.') })
-      + u.card({ title: 'Terminés, encore partagés', intro: shared.length ? 'Le partage s’arrête tout seul au bout de deux jours ; le fichier reste dans ta bibliothèque.' : '', body: listHTML(shared, 'Aucun fichier en partage.') });
+      + u.card({ title: 'Terminés, encore partagés', intro: shared.length ? sharedIntro : '', body: listHTML(shared, 'Aucun fichier en partage.') });
   }
 
   function draw(view) {
     const body = view.querySelector('[data-dl-body]');
     if (body) body.innerHTML = bodyHTML();
-    else view.innerHTML = `${ui().header({ title: TITLE, intro: INTRO })}<div data-dl-body aria-live="off">${bodyHTML()}</div>`;
+    else view.innerHTML = `${ui().header({ title: TITLE, intro: INTRO })}<div data-dl-body aria-live="off">${bodyHTML()}</div><div data-dl-seeding>${seedingCard()}</div>`;
   }
 
   // ---------- Actions ----------
@@ -132,8 +167,21 @@
     await refresh(view).catch(() => draw(view));
   }
 
+  async function saveSeeding(view) {
+    const days = Number(view.querySelector('#seeding-days')?.value);
+    try {
+      const out = await R.saveSettings({ seedingDays: days });
+      state.seedingDays = out.seedingDays;
+      ui().toast(out.notice || 'Durée de partage enregistrée : elle vaut aussi pour les fichiers déjà partagés.', out.notice ? 'neutral' : 'good');
+      await refresh(view).catch(() => draw(view));
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
   function onClick(view, e) {
     const btn = e.target.closest('[data-adm-action]');
+    if (btn?.dataset.admAction === 'save-seeding') return saveSeeding(view);
     const id = btn?.closest('.req-adm-item')?.dataset.id;
     if (!btn || !id) return;
     const action = btn.dataset.admAction;
@@ -159,9 +207,9 @@
       return;
     }
     try {
-      const out = await R.downloads.list();
+      const [out, settings] = await Promise.all([R.downloads.list(), R.settings().catch(() => null)]);
       if (!ctx.isCurrent()) return;
-      state = { items: out.items, vpn: out.vpn, busy: new Set() };
+      state = { items: out.items, vpn: out.vpn, busy: new Set(), seedingDays: Number.isInteger(settings?.seedingDays) ? settings.seedingDays : null };
     } catch (err) {
       if (ctx.isCurrent()) view.innerHTML = u.error({ message: err.message, kind: 'requests' });
       return;

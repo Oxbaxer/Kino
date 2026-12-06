@@ -20,7 +20,8 @@ test("a title is named after Radarr's or Sonarr's queue, else after its release 
 
 test("only Kino's downloads are shown, those under way first, with their state", () => {
   const torrents = [
-    torrent({ hash: H1, name: "Avatar.2009.MULTi.1080p", state: "stalledUP", progress: 1, eta: 8640000, seeding_time: 3600 }),
+    torrent({ hash: H1, name: "Avatar.2009.MULTi.1080p", state: "stalledUP", progress: 1, eta: 8640000, seeding_time: 3600,
+      uploaded: 2e9, ratio: 0.2049, num_seeds: 1, num_leechs: 3, num_complete: 1622, num_incomplete: 3, completion_on: Date.UTC(2026, 11, 4, 10) / 1000 }),
     torrent({ hash: H2, name: "Mine.By.Hand.2020", category: "" }),
     torrent({ hash: H3, name: "Dark.S01E02.1080p", category: "sonarr", state: "stoppedDL" }),
   ];
@@ -33,6 +34,8 @@ test("only Kino's downloads are shown, those under way first, with their state",
   assert.equal(items[0].problem, "No files found");
   assert.equal(items[0].left, 5e9);
   assert.equal(items[1].eta, null);
+  assert.deepEqual([items[1].uploaded, items[1].ratio, items[1].connected, items[1].swarm], [2e9, 0.2, { seeds: 1, peers: 3 }, { seeds: 1622, peers: 3 }]);
+  assert.equal(items[1].completedAt, "2026-12-04T10:00:00.000Z");
 });
 
 test("an action on a download that is not Kino's is refused, and pausing asks qBittorrent", async () => {

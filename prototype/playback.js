@@ -416,5 +416,7 @@
   window.KinoPlayback = {
     getPlaybackInfo, reportStart, reportProgress, reportStopped, stopTranscode,
     needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError,
+    // For downloads.js: a server address carrying the token (same server only), and this device's id.
+    absoluteUrl, deviceId,
   };
 })();

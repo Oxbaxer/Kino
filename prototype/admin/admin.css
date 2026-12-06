@@ -150,6 +150,11 @@
 .adm-switch-input:disabled + .adm-switch, .adm-switch-input:disabled ~ * { opacity: .5; }
 .adm-toggle + .adm-toggle { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 
+/* « Fonctionnalités » (features.js): one block per feature, its own choices indented under its switch. */
+.adm-feature + .adm-feature { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.adm-feature-options { margin: 0 0 12px 20px; padding-left: 16px; border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); max-width: 700px; }
+.adm-feature-options[hidden] { display: none; }
+
 /* Fieldsets of the section files */
 .adm-users-group, .adm-lib-fetchers {
   margin: 0; padding: 14px 18px 18px; border: 1px solid var(--line); border-radius: var(--adm-radius);

@@ -3,7 +3,8 @@
 // seasons and their episodes. An episode plays in Kino's player, with buttons for the episode before and
 // after, and the next one starts by itself at the end.
 // « Lecture aléatoire » plays the whole series, or one season, in a random order, each episode once. Each episode, and
-// each season at once, can be marked seen or not seen.
+// each season at once, can be marked seen or not seen. Each episode, or a whole season, can be downloaded
+// to watch without a connection (pages-downloads.js).
 // API: window.KinoSeriesPage = { mount(series), resume(series, episodeId) }.
 (function () {
   'use strict';
@@ -22,6 +23,93 @@
   function wholeSeries(data) {
     const main = data.seasons.filter((x) => x.number !== BONUS).flatMap((x) => x.episodes);
     return main.length ? main : data.episodes;
+  }
+
+  // ---------- Downloads (downloads.js, pages-downloads.js) ----------
+
+  const DL = () => window.KinoDownloads;
+  const canDownload = () => Boolean(window.KinoDownloadsPage && DL()?.supported() && S.isServer() && !S.state.offline && UI.featureOn('downloads'));
+
+  /** An episode as a download takes it: the player's title, with the series' poster and name. */
+  const downloadable = (series, ep) => ({
+    film: { ...K.toPlayable(series, ep), poster: series.poster || null, seriesTitle: series.title },
+    series: DL().episodeMeta(series, ep, K.label(ep)),
+  });
+
+  /** The inside of an episode's download button, for where its download is. */
+  function dlInner(ep) {
+    const r = DL().list().find((x) => x.filmId === ep.id);
+    const name = `${K.label(ep)}${ep.name ? ` ${ep.name}` : ''}`;
+    const icons = window.KinoDownloadsPage.ICONS;
+    if (!r) return { html: icons.download, label: `Télécharger ${name}`, state: '' };
+    if (r.status === 'done') return { html: icons.done, label: `${name} : sur cet appareil`, state: 'done' };
+    if (r.status === 'downloading') {
+      const p = r.expected ? Math.min(99, Math.floor((r.bytes / r.expected) * 100)) : 0;
+      return { html: `<span class="series-ep-dl-pct">${p}</span>`, label: `${name} : téléchargement, ${p} %`, state: 'busy' };
+    }
+    if (r.status === 'queued') return { html: icons.download, label: `${name} : en attente de téléchargement`, state: 'queued' };
+    return { html: icons.download, label: `${name} : le téléchargement a échoué`, state: 'failed' };
+  }
+
+  function dlButtonHTML(ep) {
+    if (!canDownload()) return '';
+    const d = dlInner(ep);
+    return `<button class="series-ep-dl" type="button" data-series-dl="${esc(ep.id)}" data-state="${d.state}" aria-label="${esc(d.label)}" title="${esc(d.label)}">${d.html}</button>`;
+  }
+
+  /** « Télécharger la saison », for the episodes of the season not on this device yet. */
+  function dlSeasonHTML(season) {
+    if (!canDownload()) return '';
+    const icons = window.KinoDownloadsPage.ICONS;
+    const mine = new Set(DL().list().map((r) => r.filmId));
+    const left = season.episodes.filter((ep) => !mine.has(ep.id)).length;
+    if (!left) return `<button class="btn" type="button" data-series-dl-season="${season.number}" data-all>${icons.done} Saison téléchargée</button>`;
+    const text = left === season.episodes.length ? 'Télécharger la saison' : `Télécharger les ${left} autres`;
+    return `<button class="btn" type="button" data-series-dl-season="${season.number}">${icons.download} ${text}</button>`;
+  }
+
+  /** Keeps the download buttons of the page in step with the downloads (progress, end). */
+  function watchDownloads(view) {
+    if (!canDownload()) return;
+    const off = DL().onChange(() => {
+      const list = document.getElementById('seasons');
+      if (!list || !document.contains(list)) { off(); return; }
+      list.querySelectorAll('[data-series-dl]').forEach((btn) => {
+        const ep = view.data.episodes.find((x) => x.id === btn.dataset.seriesDl);
+        if (!ep) return;
+        const d = dlInner(ep);
+        if (btn.dataset.state !== d.state || d.state === 'busy') { btn.innerHTML = d.html; btn.dataset.state = d.state; }
+        btn.setAttribute('aria-label', d.label);
+        btn.title = d.label;
+      });
+      const seasonBtn = list.querySelector('[data-series-dl-season]');
+      const season = seasonBtn && view.data.seasons.find((x) => x.number === Number(seasonBtn.dataset.seriesDlSeason));
+      if (!season) return;
+      const tmp = document.createElement('template');
+      tmp.innerHTML = dlSeasonHTML(season).trim();
+      const fresh = tmp.content.firstElementChild;
+      if (!fresh || fresh.textContent === seasonBtn.textContent) return;
+      const hadFocus = document.activeElement === seasonBtn;
+      seasonBtn.replaceWith(fresh);
+      if (hadFocus) fresh.focus({ preventScroll: true });
+    });
+  }
+
+  function downloadEpisode(series, view, id) {
+    const ep = view.data.episodes.find((x) => x.id === id);
+    if (!ep) return;
+    if (DL().get(id)) { S.go('#/downloads'); return; }
+    const { film, series: meta } = downloadable(series, ep);
+    window.KinoDownloadsPage.openDownload(film, { series: meta });
+  }
+
+  function downloadSeason(series, view, number, all) {
+    if (all) { S.go('#/downloads'); return; }
+    const season = view.data.seasons.find((x) => x.number === number);
+    if (!season) return;
+    const mine = new Set(DL().list().map((r) => r.filmId));
+    const episodes = season.episodes.filter((ep) => !mine.has(ep.id)).map((ep) => downloadable(series, ep));
+    window.KinoDownloadsPage.openSeasonDownload(season.name, episodes);
   }
 
   // ---------- Markup ----------
@@ -63,14 +151,15 @@
       .filter(Boolean).join(' · ');
     const mark = `<button class="series-ep-mark" type="button" data-series-mark="${esc(ep.id)}" aria-pressed="${ep.played}"
       title="${ep.played ? 'Vu : cliquer pour le marquer comme non vu' : 'Marquer comme vu'}">${CHECK_ICON}<span class="visually-hidden">Vu : ${esc(K.label(ep))} ${esc(ep.name || '')}</span></button>`;
-    return `<li class="series-ep-row"><button class="series-ep${current ? ' is-current' : ''}${ep.played ? ' is-seen' : ''}" type="button" data-series-ep="${esc(ep.id)}">
+    const dl = dlButtonHTML(ep);
+    return `<li class="series-ep-row${dl ? ' has-dl' : ''}"><button class="series-ep${current ? ' is-current' : ''}${ep.played ? ' is-seen' : ''}" type="button" data-series-ep="${esc(ep.id)}">
       <span class="series-ep-pic">${pic}${ratio ? `<span class="series-ep-bar" aria-hidden="true"><span style="width:${(ratio * 100).toFixed(1)}%"></span></span>` : ''}</span>
       <span class="series-ep-main">
         <span class="series-ep-name"><span class="series-ep-num">${esc(String(ep.number || ''))}</span>${esc(ep.name || K.label(ep))}</span>
         ${meta ? `<span class="series-ep-meta">${meta}</span>` : ''}
         ${ep.overview ? `<span class="series-ep-overview">${esc(ep.overview)}</span>` : ''}
       </span>
-    </button>${mark}</li>`;
+    </button>${dl}${mark}</li>`;
   }
 
   /** « 6 saisons · 416 épisodes · 32 bonus », counted from the episodes themselves. */
@@ -98,7 +187,7 @@
     return `${summaryHTML(data)}${tabs}
       <div class="series-tools">
         <p class="small series-count">${shown.episodes.length} épisode${shown.episodes.length > 1 ? 's' : ''}${seen ? ` · ${seen} vu${seen > 1 ? 's' : ''}` : ''}</p>
-        <span class="series-tools-actions">${markSeason}${shuffleBtn}</span>
+        <span class="series-tools-actions">${markSeason}${shuffleBtn}${dlSeasonHTML(shown)}</span>
       </div>`
       + `<ol class="series-eps">${shown.episodes.map((ep) => episodeHTML(ep, currentId)).join('')}</ol>`;
   }
@@ -200,9 +289,11 @@
 
   function bind(series, view) {
     document.getElementById('main').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-series-ep], [data-series-season], [data-series-shuffle], [data-series-mark], [data-series-mark-season]');
+      const btn = e.target.closest('[data-series-ep], [data-series-season], [data-series-shuffle], [data-series-mark], [data-series-mark-season], [data-series-dl], [data-series-dl-season]');
       if (!btn) return;
       const { data } = view;
+      if (btn.dataset.seriesDl) { downloadEpisode(series, view, btn.dataset.seriesDl); return; }
+      if (btn.dataset.seriesDlSeason) { downloadSeason(series, view, Number(btn.dataset.seriesDlSeason), btn.hasAttribute('data-all')); return; }
       if (btn.dataset.seriesMark) { markEpisode(series, view, btn.dataset.seriesMark); return; }
       if (btn.dataset.seriesMarkSeason) { markSeason(series, view, Number(btn.dataset.seriesMarkSeason), btn.dataset.seen === 'true'); return; }
       if (btn.dataset.seriesShuffle) { shuffle(series, data, btn.dataset.seriesShuffle, Number(btn.dataset.season)); return; }
@@ -245,6 +336,7 @@
     // Says what « vu / non vu » changed (and if the server refused it), for screen readers too.
     if (!document.getElementById('series-status')) listEl.insertAdjacentHTML('beforebegin', '<p class="small series-status" id="series-status" role="status"></p>');
     bind(series, view);
+    watchDownloads(view);
   }
 
   /**

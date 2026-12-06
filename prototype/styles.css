@@ -552,3 +552,24 @@ html.mini-cast-open #app { padding-bottom: 96px; }
   .mini-cast { animation: none; }
   .mini-cast-progress span { transition: none; }
 }
+
+/* ---------- Dialogs (UI.dialog): journal, downloads ---------- */
+.dlg {
+  width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg);
+  box-shadow: 0 24px 64px rgb(0 0 0 / .5);
+}
+.dlg::backdrop { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(4px); }
+.dlg-body { display: grid; gap: 16px; padding: 24px; margin: 0; }
+.dlg-title { margin: 0; font-family: var(--font-display, inherit); font-weight: 400; font-size: 28px; line-height: 1.15; }
+.dlg-body > p { margin: 0; line-height: 1.55; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.dlg-field { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+.dlg-field legend { padding: 0; margin-bottom: 6px; }
+.dlg-field input, .dlg-field select, .dlg-field textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent); color: var(--fg); font: inherit; font-weight: 400; font-size: 16px; letter-spacing: 0;
+}
+.dlg-field textarea { resize: vertical; line-height: 1.5; }
+.dlg-field--short input { max-width: 220px; }
+.dlg-field input:focus, .dlg-field select:focus, .dlg-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }

@@ -144,7 +144,7 @@
     });
     if (!mounts.length) S.setAmbient(null);
     bindResume();
-    if (S.isServer()) window.KinoRequestsNews?.mount(document.getElementById('main'));
+    if (S.isServer() && UI.featureOn('requests')) window.KinoRequestsNews?.mount(document.getElementById('main'));
   }
 
   // ---------- Directors ----------
@@ -196,7 +196,7 @@
     UI.page('directors', `<div class="page">
       <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
       <header class="director-head" id="director-head" style="margin-top:24px">${directorHead(d, fs.length, mine)}</header>
-      ${mine ? `<a class="map-link" href="#/map/person/${esc(id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a>` : ''}
+      ${mine && UI.featureOn('map') ? `<a class="map-link" href="#/map/person/${esc(id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a>` : ''}
     </div>
     <section class="row" aria-labelledby="filmo-title">
       <div class="row-head page-pad"><h2 id="filmo-title">Filmographie</h2></div>

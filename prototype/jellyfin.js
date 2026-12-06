@@ -119,10 +119,22 @@
     }
     session = {
       url, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || 'Kino',
-      isAdmin: Boolean(auth.User.Policy?.IsAdministrator),
+      ...rights(auth.User.Policy),
     };
     writeJSON(SESSION_KEY, session);
     return session;
+  }
+
+  /**
+   * What the user's rights (Jellyfin policy, set in the admin's « Utilisateurs ») let Kino offer them.
+   * Missing fields count as allowed, as on the server.
+   */
+  function rights(policy) {
+    return {
+      isAdmin: Boolean(policy?.IsAdministrator),
+      canDownload: policy?.EnableContentDownloading !== false,
+      canWatchTogether: (policy?.SyncPlayAccess || 'CreateAndJoinGroups') !== 'None',
+    };
   }
 
   /**
@@ -132,7 +144,7 @@
   async function refreshMe() {
     if (!session) return null;
     const me = await request('/Users/Me');
-    session = { ...session, userName: me?.Name || session.userName, isAdmin: Boolean(me?.Policy?.IsAdministrator) };
+    session = { ...session, userName: me?.Name || session.userName, ...rights(me?.Policy) };
     writeJSON(SESSION_KEY, session);
     return session;
   }

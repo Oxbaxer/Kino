@@ -26,6 +26,7 @@ Golden rule: always usable and intuitive for the greatest number. French UI ("tu
 | `prototype/admin/settings.js` | settings agent | sections `general`, `network` + `window.KinoAdminSettings` helpers (load first) |
 | `prototype/admin/settings-playback.js` | settings agent | section `playback` |
 | `prototype/admin/settings-system.js` | settings agent | sections `devices`, `apikeys`, `plugins` |
+| `prototype/admin/features.js` | main session | section `features`: Kino's features on or off for everyone (`prototype/features.js`), saved as a `/* kino-features:{…} */` comment in the branding custom CSS (`/Branding/Configuration`, `POST /System/Configuration/branding`) |
 
 Section files only call `KinoAdmin.register(...)` and use the kit below. They never touch other files.
 

@@ -163,7 +163,7 @@
 
   /** « Regarder ensemble » (together.js): a shared session on this film, server films only. */
   function togetherButtonHTML() {
-    if (!window.KinoTogether) return '';
+    if (!window.KinoTogether || !UI.featureOn('together')) return '';
     return `<button class="btn together-start" type="button" data-together title="Pause, lecture et déplacements pour tout le monde, au même moment">Regarder ensemble</button>`;
   }
 
@@ -183,6 +183,7 @@
 
   /** A title not owned (demo): it can only be requested, which needs a Kino server (pages-requests.js). */
   function requestButtonHTML() {
+    if (!UI.featureOn('requests')) return '';
     return `<a class="btn btn-primary" href="#/wishlist">${UI.ICONS.plus} Demander le téléchargement</a>`;
   }
 
@@ -198,8 +199,11 @@
   /** Vu / Favori / À voir, for every title in the collection (demo: owned titles only). */
   function personalHTML(f) {
     if (!f.owned) return '';
+    const journal = window.KinoJournalPage && UI.featureOn('journal')
+      ? `<button class="btn btn-toggle" type="button" data-journal title="Noter ce film dans ton journal">${window.KinoJournalPage.ICONS.journal}<span>Journal</span></button>` : '';
+    const download = window.KinoDownloadsPage ? window.KinoDownloadsPage.buttonHTML(f) : '';
     return `<div class="actions-personal" role="group" aria-label="Pour toi">
-      ${Object.keys(PERSONAL).map((key) => toggleHTML(f, key)).join('')}</div>`;
+      ${Object.keys(PERSONAL).map((key) => toggleHTML(f, key)).join('')}${journal}${download}</div>`;
   }
 
   function metaLine(f, serie) {
@@ -243,7 +247,7 @@
 
   /** Fills the row once ratings.json is read, if we are still on the same title. */
   function fillRatings(f) {
-    if (!f.imdbId || !window.KinoRatings) return;
+    if (!f.imdbId || !window.KinoRatings || !UI.featureOn('ratings')) return;
     window.KinoRatings.load().then(() => {
       const el = document.getElementById('film-ratings');
       if (!el || el.dataset.imdb !== f.imdbId) return;
@@ -252,7 +256,7 @@
     });
   }
 
-  const ratingsSlot = (f) => (f.imdbId && window.KinoRatings
+  const ratingsSlot = (f) => (f.imdbId && window.KinoRatings && UI.featureOn('ratings')
     ? `<div class="ratings" id="film-ratings" data-imdb="${esc(f.imdbId)}" role="group" aria-label="Notes" hidden></div>` : '');
 
   const MAX_STUDIOS = 3;
@@ -318,7 +322,8 @@
         ${f.owned ? '' : `<p class="missing-note">Ce titre n'est pas dans ta collection. Kino le connaît grâce à la filmographie de ${esc(d.name)}.</p>`}
         <div class="actions"><div class="actions-play" id="film-play">${playActionsHTML(f)}</div>${personalHTML(f)}</div>
         <p class="personal-status" id="personal-status" role="status"></p>
-        ${f.owned ? `<a class="map-link" href="#/map/film/${esc(f.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte des liens avec le reste de ta collection</a>` : ''}
+        ${f.owned ? `<p class="jr-film-line" id="film-journal" data-film="${esc(f.id)}" hidden></p>` : ''}
+        ${f.owned && UI.featureOn('map') ? `<a class="map-link" href="#/map/film/${esc(f.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte des liens avec le reste de ta collection</a>` : ''}
         ${factsHTML(f, d, serie)}
         ${techHTML(f)}
       </div>
@@ -414,6 +419,12 @@
         document.getElementById('seasons').innerHTML = seasonsHTML(current(), state.season);
       }
       if (btn.hasAttribute('data-together')) startTogether(btn, current());
+      if (btn.hasAttribute('data-download')) {
+        if (window.KinoDownloads?.get(id)) S.go('#/downloads'); else window.KinoDownloadsPage?.openDownload(current());
+      }
+      if (btn.hasAttribute('data-journal')) {
+        window.KinoJournalPage?.openEditor({ film: current(), onSaved: () => window.KinoJournalPage.mountFilm(current()) });
+      }
     });
     syncWatchlist(id, pending);
   }
@@ -447,6 +458,8 @@
     S.setAmbient(f.color);
     bindEvents(id, state);
     fillRatings(f);
+    if (f.owned && UI.featureOn('journal')) window.KinoJournalPage?.mountFilm(f);
+    if (document.querySelector('[data-download]')) window.KinoDownloadsPage.mountFilm(f);
     if (serverSeries) window.KinoSeriesPage.mount(f);
   }
 

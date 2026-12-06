@@ -15,6 +15,7 @@
     up: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>'),
     down: stroke('<path d="M12 5v14M6 13l6 6 6-6"/>'),
     shield: stroke('<path d="M12 3l7 3v5.5c0 4.4-3 8.2-7 9.5-4-1.3-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>'),
+    download: stroke('<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>'),
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15"/><rect x="14" y="4.5" width="4" height="15"/></svg>',
   };
@@ -39,14 +40,17 @@
 
   function topbar(active) {
     const p = S.profile();
-    const link = (hash, label, key) => `<a href="${hash}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`;
+    // A page the owner switched off (features.js) leaves the menu.
+    const link = (hash, label, key, feature) => (feature && !featureOn(feature) ? ''
+      : `<a href="${hash}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`);
     return `<header class="topbar">
       <a class="brand" href="#/home" aria-label="Kino, accueil">${logo('small', '')}<span class="brand-sub">Vidéothèque</span></a>
       <nav class="mainnav" aria-label="Navigation principale">
-        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight')}${link('#/wishlist', 'Souhaits<span class="nav-count nav-count--inline" data-news-count hidden></span>', 'wishlist')}
+        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight', 'tonight')}${link('#/journal', 'Journal', 'journal', 'journal')}${link('#/wishlist', 'Souhaits<span class="nav-count nav-count--inline" data-news-count hidden></span>', 'wishlist', 'requests')}
       </nav>
       <div class="top-actions">
         <button class="icon-btn" type="button" data-action="search" aria-label="Rechercher (raccourci /)">${ICONS.search}</button>
+        ${downloadsLink(active)}
         ${S.isServer() && window.KinoServer.current()?.isAdmin
           ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
         <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
@@ -55,15 +59,60 @@
     </header>`;
   }
 
+  /** Is this feature on for this user (features.js)? Everything is, without that file. */
+  const featureOn = (id) => !window.KinoFeatures || window.KinoFeatures.on(id);
+
+  /** « Téléchargements », once this device keeps a film (or is downloading one). */
+  function downloadsLink(active) {
+    if (!S.isServer() || !window.KinoDownloads?.list().length) return '';
+    return `<a class="icon-btn" href="#/downloads" aria-label="Téléchargements"${active === 'downloads' ? ' aria-current="page"' : ''}>${ICONS.download}</a>`;
+  }
+
+  /** Without a connection (app.js): only the films kept on this device are shown. */
+  const OFFLINE_BAND = `<div class="offline-band" role="status"><span><strong>Hors connexion.</strong> Seuls les films téléchargés sur cet appareil sont disponibles.</span>
+    <button class="btn" type="button" data-action="reconnect">Réessayer</button></div>`;
+
   const FOOTER = '<footer class="footer">Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.</footer>';
 
   /** Renders a page inside the shell. `body` is HTML built with escaped values. */
   function page(active, body) {
     // A page that finishes loading later (sagas…) replaces <main>: keep the focus where the router put it.
     const hadFocus = document.activeElement?.id === 'main';
-    document.getElementById('app').innerHTML = `${topbar(active)}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
+    document.getElementById('app').innerHTML = `${topbar(active)}${S.state.offline ? OFFLINE_BAND : ''}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
     if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
-    window.KinoRequests?.paintBadges().catch(() => {});
+    if (featureOn('requests')) window.KinoRequests?.paintBadges().catch(() => {});
+  }
+
+  // ---------- Dialogs ----------
+
+  let dialogSeq = 0;
+
+  /**
+   * A modal <dialog> (journal, downloads): focus stays inside, Échap and a click outside close it, focus goes
+   * back to the opener, and a page change closes it.
+   * @param {(titleId: string) => string} inner its HTML (escaped values), given the id of its title
+   * @returns {HTMLDialogElement}
+   */
+  function dialog(inner, className = '') {
+    const opener = document.activeElement;
+    const el = document.createElement('dialog');
+    el.className = `dlg ${className}`.trim();
+    const titleId = `dlg-${++dialogSeq}`;
+    el.setAttribute('aria-labelledby', titleId);
+    el.innerHTML = inner(titleId);
+    const onRoute = () => el.close();
+    el.addEventListener('close', () => {
+      window.removeEventListener('hashchange', onRoute);
+      el.remove();
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus();
+    });
+    // The page's own shortcuts (search, Escape → back) must not react behind the dialog.
+    el.addEventListener('keydown', (e) => e.stopPropagation());
+    el.addEventListener('click', (e) => { if (e.target === el) el.close(); });
+    window.addEventListener('hashchange', onRoute);
+    document.body.appendChild(el);
+    el.showModal();
+    return el;
   }
 
   // ---------- Overlays ----------
@@ -106,7 +155,7 @@
     update();
     input.focus();
     // « Chercher aussi hors de ma bibliothèque » (requests-search.js), on a server with requests turned on.
-    window.KinoRequestsSearch?.attach(root, input, closeOverlay);
+    if (featureOn('requests')) window.KinoRequestsSearch?.attach(root, input, closeOverlay);
   }
 
   /**
@@ -150,5 +199,5 @@
     pause.focus();
   }
 
-  window.KinoUI = { ICONS, logo, thumb, gridItem, page, closeOverlay, openSearch, openPlayer };
+  window.KinoUI = { ICONS, logo, thumb, gridItem, page, dialog, closeOverlay, openSearch, openPlayer, featureOn };
 })();

@@ -224,6 +224,7 @@ html.player-open { overflow: hidden; }
   background: rgb(var(--pl-fg-rgb) / .14); opacity: 0;
   transition: opacity 140ms var(--pl-ease);
 }
+.player-btn[hidden] { display: none; }
 .player-btn > * { position: relative; }
 .player-btn svg { width: var(--pl-icon); height: var(--pl-icon); flex: none; }
 .player-btn:active { transform: scale(.94); }

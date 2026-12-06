@@ -219,6 +219,7 @@
   function check() {
     const minutes = delayMinutes();
     if (!minutes || saver || document.hidden || S.state.overlay) return;
+    if (window.KinoFeatures && !window.KinoFeatures.on('screensaver')) return; // switched off by the owner
     if (!S.profile()) return;   // the profile picker and sign-in screens stay as they are
     if (Date.now() - lastActivity >= minutes * 60_000) start();
   }
@@ -239,6 +240,7 @@
   }
 
   function mount(container) {
+    if (window.KinoFeatures && !window.KinoFeatures.on('screensaver')) return;
     const section = document.createElement('section');
     section.className = 'section saver-set';
     section.setAttribute('aria-labelledby', 'saver-set-title');

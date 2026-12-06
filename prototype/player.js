@@ -26,6 +26,7 @@
   // Jellyfin defaults: below 5 % the resume point is dropped, above 90 % the title counts as watched.
   const MIN_RESUME_RATIO = 0.05;
   const WATCHED_RATIO = 0.9;
+  const LOCAL_FILE_RELEASE_MS = 2000; // after the exit animation, which still shows the video
   const MINUS = '−';
 
   const LABELS = {
@@ -489,7 +490,36 @@
 
   // ---------- Opening ----------
 
+  /** A film downloaded on this device (downloads.js): played from its file, without asking the server. */
+  async function startLocal(at) {
+    const ctx = p;
+    const r = p.local;
+    try {
+      const file = await window.KinoDownloads.openLocal(r);
+      if (ctx !== p) { file.revoke(); return; }
+      p.localFile = file;
+      const info = {
+        itemId: p.film.id, mediaSourceId: r.mediaSourceId, playSessionId: null, liveStreamId: null,
+        mode: 'local', url: file.url, mimeType: 'video/mp4', isHls: false, playMethod: 'DirectPlay',
+        audioTracks: r.audio ? [{ ...r.audio, codec: 'aac', channels: 2, isDefault: true }] : [],
+        subtitleTracks: file.subtitles.map((t) => ({
+          index: t.index, label: t.label, lang: t.lang, isExternal: true, vttUrl: t.url, isDefault: t.index === r.preferredSub, needsBurnIn: false,
+        })),
+        durationTicks: r.durationTicks, chapters: r.chapters,
+      };
+      adoptTracks(info, T.readPrefs().films[trackKey()] || {});
+      // Online, the server still learns where the viewer is (resume point on the other devices).
+      p.session = S.state.offline ? null : { info, started: false, stopped: false };
+      p.burned = -1;
+      p.els.transcode.hidden = true;
+      await attach(info, at, !p.group);
+    } catch {
+      if (ctx === p) handleError(new PB.ServerError('Le film téléchargé est introuvable sur cet appareil : supprime-le dans Téléchargements, puis télécharge-le de nouveau.', 'other'), at);
+    }
+  }
+
   async function start(at) {
+    if (p.local) { await startLocal(at); return; }
     const ctx = p;
     const memory = T.readPrefs().films[trackKey()] || {};
     // Ask for the remembered tracks straight away, including a forced subtitle shown under "Aucun" (memory.r).
@@ -930,7 +960,7 @@
 
   /** The TV is connected: the film goes on there, from where it is. */
   function castStart() {
-    if (!p || p.video.isRemote || p.group || p.dialog || state() === 'ended') return;
+    if (!p || !castAllowed() || p.video.isRemote || p.group || p.local || p.dialog || state() === 'ended') return;
     const remote = CAST.createRemoteVideo();
     if (!remote) return;
     p.els.castDevice.textContent = CAST.deviceName();
@@ -1001,10 +1031,14 @@
     if (p.next && !p.group) playNext(); else close({ external: true });
   }
 
+  /** « Diffuser sur la télé » is on on this server (features.js). */
+  const castAllowed = () => !window.KinoFeatures || window.KinoFeatures.on('cast');
+
   function paintCastButton(castState) {
     const btn = p.els.cast;
     // Hidden where there is nothing to offer: another browser, no TV around, or watching together.
-    btn.hidden = p.group != null || !['insecure', 'available', 'connecting', 'connected'].includes(castState);
+    // A downloaded film is a file on this device: the TV cannot read it.
+    btn.hidden = !castAllowed() || p.group != null || p.local != null || !['insecure', 'available', 'connecting', 'connected'].includes(castState);
     btn.toggleAttribute('data-connected', castState === 'connected');
     btn.setAttribute('aria-label', castState === 'connected' ? `Diffusé sur ${CAST.deviceName()} : arrêter ou changer` : 'Diffuser sur la télé');
   }
@@ -1033,7 +1067,7 @@
   function onAirPlay({ available, active }) {
     if (!p) return;
     const btn = p.els.airplay;
-    btn.hidden = p.group != null || !(available || active);
+    btn.hidden = !castAllowed() || p.group != null || !(available || active);
     btn.toggleAttribute('data-connected', active);
     btn.setAttribute('aria-label', active ? 'AirPlay : arrêter ou changer d’appareil' : 'AirPlay : diffuser sur une Apple TV');
     if (active === p.airplayActive) return;
@@ -1142,6 +1176,18 @@
     return resume;
   }
 
+  /** A film watched to the end (or nearly) goes in the viewing journal by itself (journal.js), once a day. */
+  function addToJournal(ctx, at, ended) {
+    const J = window.KinoJournal;
+    const dur = ctx.info ? PB.ticksToSeconds(ctx.info.durationTicks) || ctx.video.duration : 0;
+    const F = window.KinoFeatures;
+    if (F && (!F.on('journal') || !F.option('journalAuto'))) return; // switched off by the owner
+    if (!J || !ctx.played || ctx.film.episode || !(ended || (dur && at / dur >= WATCHED_RATIO))) return;
+    J.recordViewing(ctx.film)
+      .then((entry) => { if (entry) announceOnPage(`${ctx.film.title} est ajouté à ton journal.`); })
+      .catch(noop); // the journal is a bonus: never in the way of leaving the player
+  }
+
   function returnToFilmPage(ctx, resume) {
     S.nav.route();
     const primary = document.querySelector('#main .actions .btn-primary');
@@ -1170,9 +1216,12 @@
     if (app) app.inert = false;
     document.documentElement.classList.remove('player-open');
     const resume = saveProgress(ctx, at, ended);
+    addToJournal(ctx, at, ended);
+    if (ctx.local) window.KinoDownloads.savePosition(ctx.film.id, ended ? 0 : at);
     syncSeries(ctx.film, stopped);
     if (!external) returnToFilmPage(ctx, resume);
     exitAnimation(ctx.root, ctx.localVideo);
+    if (ctx.localFile) setTimeout(() => ctx.localFile.revoke(), LOCAL_FILE_RELEASE_MS);
   }
 
   function restoreVolume() {
@@ -1201,6 +1250,8 @@
     p.group = group;
     p.next = next;
     p.prev = prev;
+    // Kept on this device: played from the file (also without a connection), at the quality downloaded.
+    p.local = window.KinoDownloads?.readyFor(film.id) || null;
     p.overlayClose = () => close({ external: true });
     S.state.overlay = { type: 'player', opener: p.opener, close: p.overlayClose, ownsKeys: true };
     document.body.appendChild(root);
@@ -1213,10 +1264,11 @@
     if (group) addGroupBadge();
     restoreVolume();
     paintQualityButton();
+    p.els.quality.hidden = p.local != null;
     paintEpisodeButtons();
     bindCast();
     // Already connected to a TV: the film starts there.
-    const remote = !group && CAST?.state() === 'connected' ? CAST.createRemoteVideo() : null;
+    const remote = !group && !p.local && CAST?.state() === 'connected' ? CAST.createRemoteVideo() : null;
     if (remote) {
       unbindVideo();
       p.video = remote;

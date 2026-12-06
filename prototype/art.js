@@ -77,7 +77,7 @@
   /** Front cover of a title, generated from its colours and motif. */
   function coverHTML(film, director) {
     // IMDb / Rotten Tomatoes scores in the top-right corner (ratings.js), when the collector has them.
-    const ratings = window.KinoRatings && film.imdbId ? window.KinoRatings.coverChipHTML(film.imdbId) : '';
+    const ratings = window.KinoRatings && film.imdbId && window.KinoFeatures?.on('ratings') !== false ?window.KinoRatings.coverChipHTML(film.imdbId) : '';
     if (film.poster) {
       return `<div class="cover cover--poster" style="--c:${film.color};--t:${film.ink}">
         <img src="${esc(film.poster)}" alt="" loading="lazy" decoding="async" draggable="false">

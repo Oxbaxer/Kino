@@ -22,6 +22,8 @@
         // Ratings shown on covers: a small local file; resolves null (never throws) when absent.
         window.KinoRatings ? window.KinoRatings.load() : null,
         Server.refreshMe().catch((e) => { if (e.kind === 'auth') throw e; return null; }),
+        // What the owner switched on for everyone (features.js); never throws.
+        window.KinoFeatures?.load(),
       ]);
       S.setLibrary(library);
       state.source = 'server';
@@ -29,12 +31,24 @@
       const name = location.hash.replace(/^#\/?/, '').split('/')[0];
       if (!name || name === 'profiles' || name === 'connect') S.go('#/home'); else route();
     } catch (e) {
+      // No connection, but films kept on this device: Kino opens on them (pages-downloads.js).
+      if (e.kind === 'network' && window.KinoDownloads?.list().some((r) => r.status === 'done')) { await startOffline(); return; }
       if (e.kind === 'auth') await Server.signOut();
       P.renderConnect({
         error: e.kind === 'auth' ? 'Ta session a expiré : reconnecte-toi.' : e.message,
         onSignedIn: startServer, attachedUrl,
       });
     }
+  }
+
+  /** Without a connection: the library is the films downloaded on this device, with a band to try again. */
+  async function startOffline() {
+    S.setLibrary(await window.KinoDownloads.loadOfflineLibrary());
+    await window.KinoFeatures?.load(); // the copy kept on this device
+    state.source = 'server';
+    state.offline = true;
+    forgetShelfPositions();
+    if (location.hash.startsWith('#/downloads')) route(); else S.go('#/downloads');
   }
 
   async function signOut() {
@@ -152,17 +166,32 @@
       // « Souhaits » and the titles outside the library (pages-requests.js).
       wishlist: () => (window.KinoRequestsPage ? window.KinoRequestsPage.renderList() : P.renderNotFound()),
       decouvrir: () => (window.KinoRequestsPage ? window.KinoRequestsPage.renderTitle(arg, parts[2]) : P.renderNotFound()),
+      // « Journal »: the films seen, with statistics (pages-journal.js).
+      journal: () => (window.KinoJournalPage ? window.KinoJournalPage.render(arg) : P.renderNotFound()),
+      // « Téléchargements »: the films kept on this device (pages-downloads.js).
+      downloads: () => (window.KinoDownloadsPage ? window.KinoDownloadsPage.render() : P.renderNotFound()),
       settings: P.renderSettings,
       admin: () => renderAdmin(parts),
     };
-    (pages[name] || P.renderHome)();
+    (featureOff(name) ? P.renderHome : pages[name] || P.renderHome)();
     return true;
+  }
+
+  /** The feature behind each page (features.js): a page switched off by the owner shows the home page. */
+  const PAGE_FEATURE = { tonight: 'tonight', sagas: 'sagas', saga: 'sagas', map: 'map', wishlist: 'requests', decouvrir: 'requests', journal: 'journal', downloads: 'downloads' };
+
+  function featureOff(name) {
+    const feature = PAGE_FEATURE[name];
+    if (!feature || !window.KinoFeatures || window.KinoFeatures.on(feature)) return false;
+    // Films already on the device stay reachable, to watch or delete them.
+    return !(feature === 'downloads' && window.KinoDownloads?.list().length);
   }
   S.nav.route = route;
 
   document.addEventListener('click', (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'search') UI.openSearch();
+    if (action === 'reconnect') location.reload();
     if (action === 'back') { if (history.length > 1) history.back(); else S.go('#/home'); }
     if (action === 'profiles') {
       if (S.isServer()) { S.go('#/settings'); return; }

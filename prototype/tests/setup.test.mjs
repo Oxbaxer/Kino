@@ -41,3 +41,7 @@ test('the account needs a name, a password long enough, typed twice the same', (
   assert.match(checkAccount({ name: 'Camille', password: 'abcd', again: 'abce' }), /pas pareils/);
   assert.equal(checkAccount({ name: 'Camille', password: 'abcd', again: 'abcd' }), '');
 });
+
+test('a new server keeps only a minute of conversion ahead and behind', () => {
+  assert.deepEqual({ ...globalThis.KinoSetup.LIGHT_ENCODING }, { EnableThrottling: true, ThrottleDelaySeconds: 60, EnableSegmentDeletion: true, SegmentKeepSeconds: 60 });
+});

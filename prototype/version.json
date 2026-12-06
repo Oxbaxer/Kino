@@ -4,7 +4,8 @@
     {
       "version": "2026.12.06.1",
       "items": [
-        "Les fichiers temporaires d’un film regardé sont effacés 2 heures après, même si l’appareil s’est mis en veille sans prévenir."
+        "Les fichiers temporaires d’un film regardé sont effacés 2 heures après, même si l’appareil s’est mis en veille sans prévenir.",
+        "Un nouveau serveur ne garde qu’une minute de film d’avance et une minute déjà vue pendant la lecture : environ 80 Mo par personne qui regarde."
       ]
     },
     {

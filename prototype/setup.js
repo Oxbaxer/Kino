@@ -7,7 +7,7 @@
 //   /Library/VirtualFolders (admin/libraries.js createForCategory), POST /Startup/RemoteAccess, POST /Startup/Complete,
 //   then the normal sign-in, and POST /Library/Refresh.
 // The pure part (guessKind, libraryPlan, checkAccount) works without a page, for the tests.
-// API: window.KinoSetup = { guessKind, libraryPlan, checkAccount, render }.
+// API: window.KinoSetup = { guessKind, libraryPlan, checkAccount, LIGHT_ENCODING, render }.
 (function (root) {
   'use strict';
 
@@ -17,6 +17,9 @@
   const SERIES = /^(s[ée]ries?|shows?|tv|tv ?shows?|t[ée]l[ée])$/i;
   const SKIP = /^(telechargements|téléchargements|downloads?|\..*|@eadir|#recycle|lost\+found)$/i;
   const PASSWORD_MIN = 4;
+  // Video conversions: one minute ahead, one minute kept behind, so a viewer takes about 80 MB of disk
+  // instead of a quarter of an hour of film (the server's own defaults).
+  const LIGHT_ENCODING = Object.freeze({ EnableThrottling: true, ThrottleDelaySeconds: 60, EnableSegmentDeletion: true, SegmentKeepSeconds: 60 });
 
   /** The kind a folder name suggests: 'movies', 'tvshows', or '' (not added unless chosen). */
   function guessKind(name) {
@@ -45,7 +48,7 @@
     return '';
   }
 
-  const pure = { guessKind, libraryPlan, checkAccount };
+  const pure = { guessKind, libraryPlan, checkAccount, LIGHT_ENCODING };
   if (typeof document === 'undefined') { root.KinoSetup = pure; return; }
 
   // ---------- The screens ----------
@@ -151,8 +154,15 @@
       ['remote', 'Les connexions depuis les autres écrans', () => call('/Startup/RemoteAccess', { method: 'POST', body: { EnableRemoteAccess: true, EnableAutomaticPortMapping: false } })],
       ['complete', 'La fin de l’installation', () => call('/Startup/Complete', { method: 'POST' })],
       ['signin', 'Ta connexion', () => window.KinoServer.signIn(base, name, password)],
+      ['space', 'Peu de place pour les fichiers de lecture', lightConversions],
       ['scan', 'Le début de l’analyse de tes films', () => window.KinoServer.api('/Library/Refresh', { method: 'POST' }).catch(() => null)],
     ];
+  }
+
+  /** The conversion settings, changed on the server's own ones (the rest of them stays as it is). */
+  async function lightConversions() {
+    const current = await window.KinoServer.api('/System/Configuration/encoding');
+    await window.KinoServer.api('/System/Configuration/encoding', { method: 'POST', body: { ...current, ...LIGHT_ENCODING } });
   }
 
   /** A library, unless one with that name is already there (a retry after a half-finished installation). */

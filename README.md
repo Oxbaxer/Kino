@@ -1,3 +1,5 @@
+<p align="center"><img src="prototype/brand/kino-logo.png" alt="Kino" width="360"></p>
+
 # Kino — votre cinéma à la maison
 
 🇬🇧 [English version](README.en.md)
@@ -852,6 +854,7 @@ son compte.
 | Le navigateur parle d'un certificat ou d'une connexion « non sécurisée » | Attendez quelques minutes après le démarrage. Si ça dure, c'est que la box n'envoie pas encore les ports 80 et 443 à l'ordinateur de Kino. |
 | Le bouton **Télécharger** n'apparaît pas sur un film | Ouvrez Kino avec son adresse `https://…` (pas `http://192.168…`) : les navigateurs ne gardent des films qu'avec elle. Vérifiez aussi que la fonction n'est pas coupée (**Administration** › **Fonctionnalités**) et que la personne a le droit **Télécharger** (**Administration** › **Utilisateurs**). |
 | Un téléchargement s'est arrêté (« interrompu ») | Kino a été fermé ou l'appareil s'est mis en veille. Dans **Téléchargements**, appuyez sur **Réessayer** et gardez Kino ouvert jusqu'à la fin. |
+| `docker compose up -d` s'arrête sur **dependency failed to start: container kino-vpn is unhealthy** | Le VPN met parfois une minute à se connecter, et Docker n'a pas attendu. Patientez une minute, puis relancez `docker compose up -d` : les services restés éteints démarrent. |
 | Rien ne se télécharge (option demandes) | Le VPN ne se connecte sans doute pas. Dans PowerShell : `docker logs kino-vpn`. Si le texte parle de clé (*key*) ou d'authentification, refaites l'étape « b) Obtenir la clé du VPN » avec un **nouveau** jeton. |
 
 **Toujours bloqué ?** Sur cette page GitHub, cliquez sur l'onglet **Issues** en haut, puis **New issue**

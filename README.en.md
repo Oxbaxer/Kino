@@ -1,3 +1,5 @@
+<p align="center"><img src="prototype/brand/kino-logo.png" alt="Kino" width="360"></p>
+
 # Kino
 
 **The media server for film lovers.** Kino is an open-source fork of [Jellyfin](https://jellyfin.org), built around one idea: your film collection deserves a home that is beautiful, simple and entirely yours.

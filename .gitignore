@@ -20,6 +20,16 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Android TV app: build output, local SDK path, signing keys
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties
+android-tv/kino-tv.apk
+prototype/tv/
+*.keystore
+*.jks
+
 # Local media folder used by the Docker setup
 docker/media/
 

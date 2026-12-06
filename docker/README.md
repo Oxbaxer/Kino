@@ -105,5 +105,21 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
   The client offers `<this address>/server` as the server address, at home and outside alike.
 - `kino-duckdns` keeps the name pointing at the home's IPv4 address.
 - Only the interface is published: the server port (8096) and the download programs are not.
-- The server sees every visitor through the proxy, as a local address: per-user remote streaming limits do not
-  apply yet.
+- Remote limits (bit rate): the server must tell outside visitors from home ones. Docker Desktop (Windows, Mac)
+  hides every visitor behind its own private address, so `kino-caddy` sends such visitors on with
+  `X-Forwarded-For: 203.0.113.10` (documentation range, never local); real public addresses pass as they are.
+  Once, in Administration › Réseau › Options avancées, set **Proxys de confiance** to `kino-web` and
+  **Réseaux de ta maison** to `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16`, set the default limit in
+  Administration › Général › Lecture hors de la maison, then `docker restart kino`. Sign-in attempts in the
+  server log then show `203.0.113.10` for outside visitors.
+- The player's **Qualité** menu (Auto, 1080p, 720p, Économie) lets each viewer ask for less than the limit;
+  the choice is remembered per device.
+- Casting to a Chromecast / Google TV (Chrome, Default Media Receiver) only works from this https address:
+  Google refuses http pages, and the TV opens the server's URLs itself. The player asks the server for an H.264
+  1080p SDR stream with stereo AAC (`castProfile` in `prototype/playback.js`).
+- The interface is an installable web app from this https address (Android, iOS, desktop):
+  `prototype/manifest.webmanifest`, `prototype/icons/` and `prototype/sw.js`. The service worker caches only
+  `offline.html`; every other request goes to the network, so updates show at once. kino-web serves the manifest
+  as `application/manifest+json` (`kino-web.conf`).
+- The Android TV app (`android-tv/`, built in Docker by `android-tv/build.sh`) is offered by kino-web at
+  `/tv/kino-tv.apk` once built (git-ignored; see `android-tv/README.md`).

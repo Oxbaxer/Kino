@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Full screen, velvet background while the interface loads (the Palais theme). -->
+    <style name="Theme.Kino" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/velvet</item>
+        <item name="android:colorAccent">@color/brass</item>
+    </style>
+    <color name="velvet">#1C080C</color>
+    <color name="brass">#C9A24A</color>
+    <color name="ivory">#F2E6D0</color>
+</resources>

@@ -26,6 +26,7 @@ Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez ri
 9. [Étape 7 — Regarder vos films](#étape-7--regarder-vos-films)
 10. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
 11. [Options](#options) (notes IMDb, carte graphique, demandes de films,
+    [application pour la télé](#lapplication-pour-la-télé-android-tv-google-tv),
     [accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis))
 12. [En cas de problème](#en-cas-de-problème)
 13. [Le projet Kino](#le-projet-kino)
@@ -521,6 +522,44 @@ C'est tout : Kino transmet ces sites au reste tout seul.
   « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
   qui correspondent.
 
+### L'application pour la télé (Android TV, Google TV)
+
+Sur une télé Android TV ou Google TV (Sony, Philips, TCL, Chromecast avec Google TV, Nvidia Shield…), Kino
+peut avoir sa propre application, avec son icône sur l'écran d'accueil, qui se pilote entièrement à la
+télécommande. Elle n'est pas sur le Play Store : on la fabrique une fois sur l'ordinateur de Kino, puis on
+l'installe sur la télé.
+
+**1. Fabriquer l'application** (une seule fois, puis après chaque mise à jour de Kino). Dans PowerShell, dans le
+dossier de Kino, copiez-collez :
+
+```powershell
+docker run --rm -v "${PWD}:/repo" -v kino-android-sdk:/sdk -v kino-android-home:/root/.android -v kino-gradle-cache:/home/gradle/.gradle -w /repo/android-tv gradle:8.10.2-jdk17 sh build.sh
+```
+
+La première fois, cela télécharge environ 1 Go d'outils officiels (Google et Docker) et prend une dizaine de
+minutes ; les fois suivantes, une minute. À la fin, la ligne **Kino: done** s'affiche : l'application est
+prête, et Kino la propose lui-même au téléchargement à l'adresse **`http://192.168.1.20:8080/tv/kino-tv.apk`**
+(avec **votre** adresse, voir l'étape 7).
+
+**2. L'installer sur la télé.**
+
+1. Sur la télé, ouvrez le **Play Store** et installez l'application gratuite **Downloader** (de AFTVnews).
+2. Autorisez-la à installer des applications : **Paramètres** › **Applications** › **Sécurité et restrictions**
+   › **Sources inconnues** › activez **Downloader**. *(Le chemin varie un peu selon les télés : cherchez
+   « Sources inconnues » ou « Installer des applis inconnues ».)*
+3. Ouvrez **Downloader**, tapez l'adresse `http://192.168.1.20:8080/tv/kino-tv.apk` (la vôtre), validez, puis
+   choisissez **Installer**. Une fois installée, Downloader propose de supprimer le fichier : acceptez.
+
+**3. L'utiliser.** Ouvrez **Kino** depuis l'écran d'accueil de la télé. La première fois, tapez l'adresse de votre
+serveur, la même que dans le navigateur, par exemple `192.168.1.20:8080`, puis **Se connecter**, et
+connectez-vous avec votre compte Kino.
+
+- **Flèches** : se déplacer ; **OK** : ouvrir, lancer le film ; **Retour** : fermer, revenir en arrière (sur la
+  page d'accueil, Retour quitte Kino) ; touches **lecture / pause** de la télécommande : pendant le film.
+- Pour changer d'adresse de serveur : bouton **Menu** (ou **Paramètres**) de la télécommande.
+- Pour mettre l'application à jour : refaites l'étape 1 puis l'étape 2 ; vos réglages sont gardés. L'essentiel
+  de Kino (pages, lecteur) se met déjà à jour tout seul avec le serveur, sans réinstaller l'application.
+
 ### Accès depuis l'extérieur (famille et amis)
 
 Avec cette option, Kino a **sa propre adresse sur Internet**, par exemple **`https://monkino.duckdns.org`**.
@@ -605,6 +644,11 @@ Où trouver ce réglage selon votre box (les noms de menus peuvent varier un peu
 | **Bouygues** (Bbox) | https://mabbox.bytel.fr | **Services de la box** › **Redirection de ports** (ou *NAT/PAT*) |
 | Autre | En général http://192.168.1.1 ou http://192.168.0.1 | Cherchez « redirection de ports », « NAT » ou « port forwarding » |
 
+> [!IMPORTANT]
+> Certaines box (la **Bbox** notamment) utilisent elles-mêmes le port 443 pour leur **accès à distance**. Dans ce
+> cas, c'est la page de connexion de la box qui s'affiche au lieu de Kino. Désactivez l'**accès à distance** (ou
+> *administration à distance*) dans les réglages de la box, puis vérifiez la redirection du port 443.
+
 > [!NOTE]
 > **Abonnés Free :** certaines lignes Free partagent leur adresse Internet avec d'autres abonnés, ce qui empêche
 > d'ouvrir les ports 80 et 443. Dans votre **espace abonné** sur free.fr, menu **Ma Freebox**, cliquez sur
@@ -630,7 +674,52 @@ Où trouver ce réglage selon votre box (les noms de menus peuvent varier un peu
 > **À la maison**, continuez d'utiliser l'adresse habituelle (`http://192.168.1.20:8080`, avec votre adresse) :
 > certaines box ne savent pas ouvrir leur propre adresse Internet depuis l'intérieur.
 
-#### f) Inviter vos proches
+#### f) Limiter le débit vers l'extérieur (recommandé)
+
+Un film envoyé tel quel peut dépasser ce que votre connexion envoie, ou ce que reçoit le téléphone de vos proches.
+Ce réglage, à faire une seule fois, fait que Kino reconnaît ceux qui regardent depuis l'extérieur et réduit
+pour eux la qualité si besoin. À la maison, rien ne change.
+
+1. Dans Kino : **Administration** › **Réseau** › **Options avancées**, puis remplissez :
+   - **Proxys de confiance** : `kino-web`
+   - **Réseaux de ta maison** : `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16`
+
+   Cliquez sur **Enregistrer**.
+2. **Administration** › **Général** › **Lecture hors de la maison** : indiquez **20** (une très bonne image en
+   1080p), puis **Enregistrer**. Mettez moins si votre connexion envoie peu (ADSL : 2 ou 3).
+3. Dans PowerShell : `docker restart kino` (Kino redémarre en une trentaine de secondes).
+
+Vous pouvez aussi donner une limite différente à chaque personne : **Administration** › **Utilisateurs**.
+
+Dans le lecteur, le bouton **Auto** (en bas à droite, à côté de *Audio et sous-titres*) permet à chacun de choisir
+une qualité plus basse : **Haute** (1080p), **Moyenne** (720p) ou **Économie**, pratique en 4G. Le choix est
+retenu sur l'appareil.
+
+**Envoyer le film sur la télé (Chromecast, Google TV) :** avec cette adresse sécurisée (`https://…`), le
+lecteur affiche un bouton **Diffuser** (l'écran avec des ondes, en bas à droite) dans **Chrome**, sur ordinateur ou
+sur téléphone Android, dès qu'un Chromecast ou une Google TV est allumé sur le même Wi-Fi. Choisissez la télé : le
+film continue dessus, au même moment, et le lecteur sert de télécommande. Pour reprendre sur l'appareil, cliquez
+à nouveau sur le bouton puis sur **Arrêter**. Google n'autorise cela **que** depuis l'adresse `https://` : à la
+maison aussi, ouvrez Kino avec elle pour diffuser.
+
+**Envoyer le film sur une Apple TV (AirPlay) :** sur iPhone, iPad ou Mac avec **Safari**, le lecteur affiche le
+bouton **AirPlay** (un écran avec un triangle) dès qu'une Apple TV est allumée sur le même Wi-Fi. Choisissez-la :
+le film continue dessus, au même moment. AirPlay fonctionne avec l'adresse habituelle comme avec l'adresse
+`https://…`. Les sous-titres que le serveur incruste (DVD, Blu-ray) s'affichent sur la télé ; les sous-titres
+texte (SRT) peuvent ne pas s'y afficher.
+
+**Installer Kino comme une application (téléphone, tablette, ordinateur) :** ouvrez l'adresse `https://…` puis :
+
+- **Android** (Chrome) : menu **⋮** › **Ajouter à l'écran d'accueil** › **Installer** ;
+- **iPhone, iPad** (Safari) : bouton **Partager** › **Sur l'écran d'accueil** ;
+- **ordinateur** (Chrome ou Edge) : l'icône **Installer** à droite de la barre d'adresse.
+
+Kino apparaît alors avec son icône (le K doré de Kino) et s'ouvre en plein écran, sans barre de navigateur. Il n'y a
+rien à mettre à jour : l'application affiche toujours la dernière version de Kino. Les navigateurs ne proposent
+l'installation **que** depuis l'adresse `https://` : avec l'adresse de la maison (`http://192.168…:8080`), Kino
+reste une simple page web.
+
+#### g) Inviter vos proches
 
 1. Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**. Donnez-lui un nom et un
    **mot de passe solide**.

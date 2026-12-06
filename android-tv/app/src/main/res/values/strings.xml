@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kino</string>
+    <string name="setup_title">Ton serveur Kino</string>
+    <string name="setup_help">Tape l\'adresse que tu utilises dans le navigateur, par exemple 192.168.1.20:8080 ou https://monkino.duckdns.org</string>
+    <string name="setup_hint">Adresse du serveur</string>
+    <string name="setup_go">Se connecter</string>
+    <string name="setup_empty">Tape d\'abord l\'adresse de ton serveur.</string>
+    <string name="setup_failed">Impossible de joindre %1$s. Vérifie l\'adresse, et que l\'ordinateur de Kino est allumé.</string>
+</resources>

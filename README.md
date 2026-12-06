@@ -26,7 +26,7 @@ Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez ri
 9. [Étape 7 — Regarder vos films](#étape-7--regarder-vos-films)
 10. [Les fonctions de Kino](#les-fonctions-de-kino) (journal de visionnage, films à emporter sans connexion,
     choisir ce que Kino propose)
-11. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, mettre à jour, ajouter des films)
+11. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, ajouter des films, sauvegarder, mettre à jour)
 12. [Options](#options) (notes IMDb, carte graphique, demandes de films,
     [application pour la télé](#lapplication-pour-la-télé-android-tv-google-tv),
     [accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis))
@@ -282,36 +282,28 @@ montrer où sont vos films. Cela ne se fait **qu'une seule fois**.
 
 > [!IMPORTANT]
 > Faites cette étape **en entier, d'une traite**. N'éteignez pas l'ordinateur et ne fermez pas Docker avant
-> d'avoir cliqué sur **Terminer**.
+> d'avoir vu l'écran **« C'est prêt ! »**.
 
-1. Ouvrez votre navigateur et tapez dans la barre d'adresse (tout en haut) : **`http://localhost:8096`**,
-   puis **Entrée**. Une page de bienvenue s'affiche.
-2. **Langue :** choisissez **Français**, puis cliquez sur **Suivant**.
-3. **Votre compte :** choisissez un **nom d'utilisateur** (par exemple votre prénom) et un **mot de passe**.
-   **Notez-les bien** : c'est le compte principal, qui peut tout régler. Cliquez sur **Suivant**.
-4. **Vos médiathèques** (les rayons de votre vidéothèque). Ajoutez d'abord les films :
-   1. cliquez sur **Ajouter une médiathèque** ;
-   2. **Type de contenu :** choisissez **Films** ; **Nom d'affichage :** tapez **Films** ;
-   3. à côté de **Dossiers**, cliquez sur le **+** ; dans la case du chemin, tapez **`/media/Film`** et cliquez
-      sur **OK** ;
+1. Ouvrez votre navigateur et tapez dans la barre d'adresse (tout en haut) : **`http://localhost:8080`**,
+   puis **Entrée**. L'écran **« Bienvenue dans Kino »** s'affiche. Cliquez sur **Commencer**.
+2. **Ton compte :** choisissez un **nom** (par exemple votre prénom) et un **mot de passe** (au moins 4 caractères,
+   tapé deux fois). **Notez-les bien** : c'est le compte principal, qui peut tout régler. Cliquez sur **Continuer**.
+3. **Tes films et séries :** Kino regarde ce qu'il y a dans votre bibliothèque et propose tout seul un rayon
+   **Films** (pour le dossier `Film`) et un rayon **Séries** (pour le dossier `serie`). Vérifiez la liste à côté de
+   chaque dossier (**Des films**, **Des séries** ou **Ne pas ajouter**), puis cliquez sur **Installer**.
 
-      > *Pourquoi `/media/Film` et pas `D:\Bibliotheque\Film` ? À l'intérieur de Kino, votre bibliothèque porte
-      > toujours le nom **`/media`**, quel que soit son vrai emplacement. C'est le réglage `KINO_MEDIA` de l'étape 4
-      > qui fait le lien.*
+   > *Vous voyez des chemins qui commencent par **`/media`** ? C'est normal : à l'intérieur de Kino, votre
+   > bibliothèque porte toujours ce nom, quel que soit son vrai emplacement. C'est le réglage `KINO_MEDIA` de
+   > l'étape 4 qui fait le lien. Si la liste est vide, vérifiez ce réglage, puis cliquez sur **Regarder à nouveau**.*
 
-   4. plus bas, **Langue préférée des métadonnées :** **Français** ; **Pays :** **France** ;
-   5. cliquez sur **OK** en bas de la fenêtre.
-5. Ajoutez ensuite les séries de la même façon : **Ajouter une médiathèque**, type **Séries**, nom **Séries**,
-   dossier **`/media/serie`**, Français, France, **OK**.
-6. Cliquez sur **Suivant**. Sur les écrans suivants :
-   - **Langue des métadonnées :** Français, **Pays :** France › **Suivant** ;
-   - **Accès à distance :** laissez **Autoriser les connexions à distance** coché › **Suivant** ;
-   - cliquez sur **Terminer**.
+4. **On installe :** Kino règle tout en français, crée votre compte et vos rayons. Si une étape échoue, cliquez sur
+   **Réessayer** : ce qui est déjà fait n'est pas refait.
+5. **C'est prêt !** Vous êtes connecté. Cliquez sur **Découvrir Kino**.
 
 Kino commence alors à analyser vos films **en arrière-plan** : il cherche les affiches, résumés, acteurs… Cela
 prend de quelques minutes à une heure pour une grosse collection. Vous pouvez déjà passer à l'étape suivante.
 
-✅ **C'est réussi si :** la page vous propose de vous connecter, et votre nom d'utilisateur apparaît.
+✅ **C'est réussi si :** l'écran « C'est prêt ! » s'affiche, puis l'accueil de Kino avec vos rayons Films et Séries.
 
 ---
 
@@ -420,7 +412,48 @@ quand vous le rallumez. Pour une seule personne, **Administration** › **Utilis
 Déposez simplement les nouveaux fichiers dans `Film` ou `serie`. Kino les trouve tout seul. Pour aller plus vite :
 **Administration** › **Médiathèques** › **Analyser toutes les médiathèques**.
 
+### Vérifier que tout va bien
+
+**Administration** › **État du serveur** vérifie tout d'un coup : le serveur, les bibliothèques, la place sur
+les disques, les tâches, la dernière sauvegarde, les clés, les notes, les téléchargements (Radarr, Sonarr, VPN) et l'accès à distance.
+Chaque ligne dit **OK**, **À regarder** ou **Problème**, en une phrase, avec un lien vers la page qui corrige.
+Rien n'est modifié depuis cette page : c'est un bon premier réflexe quand quelque chose ne marche pas.
+
+Inutile d'y penser : Kino refait ces vérifications toutes les 30 minutes pendant qu'un administrateur l'utilise.
+Quand il trouve **quelque chose de nouveau**, un petit point s'allume sur le bouton **Administration** (le
+bouclier, en haut à droite) : **orange** pour un point à regarder, **rouge** pour un problème. Il s'éteint dès que
+vous ouvrez **État du serveur**, et ne revient que si un nouveau point apparaît.
+
+### Faire une sauvegarde
+
+**Administration** › **Sauvegarde** › **Sauvegarder maintenant** copie vos comptes, vos réglages, ce que chacun a
+vu et le journal (une minute environ). Vos films ne sont pas copiés : ils restent où ils sont. Faites-en une
+**avant chaque mise à jour**, et de temps en temps : **État du serveur** vous le rappelle quand il n'y en a aucune
+ou que la dernière date de plus d'un mois.
+
+Si quelque chose tourne mal, choisissez une sauvegarde dans la liste et cliquez sur **Revenir à cette
+sauvegarde** : le serveur redémarre (quelques minutes) et revient à cet état. Tout ce qui a changé depuis est
+perdu, pour tout le monde.
+
+**Sans y penser :** sur la même page, la carte **Sauvegarde automatique** fait une sauvegarde toute seule, la
+nuit, **chaque nuit**, **chaque semaine** ou **chaque mois**, et ne garde que les plus récentes (par exemple les
+4 dernières). Allumez **Sauvegarder automatiquement**, choisissez, puis **Enregistrer**. Elle a besoin de la clé
+du serveur (un clic dans **Clés et services**). Si l'ordinateur était éteint la nuit prévue, la sauvegarde se fait
+peu après son allumage. Les sauvegardes que vous faites vous-même ne sont jamais effacées. Si une sauvegarde
+automatique échoue, **État du serveur** vous le signale.
+
+> [!TIP]
+> Les sauvegardes restent sur le même disque que Kino. Pour en garder une copie ailleurs (disque externe, autre
+> ordinateur), la page **Sauvegarde** donne la commande à lancer, avec un bouton **Copier**. Les clés de la page
+> **Clés et services** ne sont pas sauvegardées : gardez-les de votre côté.
+
 ### Mettre Kino à jour
+
+**Avant de commencer**, faites une sauvegarde (ci-dessus).
+
+**Administration** › **Mise à jour** vous dit si une nouvelle version est sortie et ce qu'elle apporte. Elle
+reprend les étapes ci-dessous, avec un bouton **Copier** pour chaque commande. Pour cela, Kino lit le numéro de
+la dernière version sur GitHub, au plus toutes les six heures ; rien d'autre n'est envoyé.
 
 1. Retéléchargez le ZIP depuis cette page (étape 1, points 1 à 3) et extrayez-le dans `C:\` (points 4 à 6).
 2. Ouvrez le nouveau dossier `C:\Kino-main`, sélectionnez tout (**Ctrl + A**), copiez (**Ctrl + C**), ouvrez
@@ -802,6 +835,8 @@ son compte.
 ---
 
 ## En cas de problème
+
+*Si Kino s'ouvre, commencez par **Administration** › **État du serveur** : il indique souvent ce qui cloche.*
 
 | Ce que vous voyez | Ce qu'il faut faire |
 |---|---|

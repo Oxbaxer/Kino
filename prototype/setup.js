@@ -1,0 +1,231 @@
+// Kino: the first-time setup of a brand-new server, in Kino itself (no detour through the upstream wizard).
+// app.js shows it when the server next to this page (kino-web, /server) says StartupWizardCompleted: false.
+// Four screens: the main account; the films and series folders (found in /media, their kind guessed); the
+// installation, step by step (each step can be run again); then « C'est prêt », with what to do next.
+// Server calls (no session yet; the server allows them only until its setup is complete):
+//   POST /Startup/Configuration, GET+POST /Startup/User, GET /Environment/DirectoryContents, GET+POST
+//   /Library/VirtualFolders (admin/libraries.js createForCategory), POST /Startup/RemoteAccess, POST /Startup/Complete,
+//   then the normal sign-in, and POST /Library/Refresh.
+// The pure part (guessKind, libraryPlan, checkAccount) works without a page, for the tests.
+// API: window.KinoSetup = { guessKind, libraryPlan, checkAccount, render }.
+(function (root) {
+  'use strict';
+
+  const MEDIA = '/media';
+  const KIND_LABELS = { movies: 'Films', tvshows: 'Séries' };
+  const MOVIES = /^(films?|movies?|cin[ée]ma)$/i;
+  const SERIES = /^(s[ée]ries?|shows?|tv|tv ?shows?|t[ée]l[ée])$/i;
+  const SKIP = /^(telechargements|téléchargements|downloads?|\..*|@eadir|#recycle|lost\+found)$/i;
+  const PASSWORD_MIN = 4;
+
+  /** The kind a folder name suggests: 'movies', 'tvshows', or '' (not added unless chosen). */
+  function guessKind(name) {
+    const n = String(name || '').trim();
+    if (SKIP.test(n)) return '';
+    if (MOVIES.test(n)) return 'movies';
+    if (SERIES.test(n)) return 'tvshows';
+    return '';
+  }
+
+  /** The libraries to create from the choices [{ path, name, kind }]: « Films » / « Séries » alone, else the folder's name. */
+  function libraryPlan(choices) {
+    const chosen = choices.filter((c) => KIND_LABELS[c.kind]);
+    return chosen.map((c) => {
+      const sameKind = chosen.filter((o) => o.kind === c.kind).length;
+      return { name: sameKind === 1 ? KIND_LABELS[c.kind] : c.name, type: c.kind, path: c.path };
+    });
+  }
+
+  /** The account's problem in plain French, or '' when it is fine. */
+  function checkAccount({ name, password, again }) {
+    if (!String(name || '').trim()) return 'Choisis un nom d’utilisateur (ton prénom, par exemple).';
+    if (/[<>"'\\/]/.test(name)) return 'Le nom ne peut pas contenir < > " \' / ou \\.';
+    if (String(password || '').length < PASSWORD_MIN) return `Choisis un mot de passe d’au moins ${PASSWORD_MIN} caractères.`;
+    if (password !== again) return 'Les deux mots de passe ne sont pas pareils.';
+    return '';
+  }
+
+  const pure = { guessKind, libraryPlan, checkAccount };
+  if (typeof document === 'undefined') { root.KinoSetup = pure; return; }
+
+  // ---------- The screens ----------
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const state = { step: 'welcome', account: { name: '', password: '' }, folders: null, choices: [], done: [] };
+  let base = '';
+  let onDone = () => {};
+
+  const call = (path, options) => window.KinoServer.requestAt(base, path, options);
+  const withQuery = (path, query) => `${path}?${new URLSearchParams(query)}`;
+  /** The api shape admin/libraries.js expects ({ method, query, body }), without a session. */
+  const setupApi = (path, { method = 'GET', query, body } = {}) => call(query ? withQuery(path, query) : path, { method, body });
+
+  function screen(title, body) {
+    document.getElementById('app').innerHTML = `<main class="profiles connect setup" id="main" tabindex="-1">
+      ${window.KinoUI.logo('big')}<h1 class="display">${esc(title)}</h1>${body}</main>`;
+    const main = document.getElementById('main');
+    (main.querySelector('[autofocus]') || main.querySelector('input, select, button') || main).focus();
+    return main;
+  }
+
+  function welcome() {
+    const main = screen('Bienvenue dans Kino', `<div class="setup-body">
+      <p>Ton serveur est prêt à être installé. Trois petites étapes et ta vidéothèque s’ouvre :</p>
+      <ol class="setup-steps"><li>ton compte principal ;</li><li>tes dossiers de films et de séries ;</li><li>on installe, tu regardes.</li></ol>
+      <button class="btn btn-primary" type="button" data-go="account" autofocus>Commencer</button></div>`);
+    main.querySelector('[data-go]').addEventListener('click', () => show('account'));
+  }
+
+  function account() {
+    const a = state.account;
+    const main = screen('Ton compte', `<form class="connect-form setup-body" novalidate>
+      <p class="muted">C’est le compte principal : il peut tout régler. Note bien son nom et son mot de passe.</p>
+      <label class="field"><span>Nom d’utilisateur</span><input name="name" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(a.name)}" autofocus></label>
+      <label class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="new-password"></label>
+      <label class="field"><span>Le même mot de passe, encore une fois</span><input name="again" type="password" autocomplete="new-password"></label>
+      <p class="form-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">Continuer</button></form>`);
+    const form = main.querySelector('form');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const values = { name: form.name.value.trim(), password: form.password.value, again: form.again.value };
+      const problem = checkAccount(values);
+      if (problem) { form.querySelector('.form-error').textContent = problem; return; }
+      state.account = { name: values.name, password: values.password };
+      show('folders');
+    });
+  }
+
+  async function loadFolders() {
+    const list = await call(withQuery('/Environment/DirectoryContents', { path: MEDIA, includeDirectories: true, includeFiles: false }));
+    return (Array.isArray(list) ? list : []).filter((f) => f && typeof f.Path === 'string' && !SKIP.test(f.Name || ''))
+      .map((f) => ({ name: String(f.Name || f.Path), path: f.Path }));
+  }
+
+  function folderRow(f, i) {
+    const kind = state.choices[i]?.kind ?? guessKind(f.name);
+    const option = (value, label) => `<option value="${value}"${kind === value ? ' selected' : ''}>${label}</option>`;
+    return `<li class="setup-folder"><label for="setup-kind-${i}"><strong>${esc(f.name)}</strong><span class="small muted">${esc(f.path)}</span></label>
+      <select class="setup-kind" id="setup-kind-${i}" data-index="${i}">${option('movies', 'Des films')}${option('tvshows', 'Des séries')}${option('', 'Ne pas ajouter')}</select></li>`;
+  }
+
+  async function folders() {
+    screen('Tes films et séries', '<p class="muted setup-body" role="status">Kino regarde ce qu’il y a dans ta bibliothèque…</p>');
+    try {
+      state.folders = await loadFolders();
+    } catch (err) {
+      return failed(err, 'folders');
+    }
+    if (!state.choices.length) state.choices = state.folders.map((f) => ({ ...f, kind: guessKind(f.name) }));
+    const empty = !state.folders.length;
+    const main = screen('Tes films et séries', `<div class="setup-body">
+      ${empty ? `<p>Kino ne voit <strong>aucun dossier</strong> dans ta bibliothèque. Vérifie la ligne <code>KINO_MEDIA=</code> du fichier <code>.env</code>
+        (étape 4.3 du guide), relance <code>docker compose up -d</code>, puis clique sur « Regarder à nouveau ».</p>
+        <button class="btn" type="button" data-go="folders">Regarder à nouveau</button>
+        <p class="small muted">Tu peux aussi continuer et ajouter tes films plus tard, dans Administration › Médiathèques.</p>`
+    : `<p class="muted">Dis à Kino ce que contient chaque dossier. Il a deviné d’après leur nom ; tout se change plus tard.</p>
+        <ul class="setup-folders">${state.folders.map(folderRow).join('')}</ul>`}
+      <button class="btn btn-primary" type="button" data-go="install">${empty ? 'Continuer sans films' : 'Installer'}</button>
+      <button class="btn" type="button" data-go="account">Retour</button></div>`);
+    main.addEventListener('change', (e) => {
+      const i = Number(e.target.dataset.index);
+      if (Number.isInteger(i)) state.choices = state.choices.map((c, j) => (j === i ? { ...c, kind: e.target.value } : c));
+    });
+    main.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+    return undefined;
+  }
+
+  // ---------- Installation ----------
+
+  /** Each step: a French label and what it does. Steps already done (state.done) are skipped on a retry. */
+  function installSteps() {
+    const { name, password } = state.account;
+    const libraries = libraryPlan(state.choices);
+    return [
+      ['language', 'Le français pour tout', () => call('/Startup/Configuration', { method: 'POST', body: { UICulture: 'fr-FR', MetadataCountryCode: 'FR', PreferredMetadataLanguage: 'fr' } })],
+      ['account', `Ton compte « ${name} »`, async () => {
+        await call('/Startup/User');
+        await call('/Startup/User', { method: 'POST', body: { Name: name, Password: password } });
+      }],
+      ...libraries.map((lib) => [`library:${lib.path}`, `La bibliothèque « ${lib.name} »`, () => addLibrary(lib)]),
+      ['remote', 'Les connexions depuis les autres écrans', () => call('/Startup/RemoteAccess', { method: 'POST', body: { EnableRemoteAccess: true, EnableAutomaticPortMapping: false } })],
+      ['complete', 'La fin de l’installation', () => call('/Startup/Complete', { method: 'POST' })],
+      ['signin', 'Ta connexion', () => window.KinoServer.signIn(base, name, password)],
+      ['scan', 'Le début de l’analyse de tes films', () => window.KinoServer.api('/Library/Refresh', { method: 'POST' }).catch(() => null)],
+    ];
+  }
+
+  /** A library, unless one with that name is already there (a retry after a half-finished installation). */
+  async function addLibrary(lib) {
+    const existing = (await setupApi('/Library/VirtualFolders')) || [];
+    if (existing.some((l) => l.Name === lib.name)) return;
+    await window.KinoAdminLibraries.createForCategory({ api: setupApi }, lib);
+  }
+
+  function progressHTML(steps, running, error) {
+    const mark = (id) => (state.done.includes(id) ? '✓' : id === running ? '…' : '·');
+    const rows = steps.map(([id, label]) => `<li class="setup-progress-${state.done.includes(id) ? 'done' : id === running ? 'now' : 'todo'}"><span aria-hidden="true">${mark(id)}</span> ${esc(label)}</li>`).join('');
+    return `<div class="setup-body"><ul class="setup-progress" aria-live="polite">${rows}</ul>
+      ${error ? `<p class="form-error" role="alert">${esc(error)}</p><button class="btn btn-primary" type="button" data-go="install">Réessayer</button>
+        <button class="btn" type="button" data-go="folders">Retour</button>` : ''}</div>`;
+  }
+
+  async function install() {
+    const steps = installSteps();
+    for (const [id, , run] of steps) {
+      if (state.done.includes(id)) continue;
+      screen('On installe', progressHTML(steps, id, ''));
+      try {
+        await run();
+        state.done = [...state.done, id];
+      } catch (err) {
+        const main = screen('On installe', progressHTML(steps, id, `${err.message || 'Cette étape a échoué.'} Vérifie que le serveur tourne, puis réessaie.`));
+        main.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+        return;
+      }
+    }
+    show('ready');
+  }
+
+  function ready() {
+    const next = [
+      ['#/admin/users', 'Créer les comptes de la famille', 'Un compte par personne : chacun garde ses films en cours et ses envies.'],
+      ['#/admin/keys', 'Ajouter les clés des services', 'Pour les notes IMDb et la recherche de films hors bibliothèque (facultatif).'],
+      ['#/admin/features', 'Choisir ce que Kino propose', 'Tout est allumé ; coupe ce dont tu n’as pas besoin.'],
+      ['#/admin/health', 'Vérifier l’état du serveur', 'Tout ce qui fait marcher Kino, vérifié d’un coup.'],
+    ];
+    const main = screen('C’est prêt !', `<div class="setup-body">
+      <p>Kino analyse tes films <strong>en arrière-plan</strong> (affiches, résumés, acteurs) : ils apparaissent petit à petit.
+        Pour une grosse collection, cela peut prendre une heure.</p>
+      <button class="btn btn-primary" type="button" data-hash="#/home" autofocus>Découvrir Kino</button>
+      <h2 class="setup-next-title">Ensuite, quand tu veux</h2>
+      <ul class="setup-next">${next.map(([hash, label, hint]) => `<li><button class="btn" type="button" data-hash="${hash}">${esc(label)}</button><span class="small muted">${esc(hint)}</span></li>`).join('')}</ul>
+      <p class="small muted">Pour regarder depuis la télé ou le téléphone, ouvre la même adresse qu’ici sur l’autre écran (le guide l’explique à l’étape 7).</p></div>`);
+    main.querySelectorAll('[data-hash]').forEach((b) => b.addEventListener('click', () => onDone(b.dataset.hash)));
+  }
+
+  function failed(err, retry) {
+    const main = screen('Un souci', `<div class="setup-body"><p class="form-error" role="alert">${esc(err?.message || 'Le serveur ne répond pas.')}</p>
+      <p class="muted">Vérifie que le serveur tourne (Docker Desktop lancé), puis réessaie.</p>
+      <button class="btn btn-primary" type="button" data-go="${esc(retry)}">Réessayer</button></div>`);
+    main.querySelector('[data-go]').addEventListener('click', () => show(retry));
+  }
+
+  const SCREENS = { welcome, account, folders, install, ready };
+  function show(step) {
+    state.step = step;
+    SCREENS[step]();
+  }
+
+  /**
+   * Shows the setup of the server at `serverUrl`. `done(hash)` is called once the owner is signed in,
+   * with where they chose to go next.
+   */
+  function render({ serverUrl, done }) {
+    base = serverUrl;
+    onDone = done;
+    show(state.step);
+  }
+
+  root.KinoSetup = { ...pure, render };
+})(typeof window !== 'undefined' ? window : globalThis);

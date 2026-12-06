@@ -106,6 +106,19 @@ async function seedQbittorrent() {
   await chmod(inProgress, 0o777);
 }
 
+const VPN_STATES = ["connected", "firewalled", "disconnected"];
+
+/** How qBittorrent reaches the outside, through the VPN: one of VPN_STATES, or null when it does not answer. */
+export async function vpnState() {
+  try {
+    const res = await fetch(`http://${QBIT.host}:${QBIT.port}/api/v2/transfer/info`, { signal: AbortSignal.timeout(5_000) });
+    const info = res.ok ? await res.json() : null;
+    return VPN_STATES.includes(info?.connection_status) ? info.connection_status : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * qBittorrent stops sharing a finished download after 2 days. Radarr and Sonarr then take it out of
  * qBittorrent and of the downloads folder; the library keeps its own copy (a hard link, no space lost).

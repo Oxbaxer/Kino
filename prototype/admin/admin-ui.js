@@ -166,6 +166,37 @@
     setTimeout(remove, t === 'bad' ? TOAST_ERROR_MS : TOAST_MS);
   }
 
+  // ---------- Commands to copy ----------
+
+  /** A command the owner runs on the Kino machine, with its « Copier » button (data-copy: call copyText on click). */
+  function command(text) {
+    return `<div class="adm-update-command"><code class="adm-mono">${esc(text)}</code><button class="btn adm-btn adm-btn--ghost" type="button" data-copy="${esc(text)}">Copier</button></div>`;
+  }
+
+  /** The old way to copy, for plain http addresses at home where the clipboard API does not exist. */
+  function copyOldWay(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(area);
+    area.select();
+    const done = document.execCommand('copy');
+    area.remove();
+    return done;
+  }
+
+  async function copyText(text) {
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      done = true;
+    } catch {
+      done = copyOldWay(text);
+    }
+    toast(done ? 'Commande copiée.' : 'Copie impossible ici : sélectionne la commande à la souris.', done ? 'good' : 'warn');
+  }
+
   // ---------- Save bar ----------
 
   function saveBarElement() {
@@ -245,6 +276,6 @@
 
   window.KinoAdminUI = {
     ICONS, esc, header, card, field, toggle, select, button, table, badge, empty, loading, error,
-    formValues, saveBar, toast,
+    formValues, saveBar, toast, command, copyText,
   };
 })();

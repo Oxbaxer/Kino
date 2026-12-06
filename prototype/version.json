@@ -1,0 +1,17 @@
+{
+  "version": "2026.12.06",
+  "history": [
+    {
+      "version": "2026.12.06",
+      "items": [
+        "Clés et services : les clés OMDb, MDBList et TMDb se règlent dans Kino, et la clé du serveur se crée en un clic.",
+        "État du serveur : tout ce qui fait marcher Kino, vérifié d’un coup, avec un lien pour corriger chaque point.",
+        "Mise à jour guidée : Kino signale les nouvelles versions et montre comment les installer.",
+        "Un point sur le bouton Administration signale ce qui est nouveau à regarder sur le serveur.",
+        "Première installation guidée dans Kino : le compte, puis les dossiers de films et de séries, sans passer par l’écran du serveur d’origine.",
+        "Sauvegarde : un bouton pour tout sauvegarder, un retour en arrière guidé, et un rappel quand la dernière sauvegarde est trop ancienne.",
+        "Sauvegarde automatique : chaque nuit, semaine ou mois, en ne gardant que les plus récentes."
+      ]
+    }
+  ]
+}

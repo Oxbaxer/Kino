@@ -11,16 +11,13 @@ import { createServer } from "node:http";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KEYS, KEYS_FILE, effectiveEnv, parseStored } from "./stored.mjs";
+import { createAdminGate } from "./auth.mjs";
 import { HttpError, CREATED_APP, keysView, parseKeyInput, testRequest, verdict, newestCreated, olderCreated } from "./lib.mjs";
 
 const PORT = Number(process.env.KEYS_PORT) || 8091;
 const KINO_URL = (process.env.KINO_URL || "http://kino:8096").replace(/\/+$/, "");
 const HTTP_TIMEOUT_MS = 10_000;
-const USER_CACHE_MS = 30_000;
-const CACHE_MAX = 200;
-const RATE = { windowMs: 60_000, max: 30 };
 const BODY_MAX = 8_192;
-const TOKEN = /^[A-Za-z0-9]{16,128}$/;
 
 // ---------- Storage: one JSON file, written whole, one write at a time, readable by root only ----------
 
@@ -48,48 +45,9 @@ function saveKey(id, value) {
   return writing;
 }
 
-// ---------- Who is asking: only the server's administrators ----------
+// ---------- Who is asking: only the server's administrators (auth.mjs) ----------
 
-const users = new Map();   // token → { user, until }
-
-async function admin(req) {
-  const token = req.headers["x-kino-token"];
-  if (typeof token !== "string" || !TOKEN.test(token)) throw new HttpError(401, "Connecte-toi à ton serveur Kino.");
-  const cached = users.get(token);
-  let user = cached && cached.until > Date.now() ? cached.user : null;
-  if (!user) {
-    // Unknown tokens are limited per address, so nobody can make the server check thousands of them.
-    limitRate(`ip:${req.headers["x-real-ip"] || req.socket.remoteAddress}`);
-    user = await askServer(token);
-  }
-  if (!user.admin) throw new HttpError(403, "Seuls les administrateurs règlent les clés.");
-  limitRate(user.id);
-  return { ...user, token };
-}
-
-async function askServer(token) {
-  const res = await fetch(`${KINO_URL}/Users/Me`, {
-    headers: { Authorization: `MediaBrowser Token="${token}"` },
-    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-  }).catch(() => null);
-  if (!res) throw new HttpError(503, "Le serveur Kino ne répond pas.");
-  if (res.status === 401) throw new HttpError(401, "Ta session a expiré : reconnecte-toi.");
-  if (!res.ok) throw new HttpError(503, "Le serveur Kino ne répond pas.");
-  const me = await res.json();
-  const user = { id: String(me.Id), admin: Boolean(me.Policy?.IsAdministrator) };
-  if (users.size >= CACHE_MAX) users.clear();
-  users.set(token, { user, until: Date.now() + USER_CACHE_MS });
-  return user;
-}
-
-const calls = new Map();   // userId → timestamps of the last minute
-
-function limitRate(userId) {
-  const now = Date.now();
-  const recent = (calls.get(userId) || []).filter((t) => now - t < RATE.windowMs);
-  if (recent.length >= RATE.max) throw new HttpError(429, "Trop de demandes d’un coup : attends une minute.");
-  calls.set(userId, [...recent, now]);
-}
+const admin = createAdminGate({ kinoUrl: KINO_URL, refused: "Seuls les administrateurs règlent les clés." });
 
 // ---------- Actions ----------
 

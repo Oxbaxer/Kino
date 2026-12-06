@@ -30,13 +30,13 @@ import {
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
   approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
-import { linkStack } from "./link.mjs";
+import { linkStack, vpnState } from "./link.mjs";
 import { rankSources, enoughSpace } from "./sources.mjs";
 import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
 } from "./categories.mjs";
 import {
-  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, queues, snapshotOf, moveTitle, prepareRoots,
+  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots,
 } from "./arr.mjs";
 import { createReader } from "../keys/stored.mjs";
 
@@ -215,6 +215,12 @@ async function saveSettings(next) {
 async function settingsView() {
   const free = await freeBytes().catch(() => null);
   return { ...settings, freeGb: free === null ? null : Math.floor(free / GB) };
+}
+
+/** For Administration › État du serveur: free space, Radarr and Sonarr's own problems, the VPN link. */
+async function healthDetails() {
+  const [free, radarr, sonarr, vpn] = await Promise.all([freeBytes().catch(() => null), healthOf("radarr"), healthOf("sonarr"), vpnState()]);
+  return { freeGb: free === null ? null : Math.floor(free / GB), minFreeGb: settings.minFreeGb, apps: { radarr, sonarr }, vpn };
 }
 
 function needAdmin(user) {
@@ -443,6 +449,10 @@ async function route(req, url) {
   if (req.method === "GET" && url.pathname === "/health") return { tmdb: Boolean(tmdbKey()) };
   const user = await whoIs(req);
   limitRate(user);
+  if (req.method === "GET" && url.pathname === "/health/details") {
+    needAdmin(user);
+    return healthDetails();
+  }
   if (req.method === "GET" && parts[0] === "search" && parts.length === 1) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, LIMITS.query);
     return q.length < 2 ? [] : search(q);

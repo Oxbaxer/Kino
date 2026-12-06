@@ -157,7 +157,9 @@
   /** The number on the Administration button of the top bar. */
   async function paintAdminBadge(options) {
     const count = await pendingCount(options);
-    paintCount('[data-pending-count]', count, (n) => (n ? `Administration : ${n} demande${n > 1 ? 's' : ''} en attente` : 'Administration'));
+    // The spoken name also tells the server's health news (admin/health-alert.js) when that file is there.
+    paintCount('[data-pending-count]', count, (n) => window.KinoHealthAlert?.label(n)
+      ?? (n ? `Administration : ${n} demande${n > 1 ? 's' : ''} en attente` : 'Administration'));
   }
 
   // ---------- What arrived (« Nouveau ») ----------

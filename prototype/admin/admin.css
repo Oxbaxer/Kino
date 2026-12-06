@@ -7,7 +7,7 @@
 
 /* ---------- Tones (derived from the theme) ---------- */
 
-.adm, .adm-dialog, .adm-toasts, .adm-entry {
+.adm, .adm-dialog, .adm-toasts, .adm-entry, .nav-alert {
   --adm-good: color-mix(in srgb, #2f9e5b 62%, var(--fg));
   --adm-warn: color-mix(in srgb, #d08a12 66%, var(--fg));
   --adm-bad: color-mix(in srgb, #d23b2c 66%, var(--fg));
@@ -154,6 +154,38 @@
 .adm-feature + .adm-feature { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .adm-feature-options { margin: 0 0 12px 20px; padding-left: 16px; border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); max-width: 700px; }
 .adm-feature-options[hidden] { display: none; }
+
+/* État du serveur (health.js): one line per check, its state first. */
+.adm-health-summary { margin: 0; padding: 14px 18px; border-radius: 12px; font-size: 17px; border: 1px solid var(--tone, var(--line)); background: color-mix(in srgb, var(--tone, var(--line)) 14%, transparent); }
+.adm-health-summary--ok { --tone: var(--adm-good); }
+.adm-health-summary--warn { --tone: var(--adm-warn); }
+.adm-health-summary--bad { --tone: var(--adm-bad); }
+.adm-health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-health-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; padding: 12px 0; }
+.adm-health-row + .adm-health-row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.adm-health-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.adm-health-text > span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.adm-health-link { align-self: flex-start; margin-top: 4px; color: var(--accent); font-size: 14px; font-weight: 600; }
+.adm-health-row--off .adm-health-text strong { color: var(--muted); }
+@media (max-width: 640px) { .adm-health-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+
+/* The dot on the Administration button and on « État du serveur » (health-alert.js): something new to look at. */
+.nav-alert { position: absolute; top: -2px; left: -2px; width: 12px; height: 12px; border-radius: 50%; background-color: var(--adm-warn); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+.nav-alert--bad { background-color: var(--adm-bad); }
+.adm-nav-link { position: relative; }
+.adm-nav-link .nav-alert { top: 50%; left: auto; right: 10px; margin-top: -6px; }
+
+/* Mise à jour (update.js): what is new, then the steps with copyable commands. */
+.adm-update-version { margin: 8px 0 4px; font-size: 15px; color: var(--muted); letter-spacing: .04em; }
+.adm-update-version:first-child { margin-top: 0; }
+.adm-update-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; line-height: 1.5; }
+.adm-update-command { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--line) 25%, transparent); }
+.adm-update-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.adm-backup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-backup-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.adm-backup-row:first-child { border-top: 0; padding-top: 0; }
+.adm-backup-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 560px) { .adm-backup-row { flex-direction: column; align-items: stretch; } }
 
 /* Fieldsets of the section files */
 .adm-users-group, .adm-lib-fetchers {
@@ -400,3 +432,6 @@ td.adm-col-actions .adm-btn + .adm-btn, td.adm-col-action .adm-btn + .adm-btn { 
 @media (prefers-reduced-motion: reduce) {
   .adm-spinner { animation: none; border-top-color: var(--accent); }
 }
+.adm-backup-auto-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+.adm-backup-auto-status { margin-top: 12px; }
+.adm-backup-auto-status p { margin: 0 0 6px; }

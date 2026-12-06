@@ -57,6 +57,14 @@ The keys stay in `.env` on your machine (never committed to Git) and are only gi
 container. Without them, nothing breaks: Administration › Notes tells you what is missing. Progress
 (titles rated, today's budget) is shown in the same place.
 
+## Automatic backups
+
+The `kino-backup` container asks the server for a backup every night, week or month (Administration ›
+Sauvegarde › Sauvegarde automatique; off until switched on there) and keeps only its newest few. It uses the
+server key (`KINO_API_KEY`, or the one created in Administration › Clés et services). It mounts the
+`kino-config` volume only to delete its own old files in `data/backups/`; backups made by hand are never
+removed. Settings and history live in the `kino-backup` volume.
+
 ## Update
 
 Change `KINO_SERVER_VERSION` in `.env`, then run `docker compose up -d` again.

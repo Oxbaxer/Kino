@@ -197,6 +197,18 @@ export async function snapshotOf(request, all) {
 }
 
 /** Free bytes on the library disk. */
+/** Radarr's or Sonarr's own list of problems [{ source, type, message }], or null when it does not answer. */
+export async function healthOf(service) {
+  try {
+    const list = await ask(service, "GET", "/health", undefined, 10_000);
+    return (Array.isArray(list) ? list : []).map((i) => ({
+      source: String(i?.source ?? ""), type: String(i?.type ?? ""), message: String(i?.message ?? "").slice(0, 300),
+    }));
+  } catch {
+    return null;
+  }
+}
+
 export async function freeBytes() {
   const s = await statfs(MEDIA);
   return s.bavail * s.bsize;

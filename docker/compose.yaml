@@ -91,8 +91,32 @@ services:
       - ../services/keys:/app:ro
       - kino-keys:/kino-keys
 
+  # Automatic backups, set in Administration › Sauvegarde: asks the server for one every day, week or
+  # month at night (with the server key), and removes only its own oldest ones.
+  kino-backup:
+    image: node:${KINO_BACKUP_NODE_VERSION:-24-alpine}
+    container_name: kino-backup
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    depends_on:
+      - kino
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      KINO_URL: http://kino:8096
+      KINO_API_KEY: ${KINO_API_KEY:-}
+      BACKUP_DIR: /data
+    volumes:
+      - ../services/backup:/app:ro
+      - kino-backup:/data
+      # The shared code and the keys saved in Administration › Clés et services
+      - ../services/keys:/keys:ro
+      - kino-keys:/kino-keys:ro
+      # The server's settings folder: only its data/backups/*.zip made by this service are ever deleted
+      - kino-config:/kino-config
+
 volumes:
   kino-config:
   kino-cache:
   kino-ratings:
   kino-keys:
+  kino-backup:

@@ -64,6 +64,15 @@
   const PROBE_TIMEOUT_MS = 4000;
   /** The server served with this page (kino-web, at /server), when it answers; null otherwise (demo). */
   let attachedUrl = null;
+  /** That server has never been set up: Kino's first-time setup comes before anything else. */
+  let needsSetup = false;
+
+  /** The setup is done and the owner signed in: Kino opens where they chose (setup.js « C'est prêt »). */
+  function finishSetup(hash) {
+    needsSetup = false;
+    history.replaceState(null, '', hash);
+    startServer();
+  }
 
   /** Looks for a Kino server at this page's own address: with one, Kino opens on its sign-in, never the demo. */
   async function findAttachedServer() {
@@ -74,7 +83,8 @@
     try {
       const res = await fetch(`${url}/System/Info/Public`, { signal: timeout.signal, cache: 'no-store' });
       const info = res.ok ? await res.json() : null;
-      return info && typeof info.Id === 'string' ? url : null;
+      // A brand-new server (its setup not done yet) gets Kino's own first-time setup (setup.js).
+      return info && typeof info.Id === 'string' ? { url, setup: info.StartupWizardCompleted === false } : null;
     } catch {
       return null; // no server here: the demo stays available
     } finally {
@@ -144,6 +154,10 @@
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const [name, arg] = parts;
     // With a server next to this page, whoever is not signed in sees its sign-in, not the demo.
+    if (needsSetup && attachedUrl && !S.isServer() && window.KinoSetup) {
+      window.KinoSetup.render({ serverUrl: attachedUrl, done: finishSetup });
+      return false;
+    }
     if (name === 'connect' || (attachedUrl && !S.isServer())) {
       P.renderConnect({ onSignedIn: startServer, attachedUrl });
       return false;
@@ -242,7 +256,10 @@
     navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Kino: app install unavailable', err));
   }
   // The probe also runs when signed in: a session that expires then falls back to this server's sign-in.
-  const probe = findAttachedServer().then((url) => { attachedUrl = url; });
+  const probe = findAttachedServer().then((found) => {
+    attachedUrl = found?.url || null;
+    needsSetup = Boolean(found?.setup);
+  });
   if (Server.loadSession()) startServer();
   else {
     P.renderLoading('Connexion à ton serveur…');

@@ -372,8 +372,11 @@
    */
   const api = (path, { method = 'GET', body } = {}) => request(path, { method, body });
 
+  /** A request without a session to a given server: its first-time setup (setup.js), before any account exists. */
+  const requestAt = (base, path, { method = 'GET', body } = {}) => request(path, { method, body, base, token: null });
+
   window.KinoServer = {
     loadSession, current, normalizeUrl, signIn, signOut, refreshMe, authorization, loadLibrary, loadPerson, webUrl, blurhashColor,
-    api, deviceId,
+    api, deviceId, requestAt,
   };
 })();

@@ -81,6 +81,7 @@
     document.getElementById('app').innerHTML = `${topbar(active)}${S.state.offline ? OFFLINE_BAND : ''}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
     if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
     if (featureOn('requests')) window.KinoRequests?.paintBadges().catch(() => {});
+    window.KinoHealthAlert?.paint();
   }
 
   // ---------- Dialogs ----------

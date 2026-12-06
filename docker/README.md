@@ -94,7 +94,8 @@ a VPN tunnel (gluetun, NordVPN by default), qBittorrent inside it, Prowlarr, Rad
 
 1. Fill in the « Téléchargements » part of `.env` (see `.env.example`): the VPN key, and a TMDb key.
 2. Add `compose.downloads.yaml` to `COMPOSE_FILE` in `.env`, then run `docker compose up -d`.
-3. Add your indexers in Prowlarr: http://localhost:9696. Kino links everything else at each start.
+3. Add your indexers in Administration › Sources (or in Prowlarr: http://localhost:9696). Kino links everything
+   else at each start.
 
 - qBittorrent has no access to the internet outside the VPN: if the tunnel is down, nothing is downloaded.
 - Downloads go to `Telechargements` in your media folder, then Radarr moves films to `Film` and Sonarr

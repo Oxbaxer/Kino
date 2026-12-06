@@ -135,6 +135,8 @@
 .cat-sub { margin: 4px 0 0; font-weight: 600; }
 .cat-row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; }
 .cat-row .adm-field { display: grid; gap: 6px; min-width: 200px; }
+.src-search { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; margin-bottom: 12px; }
+.src-search .adm-field { display: grid; gap: 6px; flex: 1 1 260px; }
 .cat-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 16px; }
 .cat-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .cat-check input { width: 18px; height: 18px; accent-color: var(--accent); }

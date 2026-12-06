@@ -598,21 +598,21 @@ relie entre eux **tout seul**. Pour votre information :
 - un téléchargement terminé reste partagé avec les autres pendant **2 jours**, puis il est arrêté et nettoyé
   automatiquement. Le film, lui, reste dans votre bibliothèque.
 
-#### d) Ajouter des sites de recherche (le seul réglage à faire à la main)
+#### d) Ajouter des sites de recherche (le seul réglage à faire)
 
-Kino cherche les films sur des sites que **vous** choisissez, grâce à un programme nommé **Prowlarr**.
+Kino cherche les films sur des sites que **vous** choisissez.
 
-1. Sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`** dans le navigateur.
-   *(Cette page ne s'ouvre que sur cet ordinateur, pas depuis les autres écrans : c'est voulu, pour la sécurité.)*
-2. À la première visite, Prowlarr demande de protéger sa page :
-   **Authentication Method** : choisissez **Forms (Login Page)** ; **Authentication Required** : laissez
-   **Enabled** ; choisissez un **nom d'utilisateur** et un **mot de passe** (notez-les), puis **Save**.
-3. Cliquez sur **Indexers** dans la colonne de gauche, puis sur **Add Indexer** (le **+**).
-4. Cherchez le nom du site que vous voulez utiliser, cliquez dessus, remplissez ce qu'il demande (certains sites
-   demandent votre compte sur ce site), cliquez sur **Test** (un ✓ vert doit apparaître), puis **Save**.
+1. Dans Kino, allez dans **Administration** › **Sources**.
+2. Dans « Ajouter une source », tapez le nom du site, puis cliquez sur **Ajouter**.
+3. Remplissez ce que le site demande (votre clé ou votre compte sur ce site, s'il en faut un ; un lien mène à la
+   page du site où les trouver), puis **Ajouter la source**. Kino essaie le site avant de l'ajouter.
    Recommencez pour chaque site.
 
-C'est tout : Kino transmet ces sites au reste tout seul.
+C'est tout : Kino transmet ces sites au reste tout seul. Sur la même page, vous voyez si chaque site fonctionne, et
+vous pouvez l'essayer, le désactiver un moment ou le retirer.
+
+*Les rares sites qui demandent de recopier une image pour se connecter s'ajoutent dans le programme Prowlarr :
+sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`**, puis **Indexers** › **Add Indexer**.*
 
 #### e) Utiliser les demandes
 

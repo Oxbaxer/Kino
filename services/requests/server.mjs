@@ -22,6 +22,7 @@
 //   POST /categories                  { name, kinds, rules } → folders, Radarr / Sonarr library folders
 //   PUT  /categories/order            { ids } (first matching rule wins)
 //   PUT  /categories/:id, DELETE /categories/:id
+//   /indexers…                       the download sources (Prowlarr), see indexers.mjs
 import { createServer } from "node:http";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -31,7 +32,8 @@ import {
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
   approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
-import { linkStack, vpnState } from "./link.mjs";
+import { linkStack, prowlarrClient, vpnState } from "./link.mjs";
+import { createIndexersRoute } from "./indexers.mjs";
 import { rankSources, enoughSpace } from "./sources.mjs";
 import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
@@ -466,6 +468,10 @@ async function route(req, url) {
   if (parts[0] === "news" && parts.length === 1 && req.method === "GET") return newsFor(requests, user.id, seen[user.id] || "");
   if (parts[0] === "news" && parts[1] === "seen" && parts.length === 2 && req.method === "POST") return markSeen(user);
   if (parts[0] === "categories") return categoriesRoute(req, parts, user);
+  if (parts[0] === "indexers") {
+    needAdmin(user);
+    return indexersRoute(req, parts);
+  }
   if ((parts[0] === "settings" && parts.length === 1) || (parts[0] === "requests" && parts.length === 3)) {
     return adminRoute(req, parts, url, user);
   }
@@ -501,6 +507,8 @@ const server = createServer(async (req, res) => {
     send(res, 500, { ok: false, error: "Le service des demandes a rencontré un problème. Réessaie dans un instant." });
   }
 });
+
+const indexersRoute = createIndexersRoute({ prowlarr: prowlarrClient, readJson });
 
 async function relink() {
   try { await linkStack(); } catch (err) { console.error(`link: ${err.message}`); }

@@ -90,7 +90,8 @@ browser ── kino-web (nginx) ──/requests-api/──▶ kino-requests (Nod
   numbers (news, and pending requests for an administrator) are read again every minute.
 - Keys: TMDb key and NordVPN WireGuard private key are written by the installer in docker/.env (never
   in Git). Radarr, Sonarr and Prowlarr keys are read by the service from their own config files.
-  The installer adds indexers in Prowlarr; the service links Prowlarr to Radarr and Sonarr.
+  Indexers are added in Administration › Sources (`services/requests/indexers.mjs`, Prowlarr's API, admins only;
+  Prowlarr full-syncs them to Radarr and Sonarr) or in Prowlarr itself; the service links Prowlarr to Radarr and Sonarr.
 
 ## Phases
 

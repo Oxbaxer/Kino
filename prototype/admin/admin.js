@@ -158,6 +158,8 @@
     if (current && matchMedia(NARROW).matches) current.scrollIntoView({ block: 'nearest', inline: 'center' });
     if (current && focusNavOnRender) setTimeout(() => { if (current.isConnected) current.focus({ preventScroll: true }); }, 0);
     focusNavOnRender = false;
+    // The menu is drawn anew: the number of pending requests beside « Demandes » (requests.js).
+    window.KinoRequests?.paintAdminBadge?.().catch(() => {});
     return view;
   }
 

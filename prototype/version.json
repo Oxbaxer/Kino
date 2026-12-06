@@ -5,7 +5,9 @@
       "version": "2026.12.06.2",
       "items": [
         "État du serveur : la place prise par les fichiers de lecture, et le dernier ménage fait.",
-        "Radarr, Sonarr et Prowlarr ne répondent plus qu’aux adresses de Kino : l’alerte « Allowed Hosts » disparaît après la mise à jour."
+        "Radarr, Sonarr et Prowlarr ne répondent plus qu’aux adresses de Kino : l’alerte « Allowed Hosts » disparaît après la mise à jour.",
+        "Sources : les sites de téléchargement s’ajoutent, s’essaient, se désactivent et se retirent dans Kino, sans ouvrir Prowlarr.",
+        "Le chiffre sur le bouton Administration apparaît aussi à côté de « Demandes » : on voit d’où il vient."
       ]
     },
     {

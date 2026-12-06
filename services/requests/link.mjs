@@ -62,7 +62,10 @@ function client(base, key) {
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) throw new Error(`${method} ${route}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) {
+      const text = await res.text();
+      throw Object.assign(new Error(`${method} ${route}: HTTP ${res.status} ${text.slice(0, 300)}`), { status: res.status, body: text.slice(0, 4000) });
+    }
     return res.status === 204 ? null : res.json().catch(() => null);
   };
 }
@@ -70,6 +73,11 @@ function client(base, key) {
 /** A caller of Radarr's or Sonarr's API (id: radarr | sonarr), its key read from its own config file. */
 export async function appClient(id) {
   return client(`${APPS[id].url}${APPS[id].api}`, await readKey(id));
+}
+
+/** A caller of Prowlarr's API, its key read from its own config file. */
+export async function prowlarrClient() {
+  return client(`${PROWLARR.url}${PROWLARR.api}`, await readKey("prowlarr"));
 }
 
 // ---------- qBittorrent ----------

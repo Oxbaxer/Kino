@@ -5,7 +5,8 @@
 // API: window.KinoRequests = { available, search, title, list, ask, cancel, importWishes, migrateWishes,
 //   statusOf, inLibrary, mineFor, forget, sources, approve, refuse, settings, saveSettings, pendingCount,
 //   paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges, setCategory, categories, createCategory,
-//   updateCategory, deleteCategory, orderCategories }.
+//   updateCategory, deleteCategory, orderCategories, indexers }.
+//   indexers = { list, catalog, form, add, test, setEnabled, remove }: the download sources (Prowlarr).
 (function () {
   'use strict';
 
@@ -142,6 +143,17 @@
   const deleteCategory = (id) => call('DELETE', `/categories/${encodeURIComponent(id)}`);
   const orderCategories = (ids) => call('PUT', '/categories/order', { ids });
 
+  /** The download sources (Prowlarr's indexers), for Administration › Sources de téléchargement. */
+  const indexers = Object.freeze({
+    list: () => call('GET', '/indexers'),
+    catalog: () => call('GET', '/indexers/catalog'),
+    form: (definition) => call('GET', `/indexers/catalog/${encodeURIComponent(definition)}`),
+    add: (definition, values) => call('POST', '/indexers', { definition, values }),
+    test: (id) => call('POST', `/indexers/${encodeURIComponent(id)}/test`),
+    setEnabled: (id, enabled) => call('PUT', `/indexers/${encodeURIComponent(id)}`, { enabled }),
+    remove: (id) => call('DELETE', `/indexers/${encodeURIComponent(id)}`),
+  });
+
   const settings = () => call('GET', '/settings');
   const saveSettings = (values) => call('PUT', '/settings', values);
 
@@ -154,9 +166,26 @@
     return pending.count;
   }
 
-  /** The number on the Administration button of the top bar. */
+  /** The same number beside « Demandes » in the administration's menu, so it is clear where it comes from. */
+  function paintAdminMenu(count) {
+    const link = document.querySelector('.adm-nav-link[href="#/admin/requests"]');
+    if (!link) return;
+    let badge = link.querySelector('.adm-nav-count');
+    if (!count) { badge?.remove(); link.removeAttribute('aria-label'); return; }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'nav-count adm-nav-count';
+      badge.setAttribute('aria-hidden', 'true');
+      link.append(badge);
+    }
+    badge.textContent = count > 99 ? '99+' : String(count);
+    link.setAttribute('aria-label', `Demandes : ${count} en attente`);
+  }
+
+  /** The number on the Administration button of the top bar, and beside « Demandes » in its menu. */
   async function paintAdminBadge(options) {
     const count = await pendingCount(options);
+    paintAdminMenu(count);
     // The spoken name also tells the server's health news (admin/health-alert.js) when that file is there.
     paintCount('[data-pending-count]', count, (n) => window.KinoHealthAlert?.label(n)
       ?? (n ? `Administration : ${n} demande${n > 1 ? 's' : ''} en attente` : 'Administration'));
@@ -206,6 +235,6 @@
   window.KinoRequests = {
     available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
     sources, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
-    setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories,
+    setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers,
   };
 })();

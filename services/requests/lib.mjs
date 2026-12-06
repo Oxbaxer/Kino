@@ -14,7 +14,8 @@ export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export const DEFAULT_SETTINGS = { minFreeGb: 50 };
+export const DEFAULT_SETTINGS = { minFreeGb: 50, quality: { movie: 1080, tv: 1080 }, maxMovieGb: 40 };
+const RESOLUTIONS = [720, 1080, 2160];
 
 export function loadConfig(env) {
   return {
@@ -223,11 +224,29 @@ export function refuseRequest(request, admin, reason, now) {
   return { ...request, status: "refused", reason: text(reason, REASON_MAX), refusedBy: who(admin, at), updatedAt: at };
 }
 
-/** The administrator's settings: { minFreeGb }. Throws InputError. */
+/**
+ * The administrator's settings, each one optional: { minFreeGb, quality: { movie, tv }, maxMovieGb }
+ * (resolutions 720, 1080 or 2160; maxMovieGb 0 for no limit). Throws InputError.
+ */
 export function parseSettings(body) {
-  const minFreeGb = body?.minFreeGb;
-  if (!Number.isInteger(minFreeGb) || minFreeGb < 0 || minFreeGb > 100_000) throw new InputError("Indique un nombre de Go entre 0 et 100 000.");
-  return { minFreeGb };
+  const out = {};
+  if (body?.minFreeGb !== undefined) {
+    const minFreeGb = body.minFreeGb;
+    if (!Number.isInteger(minFreeGb) || minFreeGb < 0 || minFreeGb > 100_000) throw new InputError("Indique un nombre de Go entre 0 et 100 000.");
+    out.minFreeGb = minFreeGb;
+  }
+  if (body?.quality !== undefined) {
+    const { movie, tv } = body.quality || {};
+    if (!RESOLUTIONS.includes(movie) || !RESOLUTIONS.includes(tv)) throw new InputError("Choisis 720p, 1080p ou 4K.");
+    out.quality = { movie, tv };
+  }
+  if (body?.maxMovieGb !== undefined) {
+    const maxMovieGb = body.maxMovieGb;
+    if (!Number.isInteger(maxMovieGb) || maxMovieGb < 0 || maxMovieGb > 1_000) throw new InputError("Indique une taille entre 0 et 1 000 Go.");
+    out.maxMovieGb = maxMovieGb;
+  }
+  if (!Object.keys(out).length) throw new InputError("Rien à enregistrer.");
+  return out;
 }
 
 // ---------- Follow-up: progress, availability, new episodes, news ----------

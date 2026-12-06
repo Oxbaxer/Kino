@@ -120,6 +120,10 @@ test("parseApproval keeps valid picks and refuses the rest", () => {
 test("settings and wanted seasons", () => {
   assert.deepEqual(parseSettings({ minFreeGb: 80 }), { minFreeGb: 80 });
   assert.throws(() => parseSettings({ minFreeGb: -1 }), InputError);
+  assert.deepEqual(parseSettings({ quality: { movie: 2160, tv: 1080 }, maxMovieGb: 0 }), { quality: { movie: 2160, tv: 1080 }, maxMovieGb: 0 });
+  assert.throws(() => parseSettings({ quality: { movie: 4000, tv: 1080 } }), InputError);
+  assert.throws(() => parseSettings({ maxMovieGb: 1.5 }), InputError);
+  assert.throws(() => parseSettings({}), InputError);
   assert.deepEqual(seasonsWanted({ seasons: "all" }, [0, 1, 2, 3]), [1, 2, 3]);
   assert.deepEqual(seasonsWanted({ seasons: [2, 9] }, [0, 1, 2, 3]), [2]);
 });

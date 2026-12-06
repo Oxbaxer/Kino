@@ -1,14 +1,21 @@
 // Ranks the releases Radarr / Sonarr find (GET /api/v3/release) the way Kino prefers them
-// (docs/design/requests-contract.md, Preferences): 1080p, French audio (MULTI or VF) first, enough
-// seeders, a sensible size. Pure: read by server.mjs and sources.test.mjs. No I/O here.
+// (docs/design/requests-contract.md, Preferences): the wanted quality (1080p unless the administrator chose
+// otherwise), French audio (MULTI or VF) first, enough seeders, a sensible size. Pure: read by server.mjs,
+// arr.mjs and sources.test.mjs. No I/O here.
 
 const GB = 1e9;
 const MULTI = /\bMULTI(?:[._ -]?(?:VFF|VFQ|VF2|VFI|TRUEFRENCH|FRENCH))?\b/i;
 const FRENCH = /\b(?:TRUEFRENCH|VFF|VFQ|VFI|VF2|VF|FRENCH)\b/i;
 const SUBBED = /\bVOSTFR\b/i;
 const BAD_SOURCE = /^(?:CAM|TELESYNC|TELECINE|WORKPRINT|REGIONAL|DVDSCR)/i;
+// Points for each resolution, by the quality the administrator wants (Administration › Demandes).
+const RESOLUTION_SCORE = {
+  720: { 720: 40, 1080: 25, 2160: 0 },
+  1080: { 1080: 40, 720: 20, 2160: 15 },
+  2160: { 2160: 40, 1080: 30, 720: 10 },
+};
+export const DEFAULT_PREFS = Object.freeze({ resolution: 1080, maxGb: 40 });
 const SCORE = {
-  resolution: { 2160: 15, 1080: 40, 720: 20 },
   audio: { MULTI: 35, VF: 30, VOSTFR: 5, VO: 0 },
   noSeeders: -50,
   seedersMax: 25,
@@ -18,7 +25,7 @@ const SCORE = {
   tooBig: -15,
   seasonPack: 10,
 };
-const MOVIE_SIZE = { min: 0.7 * GB, max: 40 * GB };
+const MOVIE_MIN = 0.7 * GB;
 
 /** MULTI (French and original), VF (French only), VOSTFR (original, French subtitles) or VO. */
 export function audioOf(release) {
@@ -53,23 +60,27 @@ function rejectionText(reason) {
   return text;
 }
 
-/** The score of one release: higher is better. */
-export function scoreOf(release, kind) {
+/**
+ * The score of one release: higher is better.
+ * @param {{ resolution: 720|1080|2160, maxGb: number }} prefs maxGb: a film above it loses points (0: no limit)
+ */
+export function scoreOf(release, kind, prefs = DEFAULT_PREFS) {
   const resolution = resolutionOf(release);
   const seeders = Math.max(0, Number(release.seeders) || 0);
   const size = Number(release.size) || 0;
-  let score = (SCORE.resolution[resolution] || 0) + SCORE.audio[audioOf(release)];
+  const points = RESOLUTION_SCORE[prefs.resolution] || RESOLUTION_SCORE[DEFAULT_PREFS.resolution];
+  let score = (points[resolution] || 0) + SCORE.audio[audioOf(release)];
   score += seeders === 0 ? SCORE.noSeeders : Math.min(SCORE.seedersMax, 8 * Math.log10(seeders + 1));
   if (BAD_SOURCE.test(String(release.quality?.quality?.name || ""))) score += SCORE.badSource;
   if (release.rejected) score += SCORE.rejected;
-  if (kind === "movie" && size && size < MOVIE_SIZE.min) score += SCORE.tooSmall;
-  if (kind === "movie" && size > MOVIE_SIZE.max) score += SCORE.tooBig;
+  if (kind === "movie" && size && size < MOVIE_MIN) score += SCORE.tooSmall;
+  if (kind === "movie" && prefs.maxGb > 0 && size > prefs.maxGb * GB) score += SCORE.tooBig;
   if (kind === "tv" && release.fullSeason) score += SCORE.seasonPack;
   return Math.round(score * 10) / 10;
 }
 
 /** One release as the administrator sees it, with a short French « why ». */
-export function toSource(release, kind) {
+export function toSource(release, kind, prefs = DEFAULT_PREFS) {
   const resolution = resolutionOf(release);
   const audio = audioOf(release);
   const seeders = Math.max(0, Number(release.seeders) || 0);
@@ -87,7 +98,7 @@ export function toSource(release, kind) {
     fullSeason: Boolean(release.fullSeason),
     rejected: Boolean(release.rejected),
     rejections: (release.rejections || []).slice(0, 2).map(rejectionText),
-    score: scoreOf(release, kind),
+    score: scoreOf(release, kind, prefs),
     why: [
       qualityText(release, resolution),
       audio,
@@ -99,14 +110,46 @@ export function toSource(release, kind) {
 }
 
 /** Torrent releases only (Kino has no Usenet client), best first. */
-export function rankSources(releases, kind) {
+export function rankSources(releases, kind, prefs = DEFAULT_PREFS) {
   return (Array.isArray(releases) ? releases : [])
     .filter((r) => r && r.guid && (r.protocol === undefined || r.protocol === "torrent"))
-    .map((r) => toSource(r, kind))
+    .map((r) => toSource(r, kind, prefs))
     .sort((a, b) => b.score - a.score || b.seeders - a.seeders);
 }
 
 /** Whether `need` bytes fit and still leave the minimum free space. */
 export function enoughSpace(freeBytes, needBytes, minFreeGb) {
   return freeBytes - needBytes >= minFreeGb * GB;
+}
+
+const KINO_4K = "Kino 4K ou 1080p";
+// A whole Blu-ray disc or raw capture: not a file the server plays as it is.
+const UNPLAYABLE = /br-?disk|raw-?hd/i;
+const nameOfItem = (item) => String(item?.name || item?.quality?.name || "");
+const resolutionOfItem = (item) => Number(item?.quality?.resolution ?? item?.items?.[0]?.quality?.resolution) || 0;
+
+/**
+ * The quality profile of Radarr / Sonarr for the wanted resolution: their own « HD-720p » or « HD-1080p »,
+ * or, for 4K, Kino's own profile (4K, or 1080p when there is no 4K) to create from their « Ultra-HD ».
+ * @returns {{ id: number } | { create: object } | null}
+ */
+export function profilePlan(profiles, resolution) {
+  const list = Array.isArray(profiles) ? profiles : [];
+  const byName = (re) => list.find((p) => re.test(String(p.name || "")));
+  if (resolution === 2160) {
+    const mine = list.find((p) => p.name === KINO_4K);
+    if (mine) return { id: mine.id };
+    const base = byName(/ultra/i);
+    if (base) {
+      const items = base.items.map((i) => {
+        const allowed = [1080, 2160].includes(resolutionOfItem(i)) && !UNPLAYABLE.test(nameOfItem(i));
+        return { ...i, allowed, items: (i.items || []).map((x) => ({ ...x, allowed })) };
+      });
+      const { id: _drop, ...rest } = base;
+      return { create: { ...rest, name: KINO_4K, upgradeAllowed: false, items } };
+    }
+  }
+  const wanted = resolution === 720 ? byName(/^HD-720p$/i) : byName(/^HD-1080p$/i);
+  const chosen = wanted || byName(/1080p/i) || list[0];
+  return chosen ? { id: chosen.id } : null;
 }

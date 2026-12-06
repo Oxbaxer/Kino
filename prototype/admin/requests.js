@@ -168,6 +168,30 @@
     });
   }
 
+  const RESOLUTIONS = [
+    { value: 720, label: '720p : léger' },
+    { value: 1080, label: '1080p : le bon équilibre (conseillé)' },
+    { value: 2160, label: '4K quand elle existe, sinon 1080p' },
+  ];
+  const MAX_SIZES = [10, 20, 40, 60, 100, 0].map((n) => ({ value: n, label: n ? `${n} Go` : 'Pas de limite' }));
+
+  /** The wanted quality: it orders the sources Kino proposes, and is what Sonarr looks for by itself. */
+  function qualityHTML() {
+    const u = ui();
+    const s = state.settings;
+    if (!s?.quality) return '';
+    return u.card({
+      title: 'Qualité voulue',
+      intro: 'Kino propose d’abord les sources de cette qualité. Pour une série, c’est aussi celle que Sonarr cherche tout seul pour les épisodes suivants. Les titres déjà ajoutés gardent leur qualité.',
+      body: `${u.select({ id: 'quality-movie', label: 'Films', value: s.quality.movie, options: RESOLUTIONS,
+          hint: 'Pour un film, compte environ 2 à 4 Go en 720p, 5 à 15 Go en 1080p, 15 à 60 Go en 4K.' })}
+        ${u.select({ id: 'quality-tv', label: 'Séries', value: s.quality.tv, options: RESOLUTIONS })}
+        ${u.select({ id: 'max-movie-gb', label: 'Taille maximale d’un film', value: s.maxMovieGb, options: MAX_SIZES,
+          hint: 'Un film plus gros est proposé en dernier : tu peux toujours le choisir toi-même.' })}
+        <div class="req-adm-actions">${u.button({ label: 'Enregistrer', action: 'save-quality' })}</div>`,
+    });
+  }
+
   function draw(view) {
     const u = ui();
     const waiting = state.items.filter((r) => r.status === 'pending');
@@ -178,7 +202,7 @@
         body: waiting.length ? `<ul class="req-adm-list">${waiting.map(itemHTML).join('')}</ul>`
           : u.empty({ title: 'Aucune demande en attente', text: 'Quand un profil demande un film ou une série, la demande arrive ici.' }),
       })
-      + recentHTML(state.items) + settingsHTML();
+      + recentHTML(state.items) + qualityHTML() + settingsHTML();
   }
 
   function redraw(view, id) {
@@ -250,11 +274,25 @@
     }
   }
 
+  async function saveQuality(view) {
+    const pick = (id) => Number(view.querySelector(`#${id}`)?.value);
+    try {
+      state.settings = await R.saveSettings({ quality: { movie: pick('quality-movie'), tv: pick('quality-tv') }, maxMovieGb: pick('max-movie-gb') });
+      // Sources already shown were ranked with the old choice.
+      state.open = new Map();
+      ui().toast('Qualité voulue enregistrée.', 'good');
+      draw(view);
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
+  }
+
   function onClick(view, e) {
     const btn = e.target.closest('[data-adm-action]');
     if (!btn) return;
     const action = btn.dataset.admAction;
     if (action === 'save-space') return saveSpace(view);
+    if (action === 'save-quality') return saveQuality(view);
     const id = btn.closest('.req-adm-item')?.dataset.id;
     if (!id) return;
     const panel = state.open.get(id) || blankPanel();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { audioOf, resolutionOf, rankSources, toSource, enoughSpace } from "./sources.mjs";
+import { audioOf, resolutionOf, rankSources, toSource, enoughSpace, profilePlan } from "./sources.mjs";
 
 const GB = 1e9;
 const release = (over) => ({
@@ -59,4 +59,39 @@ test("names a quality without resolution, and translates Radarr's usual reasons"
   }), "movie");
   assert.match(source.why, /^DVD · VOSTFR/);
   assert.deepEqual(source.rejections, ["qualité hors du profil Radarr / Sonarr", "langue différente de celle du profil Radarr / Sonarr"]);
+});
+
+test("the wanted quality comes first: 4K when asked, 720p when space matters", () => {
+  const list = [
+    release({ title: "Film.MULTi.720p", quality: { quality: { resolution: 720 } }, size: 3 * GB }),
+    release({ title: "Film.MULTi.1080p" }),
+    release({ title: "Film.MULTi.2160p", quality: { quality: { resolution: 2160 } }, size: 30 * GB }),
+  ];
+  assert.equal(rankSources(list, "movie")[0].title, "Film.MULTi.1080p");
+  assert.equal(rankSources(list, "movie", { resolution: 2160, maxGb: 80 })[0].title, "Film.MULTi.2160p");
+  assert.equal(rankSources(list, "movie", { resolution: 720, maxGb: 40 })[0].title, "Film.MULTi.720p");
+});
+
+test("a film above the chosen size loses its place, unless there is no limit", () => {
+  const list = [
+    release({ title: "Film.MULTi.2160p.REMUX", quality: { quality: { resolution: 2160 } }, size: 60 * GB }),
+    release({ title: "Film.MULTi.2160p.WEB", quality: { quality: { resolution: 2160 } }, size: 15 * GB, seeders: 20 }),
+  ];
+  assert.equal(rankSources(list, "movie", { resolution: 2160, maxGb: 40 })[0].title, "Film.MULTi.2160p.WEB");
+  assert.equal(rankSources(list, "movie", { resolution: 2160, maxGb: 0 })[0].title, "Film.MULTi.2160p.REMUX");
+});
+
+test("the quality profile: theirs for 720p and 1080p, Kino's own 4K-or-1080p made from Ultra-HD", () => {
+  const q = (name, resolution, allowed = false) => ({ quality: { name, resolution }, allowed, items: [] });
+  const ultra = { id: 5, name: "Ultra-HD", cutoff: 31, items: [q("HDTV-720p", 720), { id: 1002, name: "WEB 1080p", allowed: false, items: [q("WEBDL-1080p", 1080)] }, q("Bluray-2160p", 2160, true), q("BR-DISK", 1080)] };
+  const profiles = [{ id: 1, name: "Any" }, { id: 3, name: "HD-720p" }, { id: 4, name: "HD-1080p" }, ultra];
+  assert.deepEqual(profilePlan(profiles, 720), { id: 3 });
+  assert.deepEqual(profilePlan(profiles, 1080), { id: 4 });
+  const made = profilePlan(profiles, 2160).create;
+  assert.equal(made.name, "Kino 4K ou 1080p");
+  assert.equal(made.id, undefined);
+  assert.deepEqual(made.items.map((i) => i.allowed), [false, true, true, false]);
+  assert.deepEqual(profilePlan([...profiles, { id: 9, name: "Kino 4K ou 1080p" }], 2160), { id: 9 });
+  assert.deepEqual(profilePlan([{ id: 1, name: "Any" }], 2160), { id: 1 });
+  assert.equal(profilePlan([], 1080), null);
 });

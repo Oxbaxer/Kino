@@ -17,7 +17,7 @@
 //   POST /requests/:id/refuse         { reason }
 //   PUT  /requests/:id/category       { category } (a pending request)
 //   GET  /health/details              free space, Radarr / Sonarr problems, VPN (État du serveur)
-//   GET  /settings, PUT /settings     { minFreeGb } (and the free space now, read only)
+//   GET  /settings, PUT /settings     { minFreeGb, quality: { movie, tv }, maxMovieGb } (and the free space now)
 //   GET  /categories                  every category (with its folders) and TMDb genres
 //   POST /categories                  { name, kinds, rules } → folders, Radarr / Sonarr library folders
 //   PUT  /categories/order            { ids } (first matching rule wins)
@@ -251,7 +251,7 @@ async function arrOf(request) {
   if (request.kind === "tv" && !request.tvdbId) {
     current = { ...request, tvdbId: (await details("tv", request.tmdbId)).tvdbId };
   }
-  const arr = await ensureTitle(current, rootFor(categoryOf(request, categories), request.kind));
+  const arr = await ensureTitle(current, rootFor(categoryOf(request, categories), request.kind), settings.quality[request.kind]);
   await update(request.id, (r) => ({ ...r, tvdbId: current.tvdbId ?? r.tvdbId ?? null, arr }));
   return arr;
 }
@@ -267,7 +267,8 @@ async function sourcesOf(request, seasonParam) {
   const key = `${request.id}:${season}`;
   const cached = found.get(key);
   if (cached && cached.until > Date.now()) return { seasons, season, sources: cached.sources };
-  const sources = rankSources(await releasesFor(arr, season), request.kind)
+  const prefs = { resolution: settings.quality[request.kind], maxGb: settings.maxMovieGb };
+  const sources = rankSources(await releasesFor(arr, season), request.kind, prefs)
     .map((s) => (season === null ? s : { ...s, season }));
   if (found.size >= CACHE_MAX) found.clear();
   found.set(key, { sources, until: Date.now() + SOURCES_CACHE_MS });
@@ -304,7 +305,11 @@ async function adminRoute(req, parts, url, user) {
   needAdmin(user);
   if (parts[0] === "settings") {
     if (req.method === "GET") return settingsView();
-    if (req.method === "PUT") { await saveSettings({ ...settings, ...parseSettings(await readJson(req)) }); return settingsView(); }
+    if (req.method === "PUT") {
+      await saveSettings({ ...settings, ...parseSettings(await readJson(req)) });
+      found.clear();   // the sources already found are ranked again with the new quality
+      return settingsView();
+    }
   }
   const request = findRequest(parts[1]);
   if (req.method === "GET" && parts[2] === "sources") {

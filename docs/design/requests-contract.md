@@ -49,8 +49,12 @@ The administrator's own requests skip the queue and open the choice of source at
 
 ## Preferences
 
-1080p, French audio (VF or MULTI) first, VO kept when the file has both. One default in the admin
-settings, changeable per request when approving.
+French audio (VF or MULTI) first, VO kept when the file has both. The wanted quality is set in Administration ›
+Demandes › « Qualité voulue », for films and series apart (`settings.quality`: 720, 1080 by default, or 2160 =
+« 4K, sinon 1080p »), with a largest film size (`maxMovieGb`, 40 by default, 0 for none). It orders the sources
+and picks the quality profile of a new title: Radarr's / Sonarr's own « HD-720p » or « HD-1080p », or Kino's
+« Kino 4K ou 1080p » made once from their « Ultra-HD » (no BR-DISK / Raw-HD). The administrator can always pick
+another source when approving.
 
 ## Architecture
 
@@ -70,7 +74,7 @@ browser ── kino-web (nginx) ──/requests-api/──▶ kino-requests (Nod
 - **Radarr / Sonarr** get the title, with the category's root folder, **unmonitored** the first time the
   admin opens its sources, so nothing downloads before « Valider »; the service lists the releases
   (`GET /api/v3/release`, a series one season at a time) and ranks them (services/requests/sources.mjs:
-  1080p, MULTI / VF, seeders, size; torrents only). « Valider » monitors the film or the seasons asked
+  wanted quality, MULTI / VF, seeders, size; torrents only). « Valider » monitors the film or the seasons asked
   (« all » also monitors new episodes), grabs the chosen sources (`POST /api/v3/release`) and starts a
   search for what has none. A refusal removes the title again if Kino added it. Sonarr files episodes
   in `Saison NN` folders itself.

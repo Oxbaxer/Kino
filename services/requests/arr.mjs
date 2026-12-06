@@ -6,10 +6,10 @@ import { chmod, mkdir, statfs } from "node:fs/promises";
 import path from "node:path";
 import { appClient } from "./link.mjs";
 import { HttpError, seasonsWanted } from "./lib.mjs";
+import { profilePlan } from "./sources.mjs";
 
 const SEARCH_TIMEOUT_MS = 150_000;   // a release search asks every indexer
 const GRAB_TIMEOUT_MS = 60_000;
-const PREFERRED_PROFILE = /1080p/i;
 const NAMES = { radarr: "Radarr", sonarr: "Sonarr" };
 const MEDIA = "/media";
 
@@ -28,20 +28,21 @@ async function ask(service, method, route, body, timeoutMs) {
   }
 }
 
-async function profileId(service) {
-  const profiles = await ask(service, "GET", "/qualityprofile");
-  const chosen = profiles.find((p) => PREFERRED_PROFILE.test(p.name)) || profiles[0];
-  if (!chosen) throw new HttpError(502, `${NAMES[service]} n’a aucun profil de qualité.`);
-  return chosen.id;
+/** The quality profile for the wanted resolution (Administration › Demandes), Kino's 4K one made when missing. */
+async function profileId(service, resolution) {
+  const plan = profilePlan(await ask(service, "GET", "/qualityprofile"), resolution);
+  if (!plan) throw new HttpError(502, `${NAMES[service]} n’a aucun profil de qualité.`);
+  if (plan.id !== undefined) return plan.id;
+  return (await ask(service, "POST", "/qualityprofile", plan.create)).id;
 }
 
-async function ensureMovie(request, root) {
+async function ensureMovie(request, root, resolution) {
   const found = await ask("radarr", "GET", `/movie?tmdbId=${request.tmdbId}`);
   if (found?.length) return { service: "radarr", id: found[0].id, added: false };
   const lookup = await ask("radarr", "GET", `/movie/lookup/tmdb?tmdbId=${request.tmdbId}`);
   const made = await ask("radarr", "POST", "/movie", {
     ...lookup,
-    qualityProfileId: await profileId("radarr"),
+    qualityProfileId: await profileId("radarr", resolution),
     rootFolderPath: root,
     monitored: false,
     minimumAvailability: "released",
@@ -50,7 +51,7 @@ async function ensureMovie(request, root) {
   return { service: "radarr", id: made.id, added: true };
 }
 
-async function ensureSeries(request, root) {
+async function ensureSeries(request, root, resolution) {
   if (!request.tvdbId) throw new HttpError(409, "TMDb ne connaît pas l’identifiant TheTVDB de cette série : Sonarr ne peut pas la trouver.");
   const found = await ask("sonarr", "GET", `/series?tvdbId=${request.tvdbId}`);
   if (found?.length) return { service: "sonarr", id: found[0].id, added: false };
@@ -58,7 +59,7 @@ async function ensureSeries(request, root) {
   if (!lookup) throw new HttpError(404, "Sonarr ne trouve pas cette série.");
   const made = await ask("sonarr", "POST", "/series", {
     ...lookup,
-    qualityProfileId: await profileId("sonarr"),
+    qualityProfileId: await profileId("sonarr", resolution),
     rootFolderPath: root,
     seasonFolder: true,
     monitored: false,
@@ -69,9 +70,12 @@ async function ensureSeries(request, root) {
   return { service: "sonarr", id: made.id, added: true };
 }
 
-/** The title in Radarr / Sonarr, added unmonitored in `root` when missing: { service, id, added }. */
-export function ensureTitle(request, root) {
-  return request.kind === "movie" ? ensureMovie(request, root) : ensureSeries(request, root);
+/**
+ * The title in Radarr / Sonarr, added unmonitored in `root` when missing: { service, id, added }.
+ * A new title gets the quality profile of `resolution` (720, 1080 or 2160); one already there keeps its own.
+ */
+export function ensureTitle(request, root, resolution) {
+  return request.kind === "movie" ? ensureMovie(request, root, resolution) : ensureSeries(request, root, resolution);
 }
 
 const trimSlash = (p) => String(p || "").replace(/\/+$/, "");

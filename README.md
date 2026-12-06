@@ -623,6 +623,8 @@ sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`**, puis **Indexers** 
   **Administration** › **Demandes** et ouvrez la demande : Kino propose les sources trouvées, **la meilleure en
   premier**, avec la langue (VF, VOSTFR…) et la qualité expliquées en français. Choisissez-en une et validez,
   ou refusez avec un petit mot pour la personne.
+- **Téléchargements :** **Administration** › **Téléchargements** montre ce qui se télécharge (progression, vitesse,
+  temps restant), avec **Pause**, **Reprendre** et **Retirer**, et les films terminés encore partagés.
 - **Catégories :** dans **Administration** › **Catégories**, vous pouvez créer vos propres rayons, par exemple
   « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
   qui correspondent.

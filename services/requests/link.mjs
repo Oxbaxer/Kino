@@ -82,6 +82,21 @@ export async function prowlarrClient() {
 
 // ---------- qBittorrent ----------
 
+/**
+ * Calls qBittorrent's Web API (no password inside Docker: see QBIT_CONF). A form body makes it a POST.
+ * @returns {Promise<any>} parsed JSON, or the text (« Ok. ») when it is not JSON
+ */
+export async function qbitCall(route, form) {
+  const res = await fetch(`http://${QBIT.host}:${QBIT.port}/api/v2${route}`, {
+    method: form ? "POST" : "GET",
+    body: form ? new URLSearchParams(form) : undefined,
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  });
+  if (!res.ok) throw Object.assign(new Error(`qBittorrent ${route}: HTTP ${res.status}`), { status: res.status });
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return text; }
+}
+
 const QBIT_CONF = `[BitTorrent]
 Session\\DefaultSavePath=${DOWNLOADS}
 Session\\TempPathEnabled=true

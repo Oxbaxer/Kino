@@ -23,6 +23,7 @@
 //   PUT  /categories/order            { ids } (first matching rule wins)
 //   PUT  /categories/:id, DELETE /categories/:id
 //   /indexers…                       the download sources (Prowlarr), see indexers.mjs
+//   /downloads…                      the downloads under way and shared (qBittorrent), see downloads.mjs
 import { createServer } from "node:http";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -32,8 +33,9 @@ import {
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
   approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
-import { linkStack, prowlarrClient, vpnState } from "./link.mjs";
+import { appClient, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
+import { createDownloadsRoute } from "./downloads.mjs";
 import { rankSources, enoughSpace } from "./sources.mjs";
 import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
@@ -477,6 +479,10 @@ async function route(req, url) {
     needAdmin(user);
     return indexersRoute(req, parts);
   }
+  if (parts[0] === "downloads") {
+    needAdmin(user);
+    return downloadsRoute(req, parts);
+  }
   if ((parts[0] === "settings" && parts.length === 1) || (parts[0] === "requests" && parts.length === 3)) {
     return adminRoute(req, parts, url, user);
   }
@@ -514,6 +520,7 @@ const server = createServer(async (req, res) => {
 });
 
 const indexersRoute = createIndexersRoute({ prowlarr: prowlarrClient, readJson });
+const downloadsRoute = createDownloadsRoute({ qbit: qbitCall, app: appClient, vpn: vpnState });
 
 async function relink() {
   try { await linkStack(); } catch (err) { console.error(`link: ${err.message}`); }

@@ -137,6 +137,10 @@
 .cat-row .adm-field { display: grid; gap: 6px; min-width: 200px; }
 .src-search { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; margin-bottom: 12px; }
 .src-search .adm-field { display: grid; gap: 6px; flex: 1 1 260px; }
+.dl-main { flex: 1 1 320px; min-width: 0; }
+.dl-progress { width: 100%; height: 8px; margin: 8px 0 2px; accent-color: var(--accent); }
+.dl-release { overflow-wrap: anywhere; }
+.dl-problem { color: var(--adm-warn, #e0a030); }
 .cat-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 16px; }
 .cat-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .cat-check input { width: 18px; height: 18px; accent-color: var(--accent); }

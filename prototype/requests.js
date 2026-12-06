@@ -5,8 +5,9 @@
 // API: window.KinoRequests = { available, search, title, list, ask, cancel, importWishes, migrateWishes,
 //   statusOf, inLibrary, mineFor, forget, sources, approve, refuse, settings, saveSettings, pendingCount,
 //   paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges, setCategory, categories, createCategory,
-//   updateCategory, deleteCategory, orderCategories, indexers }.
+//   updateCategory, deleteCategory, orderCategories, indexers, downloads }.
 //   indexers = { list, catalog, form, add, test, setEnabled, remove }: the download sources (Prowlarr).
+//   downloads = { list, pause, resume, remove }: the downloads under way and shared (qBittorrent).
 (function () {
   'use strict';
 
@@ -154,6 +155,14 @@
     remove: (id) => call('DELETE', `/indexers/${encodeURIComponent(id)}`),
   });
 
+  /** The downloads under way and the finished ones still shared, for Administration › Téléchargements. */
+  const downloads = Object.freeze({
+    list: () => call('GET', '/downloads'),
+    pause: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/pause`),
+    resume: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/resume`),
+    remove: (id) => call('DELETE', `/downloads/${encodeURIComponent(id)}`),
+  });
+
   const settings = () => call('GET', '/settings');
   const saveSettings = (values) => call('PUT', '/settings', values);
 
@@ -235,6 +244,6 @@
   window.KinoRequests = {
     available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
     sources, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
-    setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers,
+    setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers, downloads,
   };
 })();

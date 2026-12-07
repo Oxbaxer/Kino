@@ -1,6 +1,14 @@
 {
-  "version": "2026.12.06.3",
+  "version": "2026.12.06.4",
   "history": [
+    {
+      "version": "2026.12.06.4",
+      "items": [
+        "Lecture : choisis dans Administration › Lecture et conversion la qualité maximale que reçoit chaque lecteur (originale, 1080p ou 720p).",
+        "Lecteur : le menu Qualité dit ce que donne « Auto » pour le film (par exemple « Auto · 4K », l'image d'origine) et ne propose plus de qualité au-dessus du fichier.",
+        "Mise à jour : un bouton « Mettre à jour les programmes » va chercher les dernières versions de qBittorrent, Prowlarr, Radarr, Sonarr, du VPN… même quand Kino est déjà à jour."
+      ]
+    },
     {
       "version": "2026.12.06.3",
       "items": [

@@ -105,14 +105,39 @@
     });
   }
 
+  /** The most any player gets (features.js option playMaxQuality), at home and away. */
+  function maxQualityCard(ui) {
+    const F = window.KinoFeatures;
+    const o = F.OPTIONS.playMaxQuality;
+    return ui.card({
+      title: 'Qualité maximale de lecture',
+      intro: 'L’image la plus fine que reçoit chaque lecteur (navigateur, téléphone, télé), chez toi comme à l’extérieur. Au-dessus, le serveur réduit l’image pendant la lecture.',
+      body: ui.select({
+        id: 'playMaxQuality', label: o.label, value: F.option('playMaxQuality'),
+        options: o.choices.map(([value, label]) => ({ value, label })),
+        hint: '1080p soulage la carte graphique et la connexion, et suffit sur un écran qui n’est pas 4K. Le débit hors de la maison se règle dans Général.',
+      }),
+    });
+  }
+
   async function loadPlayback(api) {
-    const [enc, info] = await Promise.all([api(PATH), api('/System/Info').catch(() => null)]);
+    const [enc, info] = await Promise.all([api(PATH), api('/System/Info').catch(() => null), window.KinoFeatures.load()]);
     return { enc, info };
   }
 
   function playbackBody(ui, { enc, info }) {
-    return accelerationCard(ui, enc) + decodingCard(ui, enc) + encodingCard(ui, enc)
+    return maxQualityCard(ui) + accelerationCard(ui, enc) + decodingCard(ui, enc) + encodingCard(ui, enc)
       + hdrCard(ui, enc) + transcodingCard(ui, enc, info);
+  }
+
+  /** Saves the maximum quality with Kino's other settings (the server's branding, features.js). */
+  async function saveMaxQuality(api, values) {
+    const F = window.KinoFeatures;
+    if (values.playMaxQuality === F.option('playMaxQuality')) return;
+    const branding = (await api('/Branding/Configuration')) || {};
+    const settings = F.clean({ ...F.all(), playMaxQuality: values.playMaxQuality });
+    await api('/System/Configuration/branding', { method: 'POST', body: { ...branding, CustomCss: F.writeIntoCss(branding.CustomCss, settings) } });
+    F.use(settings);
   }
 
   // Codecs this form does not know about are kept as they are.
@@ -166,6 +191,7 @@
       load: loadPlayback,
       body: playbackBody,
       apply: applyPlayback,
+      alsoSave: saveMaxQuality,
       enhance: syncHardwareCards,
     }),
   });

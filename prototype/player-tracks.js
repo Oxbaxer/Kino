@@ -22,6 +22,34 @@
     { mbit: 1.5, name: 'Économie', short: 'Éco', detail: 'Petit écran ou connexion faible · 1,5 Mbit/s' },
   ]);
 
+  /** The file's picture in words, from its width (a wide film is less tall): « 4K », « 1080p », « 720p », « SD ». */
+  function pictureLabel(width) {
+    const w = Number(width) || 0;
+    if (!w) return '';
+    if (w >= 3000) return '4K';
+    if (w >= 1800) return '1080p';
+    return w >= 1200 ? '720p' : 'SD';
+  }
+
+  /**
+   * The qualities as the menu shows them for one film: « Auto » names the file's own picture (« Auto · 4K »),
+   * and a lower choice is kept only when it is below what Auto gives (no « 1080p » for a 720p file). With the
+   * owner's limit (admin « Qualité maximale de lecture »), Auto gives at most that.
+   * @param {number} sourceWidth @param {number} [maxWidth] the owner's limit, 0 for none
+   */
+  function qualitiesFor(sourceWidth, maxWidth = 0) {
+    const source = Number(sourceWidth) || 0;
+    const limited = maxWidth > 0 && (!source || source > maxWidth);
+    const picture = pictureLabel(limited ? maxWidth : source);
+    const height = { '4K': 2160, '1080p': 1080, '720p': 720, SD: 480 }[picture] || Infinity;
+    const heights = { 10: 1080, 4: 720, 1.5: 0 };
+    const detail = limited ? `Jusqu’à ${picture} (la limite choisie par l’administrateur), quand la connexion le permet`
+      : `L’image d’origine (${picture}), quand la connexion le permet`;
+    return QUALITIES
+      .filter((q) => !q.mbit || heights[q.mbit] < height)
+      .map((q) => (q.mbit || !picture ? q : { ...q, short: `Auto · ${picture}`, detail }));
+  }
+
   /** The quality offered for `mbit`; Auto when it is not one of them. */
   function qualityOf(mbit) {
     return QUALITIES.find((q) => q.mbit === mbit) || QUALITIES[0];
@@ -134,6 +162,6 @@
   }
 
   window.KinoPlayerTracks = {
-    QUALITIES, qualityOf, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+    QUALITIES, qualityOf, pictureLabel, qualitiesFor, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
   };
 })();

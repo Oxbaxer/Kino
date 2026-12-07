@@ -12,6 +12,8 @@
   const TICKS_PER_SECOND = 10000000; // 1 tick = 100 ns
   const DEFAULT_MAX_BITRATE = 120000000;
   const STEREO = 2;
+  // The owner's « Qualité maximale de lecture » (features.js playMaxQuality) as a picture width.
+  const MAX_WIDTHS = { 1080: 1920, 720: 1280 };
   const SURROUND = 6;
 
   const HLS_VERSION = '1.7.4';
@@ -131,11 +133,19 @@
 
   // ---------- Device profile ----------
 
-  function codecProfiles(caps) {
+  /** The widest picture the owner lets players get (admin « Lecture et conversion »); 0 for no limit. */
+  function allowedWidth() {
+    return MAX_WIDTHS[window.KinoFeatures?.option?.('playMaxQuality')] || 0;
+  }
+
+  /** A wider film is converted (scaled down) by the server; a narrower one plays as it is. */
+  const widthLimit = (maxWidth) => (maxWidth ? [{ Condition: 'LessThanEqual', Property: 'Width', Value: String(maxWidth), IsRequired: false }] : []);
+
+  function codecProfiles(caps, maxWidth = 0) {
     const hdrRanges = caps.hdr ? 'SDR|HDR10|HDR10Plus|HLG' : 'SDR';
     const range = (codec, value) => ({
       Type: 'Video', Codec: codec,
-      Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: value, IsRequired: false }],
+      Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: value, IsRequired: false }, ...widthLimit(maxWidth)],
     });
     return [
       {
@@ -145,6 +155,7 @@
           { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false },
           { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '52', IsRequired: false },
           { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
+          ...widthLimit(maxWidth),
         ],
       },
       range('hevc', hdrRanges), range('vp9', hdrRanges), range('av1', hdrRanges),
@@ -164,7 +175,7 @@
   }
 
   /** A DeviceProfile for a modern desktop or Android Chrome browser. */
-  function deviceProfile(maxBitrate) {
+  function deviceProfile(maxBitrate, maxWidth = 0) {
     const caps = capabilities();
     const maxChannels = caps.ac3 || caps.eac3 ? SURROUND : STEREO;
     const mp4Video = ['h264', ...(caps.hevc ? ['hevc'] : []), ...(caps.vp9 ? ['vp9'] : []), ...(caps.av1 ? ['av1'] : [])];
@@ -180,7 +191,7 @@
       ],
       TranscodingProfiles: transcodingProfiles(caps, maxChannels),
       ContainerProfiles: [],
-      CodecProfiles: codecProfiles(caps),
+      CodecProfiles: codecProfiles(caps, maxWidth),
       SubtitleProfiles: [
         { Format: 'vtt', Method: 'External' },
         ...IMAGE_SUBTITLES.map((format) => ({ Format: format, Method: 'Encode' })),
@@ -192,7 +203,8 @@
    * A DeviceProfile for a Chromecast or a Google TV (Default Media Receiver). What every model plays:
    * H.264 up to 1080p in SDR, AAC / MP3 / Opus / FLAC sound; anything else is converted by the server (HLS).
    */
-  function castProfile(maxBitrate) {
+  function castProfile(maxBitrate, maxWidth = 0) {
+    const width = Math.min(1920, maxWidth || 1920);
     return {
       Name: `${CLIENT} ${VERSION} Chromecast`,
       MaxStreamingBitrate: maxBitrate,
@@ -213,8 +225,8 @@
           { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false },
           { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '41', IsRequired: false },
           { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
-          { Condition: 'LessThanEqual', Property: 'Width', Value: '1920', IsRequired: false },
-          { Condition: 'LessThanEqual', Property: 'Height', Value: '1080', IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'Width', Value: String(width), IsRequired: false },
+          { Condition: 'LessThanEqual', Property: 'Height', Value: String(Math.round((width * 9) / 16)), IsRequired: false },
         ],
       }],
       SubtitleProfiles: [
@@ -308,7 +320,7 @@
     const body = {
       // The server applies AudioStreamIndex / SubtitleStreamIndex only to the media source named here.
       UserId: s.userId, MediaSourceId: mediaSourceId, StartTimeTicks: startTicks, MaxStreamingBitrate: maxBitrate,
-      DeviceProfile: profile === 'cast' ? castProfile(maxBitrate) : deviceProfile(maxBitrate),
+      DeviceProfile: profile === 'cast' ? castProfile(maxBitrate, allowedWidth()) : deviceProfile(maxBitrate, allowedWidth()),
       EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
       AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AutoOpenLiveStream: true,
       AlwaysBurnInSubtitleWhenTranscoding: false,
@@ -335,6 +347,8 @@
       audioTracks: streams.filter((st) => st.Type === 'Audio').map(audioTrack),
       subtitleTracks: streams.filter((st) => st.Type === 'Subtitle').map(subtitleTrack),
       durationTicks: source.RunTimeTicks || item?.RunTimeTicks || 0,
+      // The file's own picture width, so the quality menu can say what « Auto » gives (4K, 1080p…).
+      sourceWidth: streams.find((st) => st.Type === 'Video')?.Width || 0,
       chapters: toChapters(item),
     };
   }
@@ -415,7 +429,7 @@
 
   window.KinoPlayback = {
     getPlaybackInfo, reportStart, reportProgress, reportStopped, stopTranscode,
-    needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError,
+    needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError, allowedWidth,
     // For downloads.js: a server address carrying the token (same server only), and this device's id.
     absoluteUrl, deviceId,
   };

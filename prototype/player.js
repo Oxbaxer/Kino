@@ -480,6 +480,7 @@
     stopReports(at);
     p.session = { info, started: false, stopped: false };
     p.info = info;
+    paintQualityButton();
     if (p.audioIndex == null) adoptTracks(info, T.readPrefs().films[trackKey()] || {});
     if (info.mode === 'transcode' && state() === 'opening') setLoaderLabel(LABELS.preparing);
     p.burned = sub !== -1 && info.subtitleTracks.some((t) => t.index === sub && t.needsBurnIn) ? sub : -1;
@@ -576,7 +577,7 @@
 
   function renderPanel() {
     if (p.panelKind === 'cast') { p.els.cols.innerHTML = V.castHelp(); return; }
-    p.els.cols.innerHTML = p.panelKind === 'quality' ? V.qualityColumn(T.QUALITIES, p.quality) : V.panelColumns({
+    p.els.cols.innerHTML = p.panelKind === 'quality' ? V.qualityColumn(T.qualitiesFor(p.info?.sourceWidth, PB.allowedWidth?.() || 0), p.quality) : V.panelColumns({
       audio: p.info?.audioTracks || [], subtitles: p.info?.subtitleTracks || [],
       audioIndex: p.audioIndex, subtitleIndex: p.subChoice,
       audioLang: audioTrack()?.lang || '',
@@ -627,8 +628,11 @@
     scheduleHide();
   }
 
+  /** The current quality as this film's menu names it (« Auto · 4K »). */
+  const shownQuality = () => T.qualitiesFor(p.info?.sourceWidth, PB.allowedWidth?.() || 0).find((q) => q.mbit === p.quality) || T.qualityOf(p.quality);
+
   function paintQualityButton() {
-    const q = T.qualityOf(p.quality);
+    const q = shownQuality();
     p.els.qualityLabel.textContent = q.short;
     p.els.quality.setAttribute('aria-label', V.qualityButtonLabel(q));
   }

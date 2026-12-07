@@ -23,8 +23,13 @@
     { id: 'screensaver', label: 'Écran de veille', hint: 'Les images des films défilent quand personne ne touche à rien (sur les télés).' },
   ];
 
-  /** Finer choices, shown under their feature. */
+  /** Finer choices, shown under their feature; `feature: null` ones live on another admin page. */
   const OPTIONS = {
+    // Admin « Lecture et conversion »: the most any player gets, at home and away (the server converts above it).
+    playMaxQuality: {
+      feature: null, label: 'Qualité maximale de lecture', kind: 'select', value: 'original',
+      choices: [['original', 'Originale (4K quand le film l’est)'], ['1080', '1080p au plus'], ['720', '720p au plus']],
+    },
     journalAuto: { feature: 'journal', label: 'Ajouter tout seul les films vus jusqu’au bout', hint: 'Sinon, chacun ajoute ses films lui-même depuis la fiche.', kind: 'toggle', value: true },
     downloadsMaxQuality: {
       feature: 'downloads', label: 'Qualité la plus haute permise', hint: 'Une qualité plus basse prend moins de place et fait moins travailler le serveur.',

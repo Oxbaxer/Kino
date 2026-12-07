@@ -472,6 +472,11 @@ réglages, clés et votre fichier `.env` sont conservés. La page suit chaque é
 installée sur votre serveur et la dernière publiée ; toutes sont listées dans les
 [versions publiées](https://github.com/Oxbaxer/Kino/releases), chacune avec ce qu'elle apporte et son fichier ZIP.
 
+**Les programmes installés avec Kino** (qBittorrent, Prowlarr, Radarr, Sonarr, le VPN, Caddy…) passent à leur
+dernière version à chaque mise à jour de Kino. Si Kino n'a pas changé depuis longtemps, **Mettre à jour les
+programmes** (même page) va les chercher sans toucher à Kino. Le serveur Kino, lui, ne change de version
+qu'avec Kino.
+
 **Revenir en arrière** : si une nouvelle version vous pose problème, **Revenir à une version précédente** (même
 page) réinstalle une version publiée plus tôt, de la même façon. **Mettre à jour maintenant** ramène ensuite à la
 dernière. Faites une sauvegarde avant.
@@ -818,7 +823,12 @@ Vous pouvez aussi donner une limite différente à chaque personne : **Administr
 
 Dans le lecteur, le bouton **Auto** (en bas à droite, à côté de *Audio et sous-titres*) permet à chacun de choisir
 une qualité plus basse : **Haute** (1080p), **Moyenne** (720p) ou **Économie**, pratique en 4G. Le choix est
-retenu sur l'appareil.
+retenu sur l'appareil. **Auto** donne l'image d'origine du film, et le bouton le dit (par exemple **Auto · 4K**).
+
+**Pour tout le monde, à la maison comme dehors** : **Administration** › **Lecture et conversion** › **Qualité
+maximale de lecture** fixe l'image la plus fine que reçoit chaque lecteur : **Originale** (4K quand le film l'est),
+**1080p** ou **720p**. Au-dessus, le serveur réduit l'image pendant la lecture. 1080p soulage la carte graphique
+et suffit sur un écran qui n'est pas 4K.
 
 **Envoyer le film sur la télé (Chromecast, Google TV) :** avec cette adresse sécurisée (`https://…`), le
 lecteur affiche un bouton **Diffuser** (l'écran avec des ondes, en bas à droite) dans **Chrome**, sur ordinateur ou

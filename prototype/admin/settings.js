@@ -85,6 +85,8 @@
           throw new Error('Enregistrement annulé : rien n’a changé sur le serveur.');
         }
         await api(spec.path, { method: 'POST', body: next });
+        // A page may hold a setting kept elsewhere (Kino's own settings, in the server's branding).
+        if (spec.alsoSave) await spec.alsoSave(api, values, data);
         if (spec.afterSave) spec.afterSave(ui, fresh, next);
       },
       // The kit restores the fields itself; re-sync anything derived from them.

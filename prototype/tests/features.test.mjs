@@ -22,6 +22,13 @@ test('only known settings of the right kind are kept', () => {
   assert.equal(c.journalAuto, false);
 });
 
+test('the maximum playback quality is the original until the owner lowers it', () => {
+  assert.equal(defaults().playMaxQuality, 'original');
+  assert.equal(clean({ playMaxQuality: '1080' }).playMaxQuality, '1080');
+  assert.equal(clean({ playMaxQuality: '8k' }).playMaxQuality, 'original');
+  assert.equal(readFromCss(writeIntoCss('', { playMaxQuality: '720' })).playMaxQuality, '720');
+});
+
 test('the settings live in a comment of the custom CSS, the owner’s own CSS kept', () => {
   const own = 'body { color: red; }';
   const once = writeIntoCss(own, { journal: false });

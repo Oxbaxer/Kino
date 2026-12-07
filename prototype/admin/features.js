@@ -24,7 +24,11 @@
   function settingsFrom(values) {
     const out = {};
     F.FEATURES.forEach((f) => { out[f.id] = values[fieldId(f.id)] === true; });
-    Object.entries(F.OPTIONS).forEach(([id, o]) => { out[id] = o.kind === 'toggle' ? values[fieldId(id)] === true : values[fieldId(id)]; });
+    Object.entries(F.OPTIONS).forEach(([id, o]) => {
+      // An option set on another page (feature: null) keeps its saved value.
+      if (!o.feature) out[id] = F.option(id);
+      else out[id] = o.kind === 'toggle' ? values[fieldId(id)] === true : values[fieldId(id)];
+    });
     return F.clean(out);
   }
 

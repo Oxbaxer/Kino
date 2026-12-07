@@ -348,7 +348,8 @@ Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur
 ## Les fonctions de Kino
 
 Kino ne fait pas que lire des films. Voici trois fonctions à connaître ; les autres (sagas, « Ce soir », carte des
-liens, séance commune…) se découvrent toutes seules dans les menus.
+liens, séance commune…) se découvrent toutes seules dans les menus. La liste complète est dans
+[Kino en un coup d'œil](docs/FONCTIONNALITES.md).
 
 ### Le journal de visionnage
 
@@ -914,8 +915,10 @@ n'est ajoutée si elle complique la vie d'un utilisateur non technicien.
 - **Partout** : d'abord le navigateur, puis Android / Google TV, puis d'autres appareils.
 - **Compatible** : les applications Jellyfin existantes fonctionnent avec un serveur Kino.
 
+**Toutes les fonctionnalités en bref :** [Kino en un coup d'œil](docs/FONCTIONNALITES.md).
+
 **Pour les curieux et les développeurs** (en anglais) :
-[guide technique Docker](docker/README.md) · [feuille de route](docs/ROADMAP.md) ·
+[guide technique complet](docs/TECHNICAL.md) · [guide technique Docker](docker/README.md) · [feuille de route](docs/ROADMAP.md) ·
 [choix techniques](docs/DECISIONS.md) · [prototype d'interface](prototype/README.md) ·
 [serveur Kino-Server](https://github.com/Oxbaxer/Kino-Server)
 

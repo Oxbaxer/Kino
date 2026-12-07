@@ -1,0 +1,114 @@
+# Kino en un coup d'œil
+
+Tout ce que fait Kino, en bref. Pour l'installer, suivez le [guide pas à pas](../README.md) ; pour le détail technique,
+voyez le [guide technique](TECHNICAL.md) (en anglais).
+
+Kino est un cinéma à la maison : vos films et vos séries, rangés comme une belle collection, regardés sur
+l'ordinateur, le téléphone, la tablette ou la télé, chez vous comme ailleurs. Il repose sur Jellyfin : toutes les
+applications Jellyfin continuent de fonctionner avec votre serveur.
+
+## Pour tous ceux qui regardent
+
+### Parcourir la collection
+
+- **L'étagère** : les films rangés comme des Blu-ray sur une étagère en relief, avec leurs tranches et leurs
+  jaquettes ; un geste, une flèche ou la télécommande suffit pour passer d'un film à l'autre.
+- **Une vraie fiche de cinéphile** pour chaque film : résumé, réalisateur, distribution, durée, notes IMDb et Rotten
+  Tomatoes, format de l'image et du son (4K, HDR, Dolby Vision, Atmos…), films de la même saga.
+- **Les séries** saison par saison, avec l'épisode à reprendre en évidence.
+- **Les personnes** : la fiche d'un acteur ou d'un réalisateur montre ce que vous avez de lui dans votre collection.
+- **La recherche** dans toute la collection, et au-delà pour demander un film qu'on n'a pas encore.
+- **Les Sagas** : les films d'une même série réunis dans l'ordre.
+- **La Carte des liens** : un dessin qui relie les films par leurs acteurs et leurs réalisateurs, pour découvrir de
+  proche en proche (avec sa version en liste).
+- **Ce soir** : un film proposé selon l'humeur et le temps qu'on a, quand on ne sait pas quoi regarder.
+
+### Regarder
+
+- **Un lecteur pensé pour le cinéma** : reprise là où vous vous étiez arrêté, choix de la langue et des sous-titres
+  (style réglable), épisode précédent et suivant pour les séries, avec un décompte à la fin d'un épisode.
+- **La meilleure image possible** : 4K et HDR quand l'appareil sait les lire, conversion automatique quand il ne sait
+  pas ; le menu Qualité dit ce que donne « Auto » (par exemple « Auto · 4K ») et permet de réduire la qualité sur une
+  connexion faible.
+- **Séance commune** : regarder le même film en même temps que des proches, chacun chez soi, la pause et l'avance
+  partagées.
+- **Diffuser sur la télé** : envoyer le film vers un Chromecast ou une télé compatible, et piloter depuis le
+  téléphone.
+- **Télécharger pour plus tard** : garder un film sur le téléphone ou l'ordinateur pour le regarder sans connexion
+  (dans le train, en avion).
+- **Partout** : à la maison et, si le propriétaire l'a activé, depuis l'extérieur, avec une adresse sécurisée
+  (HTTPS). Kino s'installe comme une application sur le téléphone et l'ordinateur.
+
+### Sur la télé
+
+- **L'application Android TV / Google TV**, qui ouvre Kino en plein écran.
+- **Tout se fait à la télécommande** : les flèches déplacent le repère, OK ouvre, Retour revient.
+- **Le mode léger** pour les petites box et les télés peu puissantes.
+- **L'écran de veille** : les affiches de la collection défilent quand personne ne touche à rien.
+
+### Garder la trace
+
+- **Le Journal** : les films que vous avez vus, avec la date et votre note ; il se remplit tout seul quand vous
+  finissez un film, et vous suit sur tous vos appareils.
+- **Souhaits et demandes** : notez les films que vous aimeriez voir ; s'ils ne sont pas dans la collection, demandez-
+  les au propriétaire. Un bandeau « Nouveau » vous prévient quand ils arrivent.
+
+### À votre goût
+
+- **Quatre ambiances** : Palais (salle de cinéma classique), Console, Cabine (la cabine de projection) et
+  Programme (le programme papier).
+- **Accessible** : utilisable au clavier et à la télécommande, contrastes soignés, animations réduites si l'appareil
+  le demande.
+
+## Pour le propriétaire du serveur
+
+Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
+
+### Installer et démarrer
+
+- **Installation guidée** : le premier compte, puis les dossiers de films et de séries, directement dans Kino.
+- **Clés et services** : les clés des services de notes et de recherche (OMDb, MDBList, TMDb) se collent et
+  s'essaient dans Kino ; la clé du serveur se crée en un clic. Aucune clé n'est jamais montrée ni publiée.
+- **État du serveur** : tout ce qui fait marcher Kino vérifié d'un coup (serveur, services, espace disque, VPN…), avec
+  un lien pour corriger chaque point.
+
+### Gérer la collection et les personnes
+
+- **Utilisateurs** : créer les comptes de la famille et des amis, choisir ce que chacun peut faire et voir.
+- **Bibliothèques** : ajouter des dossiers de films et de séries, relancer une recherche des nouveautés.
+- **Notes des critiques** : suivre la collecte des notes IMDb et Rotten Tomatoes.
+- **Fonctionnalités** : allumer ou éteindre pour tout le monde le Journal, la Carte des liens, la Séance commune, la
+  diffusion sur la télé, les téléchargements hors connexion…
+- **Lecture et conversion** : la qualité maximale que reçoit chaque lecteur (originale, 1080p ou 720p), la
+  conversion par la carte graphique, le HDR sur les écrans qui ne l'affichent pas, la limite de débit depuis
+  l'extérieur.
+
+### Demandes et téléchargements (module facultatif)
+
+- **Demandes** : les membres demandent un film ou une série ; vous approuvez d'un clic, et Kino s'occupe du reste
+  (recherche, téléchargement, rangement au bon endroit, ajout à la collection).
+- **Qualité voulue** : 720p, 1080p ou « 4K, sinon 1080p », et la taille maximale d'un film.
+- **Catégories** : ranger les arrivées dans des dossiers à part (mangas, documentaires…).
+- **Sources** : ajouter, essayer, désactiver ou retirer les sites de téléchargement, sans ouvrir d'autre programme.
+- **Téléchargements** : ce qui arrive, la progression, le temps restant ; mettre en pause, reprendre, retirer ; pour
+  chaque fichier, depuis quand il est partagé, ce qui a été envoyé et le ratio ; et combien de temps un film terminé
+  reste partagé.
+- **Toujours à travers le VPN** : les téléchargements n'ont aucun accès à Internet si le VPN est coupé.
+
+### Entretien
+
+- **Sauvegarde** : un bouton pour tout sauvegarder, une sauvegarde automatique chaque nuit, semaine ou mois (seules
+  les plus récentes sont gardées), un retour en arrière guidé, et un rappel quand la dernière sauvegarde est trop
+  ancienne.
+- **Ménage** : les fichiers temporaires de lecture sont effacés tout seuls, même quand un appareil s'est mis en veille
+  sans prévenir.
+- **Mise à jour en un clic** : Kino signale les nouvelles versions et leurs nouveautés ; « Mettre à jour maintenant »
+  télécharge la nouvelle version et redémarre, sans rien décompresser.
+- **Revenir en arrière** : chaque version est publiée sur GitHub, et vous pouvez réinstaller une version précédente
+  en un clic.
+- **Mettre à jour les programmes** : qBittorrent, Prowlarr, Radarr, Sonarr, le VPN, Caddy… se mettent à jour d'un
+  bouton, même quand Kino est déjà à jour.
+- **Accès depuis l'extérieur** : une adresse gratuite (DuckDNS) avec un certificat HTTPS automatique, et une limite
+  de débit pour ne pas saturer la connexion de la maison.
+- **Ce qui demande votre attention** : un point sur le bouton Administration le signale (demandes en attente, mise à
+  jour, sauvegarde ancienne…).

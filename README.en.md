@@ -30,6 +30,8 @@ Kino must always be **usable and intuitive for as many people as possible**: no 
 ## Documentation
 
 - [Step-by-step installation for non-technical users (French)](README.md)
+- [Technical guide: architecture, services, security, updates](docs/TECHNICAL.md)
+- [Feature summary (French)](docs/FONCTIONNALITES.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture decisions](docs/DECISIONS.md)
 - [UI prototype](prototype/README.md)

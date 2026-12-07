@@ -55,22 +55,55 @@ test("an action on a download that is not Kino's is refused, and pausing asks qB
   assert.equal(view.items.length, 1);
 });
 
-test("removing one under way sets its source aside in Radarr; a finished one only stops sharing", async () => {
+test("removing a film under way stops it for good: no other source fetched, its files deleted, the request told", async () => {
   const calls = [];
+  const removed = [];
   const torrents = [torrent({ hash: H1 }), torrent({ hash: H2, state: "stalledUP", progress: 1 })];
   const qbit = async (route, form) => (route === "/torrents/info" ? torrents : (calls.push(["qbit", route, form]), "Ok."));
-  const app = async (service) => async (method, path) => {
-    if (method === "GET") return { records: service === "radarr" ? [{ id: 4, downloadId: H1.toUpperCase(), movie: { title: "A" } }] : [] };
-    calls.push([service, method, path]);
+  const app = async (service) => async (method, path, body) => {
+    if (method === "GET") return { records: service === "radarr" ? [{ id: 4, movieId: 12, downloadId: H1.toUpperCase(), movie: { title: "A" } }] : [] };
+    calls.push([service, method, path, body]);
     return null;
   };
-  const route = createDownloadsRoute({ qbit, app, vpn: async () => null });
+  const route = createDownloadsRoute({ qbit, app, vpn: async () => null, onRemoved: async (what) => { removed.push(what); } });
   await route({ method: "DELETE" }, ["downloads", H1]);
   await route({ method: "DELETE" }, ["downloads", H2]);
   assert.deepEqual(calls, [
-    ["radarr", "DELETE", "/queue/4?removeFromClient=true&blocklist=true"],
+    // Radarr stops wanting the film first, so nothing comes back by itself (RSS included)…
+    ["radarr", "PUT", "/movie/editor", { movieIds: [12], monitored: false }],
+    // …then the download leaves its queue without Radarr fetching another one…
+    ["radarr", "DELETE", "/queue/4?removeFromClient=true&blocklist=true&skipRedownload=true", undefined],
+    // …and qBittorrent drops it with its files, even if Radarr missed them.
+    ["qbit", "/torrents/delete", { hashes: H1, deleteFiles: "true" }],
+    // A finished one only stops sharing (the library keeps its own copy).
     ["qbit", "/torrents/delete", { hashes: H2, deleteFiles: "true" }],
   ]);
+  assert.deepEqual(removed, [{ service: "radarr", titleId: 12, othersQueued: false }]);
+});
+
+test("removing one episode of a series stops wanting its episodes only, and says when others still download", async () => {
+  const H4 = "d".repeat(40);
+  const calls = [];
+  const removed = [];
+  const qbit = async (route, form) => (route === "/torrents/info" ? [torrent({ hash: H1, category: "sonarr" }), torrent({ hash: H4, category: "sonarr" })] : (calls.push(["qbit", route]), "Ok."));
+  const records = [
+    { id: 7, seriesId: 3, episodeId: 31, downloadId: H1, series: { title: "Dark" } },
+    { id: 8, seriesId: 3, episodeId: 32, downloadId: H1, series: { title: "Dark" } },
+    { id: 9, seriesId: 3, episodeId: 33, downloadId: H4, series: { title: "Dark" } },
+  ];
+  const app = async (service) => async (method, path, body) => {
+    if (method === "GET") return { records: service === "sonarr" ? records : [] };
+    calls.push([service, method, path, body]);
+    return null;
+  };
+  const route = createDownloadsRoute({ qbit, app, vpn: async () => null, onRemoved: async (what) => { removed.push(what); } });
+  await route({ method: "DELETE" }, ["downloads", H1]);
+  assert.deepEqual(calls, [
+    ["sonarr", "PUT", "/episode/monitor", { episodeIds: [31, 32], monitored: false }],
+    ["sonarr", "DELETE", "/queue/7?removeFromClient=true&blocklist=true&skipRedownload=true", undefined],
+    ["qbit", "/torrents/delete"],
+  ]);
+  assert.deepEqual(removed, [{ service: "sonarr", titleId: 3, othersQueued: true }]);
 });
 
 test("a finished file not yet filed in the library cannot be removed", async () => {

@@ -145,7 +145,7 @@
     }
     return ui().confirm({
       title: `Retirer ${d.title} ?`, danger: true, confirmLabel: 'Retirer',
-      text: 'Le téléchargement s’arrête et ce qui est déjà téléchargé est effacé. Cette source est écartée : Radarr ou Sonarr pourra en chercher une autre. Pour ne plus du tout vouloir ce titre, refuse la demande ou retire le titre.',
+      text: 'Le téléchargement s’arrête pour de bon et ce qui est déjà téléchargé est effacé. Rien d’autre n’est relancé : la demande revient « à valider », pour choisir une autre source ou la refuser.',
     });
   }
 

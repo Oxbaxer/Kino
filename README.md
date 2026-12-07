@@ -649,6 +649,8 @@ sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`**, puis **Indexers** 
   ou refusez avec un petit mot pour la personne.
 - **Téléchargements :** **Administration** › **Téléchargements** montre ce qui se télécharge (progression, vitesse,
   temps restant), avec **Pause**, **Reprendre** et **Retirer**, et les films terminés encore partagés.
+  **Retirer** arrête le téléchargement pour de bon et efface ce qui était déjà téléchargé ; rien n'est relancé à
+  sa place, et la demande revient « à valider » pour choisir une autre source ou la refuser.
 - **Catégories :** dans **Administration** › **Catégories**, vous pouvez créer vos propres rayons, par exemple
   « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
   qui correspondent.

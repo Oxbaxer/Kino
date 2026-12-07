@@ -6,8 +6,9 @@
 //   GET    /downloads               { vpn, items }
 //   POST   /downloads/:id/pause     stops it for now (qBittorrent)
 //   POST   /downloads/:id/resume
-//   DELETE /downloads/:id           under way: removed and that source set aside (Radarr / Sonarr may find
-//                                   another one); finished: sharing stops (the library keeps its copy)
+//   DELETE /downloads/:id           under way: stopped for good, its files deleted, that source set aside and
+//                                   the title no longer wanted (nothing comes back by itself; its request goes
+//                                   back to pending); finished: sharing stops (the library keeps its copy)
 import { HttpError } from "./lib.mjs";
 
 const HASH = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
@@ -82,8 +83,25 @@ export function downloadsView(torrents, queues) {
   return items.sort((a, b) => Number(a.done) - Number(b.done) || a.title.localeCompare(b.title, "fr"));
 }
 
-/** The routes above, given qBittorrent's caller, Radarr's / Sonarr's callers and the VPN state (link.mjs). */
-export function createDownloadsRoute({ qbit, app, vpn }) {
+/**
+ * Radarr / Sonarr stop wanting what this download brings (the film, or its episodes), so they neither fetch
+ * another source at once nor grab one later from their RSS feeds. A new « Valider » wants it again (arr.mjs).
+ */
+async function stopWanting(call, service, records) {
+  if (service === "radarr") {
+    const movieIds = [...new Set(records.map((r) => r.movieId).filter(Number.isInteger))];
+    if (movieIds.length) await call("PUT", "/movie/editor", { movieIds, monitored: false });
+    return;
+  }
+  const episodeIds = [...new Set(records.map((r) => r.episodeId).filter(Number.isInteger))];
+  if (episodeIds.length) await call("PUT", "/episode/monitor", { episodeIds, monitored: false });
+}
+
+/**
+ * The routes above, given qBittorrent's caller, Radarr's / Sonarr's callers, the VPN state (link.mjs), and
+ * `onRemoved({ service, titleId, othersQueued })`, told when a download under way of a title was removed.
+ */
+export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {} }) {
   async function readQueues() {
     const read = async (service) => {
       try {
@@ -104,14 +122,24 @@ export function createDownloadsRoute({ qbit, app, vpn }) {
 
   async function remove(id, queues, item) {
     if (item.done && item.inQueue) throw new HttpError(409, "Ce fichier est en train d’être rangé dans ta bibliothèque : attends quelques minutes.");
-    for (const service of ["radarr", "sonarr"]) {
-      const record = queues[service].find((r) => String(r.downloadId).toLowerCase() === id);
-      if (!record) continue;
-      await (await app(service))("DELETE", `/queue/${record.id}?removeFromClient=true&blocklist=${item.done ? "false" : "true"}`);
-      return { removed: true };
+    const ofThis = (r) => String(r.downloadId).toLowerCase() === id;
+    const service = ["radarr", "sonarr"].find((s) => queues[s].some(ofThis));
+    if (service) {
+      // Under way (a finished one in a queue was refused above): stopped for good, that source set aside.
+      const records = queues[service].filter(ofThis);
+      const call = await app(service);
+      await stopWanting(call, service, records);
+      await call("DELETE", `/queue/${records[0].id}?removeFromClient=true&blocklist=true&skipRedownload=true`);
     }
-    // Not in a queue any more: a finished one still shared (the library has its own copy), or a stray one.
+    // qBittorrent drops it with its files (what was downloaded, and the parts of an unfinished one), even when
+    // Radarr / Sonarr missed them; for a finished one still shared, the library keeps its own copy.
     await qbit("/torrents/delete", { hashes: id, deleteFiles: "true" });
+    if (service) {
+      const titleOf = (r) => (service === "radarr" ? r.movieId : r.seriesId);
+      const titleId = titleOf(queues[service].find(ofThis));
+      const othersQueued = queues[service].some((r) => !ofThis(r) && titleOf(r) === titleId);
+      await onRemoved({ service, titleId, othersQueued });
+    }
     return { removed: true };
   }
 

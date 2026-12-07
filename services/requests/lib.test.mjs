@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
-  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, reopenRequest, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 
 const ANNE = { id: "u1", name: "Anne", admin: false };
@@ -108,6 +108,15 @@ test("approving and refusing: only a pending request is refused, a refused one c
   assert.equal(approved.reason, "");
   assert.equal(approved.approvedBy.userId, ADMIN.id);
   assert.throws(() => approveRequest(approved, ADMIN, NOW), InputError);
+});
+
+test("a request whose only download was removed goes back to pending, to choose another source", () => {
+  const downloading = { id: "r1", status: "downloading", progress: 42, problem: "Lent", approvedBy: { userId: "u9" }, ready: 0 };
+  const reopened = reopenRequest(downloading, NOW);
+  assert.deepEqual([reopened.status, reopened.progress, reopened.problem, reopened.approvedBy], ["pending", 0, "", null]);
+  assert.equal(approveRequest(reopened, ADMIN, NOW).status, "approved");
+  assert.equal(reopenRequest({ ...downloading, ready: 3 }, NOW).status, "downloading");   // episodes already there: kept
+  assert.equal(reopenRequest({ ...downloading, status: "available" }, NOW).status, "available");
 });
 
 test("parseApproval keeps valid picks and refuses the rest", () => {

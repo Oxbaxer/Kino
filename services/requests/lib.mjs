@@ -218,6 +218,16 @@ export function approveRequest(request, admin, now) {
   return { ...request, status: "approved", reason: "", approvedBy: who(admin, at), updatedAt: at };
 }
 
+/**
+ * The request after its download was removed from Administration › Téléchargements: back to pending, so the
+ * administrator can choose another source or refuse it. Kept as it is when something is already there (a
+ * series' first episodes) or it is not under way.
+ */
+export function reopenRequest(request, now) {
+  if (!["approved", "downloading"].includes(request.status) || (request.ready || 0) > 0) return request;
+  return { ...request, status: "pending", progress: 0, problem: "", approvedBy: null, updatedAt: new Date(now).toISOString() };
+}
+
 /** The request refused by `admin`, with the reason its askers will read. Throws InputError. */
 export function refuseRequest(request, admin, reason, now) {
   if (request.status !== "pending") throw new InputError("Seule une demande en attente peut être refusée.");

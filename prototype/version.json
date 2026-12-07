@@ -1,6 +1,13 @@
 {
-  "version": "2026.12.07",
+  "version": "2026.12.07.1",
   "history": [
+    {
+      "version": "2026.12.07.1",
+      "items": [
+        "Téléchargements : « Retirer » arrête vraiment le téléchargement et efface ses fichiers ; Radarr et Sonarr n'en relancent plus un autre tout seuls.",
+        "Demandes : quand son téléchargement est retiré, la demande revient « à valider », pour choisir une autre source ou la refuser."
+      ]
+    },
     {
       "version": "2026.12.07",
       "items": [

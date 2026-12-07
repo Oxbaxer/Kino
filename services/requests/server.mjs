@@ -32,7 +32,7 @@ import path from "node:path";
 import {
   InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, parseRequestInput,
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
-  approveRequest, refuseRequest, parseSettings, isFollowed, followRequest, newsFor,
+  approveRequest, refuseRequest, reopenRequest, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 import { appClient, ensureSeedingLimit, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
@@ -524,7 +524,15 @@ const server = createServer(async (req, res) => {
 });
 
 const indexersRoute = createIndexersRoute({ prowlarr: prowlarrClient, readJson });
-const downloadsRoute = createDownloadsRoute({ qbit: qbitCall, app: appClient, vpn: vpnState });
+/** A download removed by hand: the requests for that title with nothing left go back to pending (lib.mjs). */
+async function reopenAfterRemoval({ service, titleId, othersQueued }) {
+  if (othersQueued) return;
+  const now = Date.now();
+  const hit = requests.filter((r) => r.arr?.service === service && r.arr?.id === titleId && reopenRequest(r, now) !== r);
+  for (const r of hit) await update(r.id, (x) => reopenRequest(x, now));
+}
+
+const downloadsRoute = createDownloadsRoute({ qbit: qbitCall, app: appClient, vpn: vpnState, onRemoved: reopenAfterRemoval });
 
 async function relink() {
   try { await linkStack({ seedingDays: settings.seedingDays }); } catch (err) { console.error(`link: ${err.message}`); }

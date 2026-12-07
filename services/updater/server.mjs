@@ -5,13 +5,14 @@
 // so it survives this service being restarted by the update itself. Administrators only; no port is published.
 //   GET  /health
 //   GET  /update   (admin) { install: 'git'|'zip', installed: { version, branch, commit }, run: { state, step, reason, target, … } }
-//   POST /update   (admin) { version? } starts an update: to the latest, or to one published version (going back)
+//   POST /update   (admin) { version? } starts an update: to the latest, or to one published version (going back);
+//                  { programs: true } only fetches the newer images (qBittorrent, Radarr…), Kino's files unchanged
 //   GET  /versions (admin) the versions published on GitHub (tags v…), newest first
 import { createServer, request } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { createAdminGate } from "../keys/auth.mjs";
 import { HttpError } from "../keys/lib.mjs";
-import { REPO, RUN_NAME, VERSION, demuxLogs, gitHead, planOf, runSpec, runView, versionsOf } from "./lib.mjs";
+import { PROGRAMS, REPO, RUN_NAME, VERSION, demuxLogs, gitHead, planOf, runSpec, runView, versionsOf } from "./lib.mjs";
 
 const PORT = Number(process.env.UPDATER_PORT) || 8094;
 const KINO_URL = (process.env.KINO_URL || "http://kino:8096").replace(/\/+$/, "");
@@ -138,8 +139,9 @@ async function route(req, url) {
   if (url.pathname === "/versions") return { versions: await versions() };
   const install = existsSync("/kino/.git") ? "git" : "zip";
   if (req.method === "GET") return { install, installed: installed(), run: await status() };
-  const asked = (await readBody(req))?.version ?? null;
-  if (asked !== null && (typeof asked !== "string" || !VERSION.test(asked) || !(await versions()).includes(asked))) {
+  const body = await readBody(req);
+  const asked = body?.programs === true ? PROGRAMS : body?.version ?? null;
+  if (asked !== null && asked !== PROGRAMS && (typeof asked !== "string" || !VERSION.test(asked) || !(await versions()).includes(asked))) {
     throw new HttpError(400, "Cette version n’est pas publiée.");
   }
   // Checked and claimed before any wait, so two clicks at once start one update.

@@ -84,6 +84,10 @@ Administration › Mise à jour › « Mettre à jour maintenant » does it all:
    GitHub's ZIP copied over the Kino folder (`.env` is not in it; the Docker volumes are never touched);
 2. runs `docker compose pull`, `docker compose up -d`, then restarts Kino's own services (their code is mounted).
 
+« Mettre à jour les programmes » (`POST /update {programs: true}`) runs the same job without step 1: only
+newer images within each tag (`latest` for the linuxserver ones, `2` for Caddy, `v3` for gluetun…); the server
+image stays pinned by `KINO_SERVER_VERSION`.
+
 Versions: `prototype/version.json` (`YYYY.MM.DD[.N]`) is the version. On each push to main that changes it,
 `.github/workflows/release.yml` tags the commit `v<version>` and publishes a GitHub release with its French notes.
 « Revenir à une version précédente » lists those tags (GitHub API, read at most hourly by kino-updater,

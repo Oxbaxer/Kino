@@ -7,6 +7,7 @@ export const RUN_NAME = "kino-update-run";
 // Kino's own services, whose code comes from the Kino folder: restarted so they run the new code.
 export const CODE_SERVICES = ["kino-web", "kino-ratings", "kino-keys", "kino-backup", "kino-cleanup", "kino-requests", "kino-updater"];
 const REASONS = new Set(["modified", "network", "archive", "copy", "git", "pull", "start", "restart"]);
+export const PROGRAMS = "programs";
 export const VERSION = /^\d{4}\.\d{2}\.\d{2}(?:\.\d{1,3})?$/;
 
 /** Whether version a comes after b (« 2026.12.06.2 » after « 2026.12.06 »). */
@@ -31,9 +32,10 @@ export function versionsOf(tags) {
   return [...new Set(list)].sort((a, b) => (isNewer(a, b) ? -1 : isNewer(b, a) ? 1 : 0));
 }
 
-/** What to fetch: the latest (branch main) or one version's tag. */
+/** What to fetch: the latest (branch main), one version's tag, or nothing (« programs »: newer images only). */
 export function refOf(version) {
   if (version === null || version === undefined || version === "") return "refs/heads/main";
+  if (version === PROGRAMS) return "none";
   if (!VERSION.test(String(version))) throw new Error("bad version");
   return `refs/tags/v${version}`;
 }
@@ -95,9 +97,12 @@ export function updateScript() {
 step() { echo "KINO_STEP $1"; }
 fail() { echo "KINO_FAIL $1"; exit 1; }
 cd "$KINO_DIR" || fail copy
-step files
-# Everything is fetched and checked before a single file of Kino changes.
-if [ -d .git ]; then
+# « none »: the programs only (newer images), Kino's own files stay as they are.
+if [ "$KINO_REF" = "none" ]; then
+  :
+elif [ -d .git ]; then
+  step files
+  # Everything is fetched and checked before a single file of Kino changes.
   apk add --no-cache -q git >/dev/null 2>&1 || fail network
   git config --global --add safe.directory '*'
   git config --global core.autocrlf true
@@ -113,6 +118,7 @@ if [ -d .git ]; then
     *) git checkout -q --detach FETCH_HEAD || fail git ;;
   esac
 else
+  step files
   rm -rf /tmp/kino && mkdir -p /tmp/kino/new
   wget -q -O /tmp/kino/kino.zip "$KINO_REPO/archive/$KINO_REF.zip" || fail network
   unzip -q /tmp/kino/kino.zip -d /tmp/kino/new || fail archive
@@ -178,7 +184,7 @@ export function runView(inspect, logs) {
   const target = inspect.Config?.Labels?.["kino.version"];
   const base = {
     step: steps.pop() || null, startedAt: date(s.StartedAt), finishedAt: s.Running ? null : date(s.FinishedAt),
-    target: VERSION.test(target || "") ? target : "latest",
+    target: VERSION.test(target || "") || target === PROGRAMS ? target : "latest",
   };
   if (s.Running) return { state: "running", reason: null, ...base };
   if (done && s.ExitCode === 0) return { state: "done", reason: null, ...base };

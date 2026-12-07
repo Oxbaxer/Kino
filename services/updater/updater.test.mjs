@@ -14,6 +14,10 @@ test("the latest comes from main, an older version from its tag; nothing else is
   assert.equal(refOf(null), "refs/heads/main");
   assert.equal(refOf("2026.12.06.3"), "refs/tags/v2026.12.06.3");
   assert.throws(() => refOf("main; rm -rf /"));
+  assert.equal(refOf("programs"), "none");
+  const programs = runSpec(planOf(labels), "docker:cli", "programs");
+  assert.equal(runView({ State: { Running: true }, Config: { Labels: programs.Labels } }, "").target, "programs");
+  assert.match(updateScript(), /if \[ "\$KINO_REF" = "none" \]; then\n {2}:\nelif/);
   const spec = runSpec(planOf(labels), "docker:cli", "2026.12.06.3");
   assert.ok(spec.Env.includes("KINO_REF=refs/tags/v2026.12.06.3"));
   assert.equal(runView({ State: { Running: true }, Config: { Labels: spec.Labels } }, "").target, "2026.12.06.3");

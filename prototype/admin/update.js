@@ -30,7 +30,8 @@
     prepare: 'La mise à jour n’a pas pu commencer (Docker ne répond pas ?). Réessaie dans un instant.',
     unknown: 'La mise à jour s’est arrêtée avant la fin. Réessaie ; si ça recommence, suis les étapes à la main plus bas.',
   };
-  const timeFR = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+  const PROGRAMS_PULL = 'Les nouvelles versions des programmes n’ont pas pu être téléchargées (connexion coupée ?). Rien n’a changé : réessaie plus tard.';
+  const timeFR =new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   const when = (iso) => (Number.isFinite(Date.parse(iso)) ? timeFR.format(new Date(iso)) : '');
 
   /** The updater service; null when it is not installed, not started, or restarting during an update. */
@@ -85,11 +86,13 @@
     let body;
     let footer = '';
     if (run.state === 'running') {
-      const target = run.target && run.target !== 'latest' ? `<p><strong>Installation de la version ${ui.esc(run.target)}</strong></p>` : '';
+      const target = run.target === 'programs' ? '<p><strong>Mise à jour des programmes</strong></p>'
+        : run.target && run.target !== 'latest' ? `<p><strong>Installation de la version ${ui.esc(run.target)}</strong></p>` : '';
       body = `${target}<p role="status" class="adm-update-progress">${ui.esc(STEPS[run.step] || 'Mise à jour en cours…')}</p>
         <p class="adm-hint">Kino sera indisponible quelques minutes pendant qu’il redémarre. Tu peux laisser cette page ouverte : elle suit la mise à jour.</p>`;
     } else if (run.state === 'failed') {
-      body = `<p class="form-error" role="alert">${ui.esc(REASONS[run.reason] || REASONS.unknown)}</p>`;
+      const reason = run.target === 'programs' && run.reason === 'pull' ? PROGRAMS_PULL : REASONS[run.reason] || REASONS.unknown;
+      body = `<p class="form-error" role="alert">${ui.esc(reason)}</p>`;
       footer = ui.button({ label: 'Réessayer', action: 'update-run', variant: 'primary' });
     } else {
       const last = run.state === 'done' && run.finishedAt ? `<p class="adm-hint">Dernière mise à jour : ${ui.esc(when(run.finishedAt))}.</p>` : '';
@@ -100,6 +103,16 @@
     }
     const via = up.install === 'git' ? '<p class="adm-hint">Ta copie de Kino vient de git : la mise à jour fait un « git pull ».</p>' : '';
     return ui.card({ title: 'Mettre à jour', body: body + via, footer });
+  }
+
+  /** The programs Kino installs (qBittorrent, Radarr…): their newer versions, even when Kino itself is up to date. */
+  function programsCard(ui) {
+    return ui.card({
+      title: 'Programmes installés avec Kino',
+      body: `<p>qBittorrent, Prowlarr, Radarr, Sonarr, le VPN, Caddy… sont mis à jour avec Kino. Si Kino n’a pas changé depuis longtemps, tu peux aller chercher leurs dernières versions maintenant.</p>
+        <p class="adm-hint">Le serveur Kino garde sa version : il ne change qu’avec une nouvelle version de Kino.</p>`,
+      footer: ui.button({ label: 'Mettre à jour les programmes', action: 'update-programs' }),
+    });
   }
 
   /** Going back: the versions published on GitHub, read when asked (GitHub limits how often one may ask). */
@@ -160,11 +173,13 @@
       const older = view.querySelector('[data-update-older]');
       const busy = state.up?.run?.state === 'running';
       if (older) older.innerHTML = busy ? '' : olderCard(ui, state.versions, state.up?.installed?.version || state.s.installed);
+      const programs = view.querySelector('[data-update-programs]');
+      if (programs) programs.innerHTML = busy ? '' : programsCard(ui);
     };
     view.innerHTML = `<div class="adm-update">${ui.header({
       title: 'Mise à jour',
       intro: 'Kino compare sa version à la dernière publiée sur GitHub, au plus toutes les six heures. Rien d’autre n’est envoyé.',
-    })}${statusCard(ui, s, up)}${notesCard(ui, s.notes)}${up ? '<div data-update-card></div><div data-update-older></div>' : ''}${stepsCard(ui, Boolean(up))}</div>`;
+    })}${statusCard(ui, s, up)}${notesCard(ui, s.notes)}${up ? '<div data-update-card></div><div data-update-programs></div><div data-update-older></div>' : ''}${stepsCard(ui, Boolean(up))}</div>`;
     paint();
 
     let timer = null;
@@ -182,13 +197,26 @@
           return follow();
         }
         if (wasRunning && state.up.run?.state === 'done') {
-          ui.toast('Kino est à jour. La page se recharge.', 'good');
+          ui.toast('Mise à jour terminée. La page se recharge.', 'good');
           setTimeout(() => window.location.reload(), 1500);
         }
         return undefined;
       }, POLL_MS);
     };
     if (up?.run?.state === 'running') { wasRunning = true; follow(); }
+
+    async function launch(body) {
+      try {
+        const next = await updater('POST', body);
+        if (!next) throw new Error('Le service de mise à jour ne répond pas. Réessaie dans un instant.');
+        state = { ...state, up: next };
+        wasRunning = true;
+        paint();
+        follow();
+      } catch (err) {
+        ui.toast(err.message, 'bad');
+      }
+    }
 
     const root = view.firstElementChild;
     root.addEventListener('click', async (e) => {
@@ -206,12 +234,22 @@
         }
         return undefined;
       }
-      const run = e.target.closest('[data-adm-action="update-run"], [data-adm-action="update-version"]');
+      const run = e.target.closest('[data-adm-action="update-run"], [data-adm-action="update-version"], [data-adm-action="update-programs"]');
       if (!run) return undefined;
-      // « Réessayer » tries again what failed; the list installs the version chosen in it.
+      const retry = run.textContent.includes('Réessayer');
       const failedTarget = state.up?.run?.state === 'failed' && state.up.run.target !== 'latest' ? state.up.run.target : null;
+      if (run.dataset.admAction === 'update-programs' || (retry && failedTarget === 'programs')) {
+        const go = await ui.confirm({
+          title: 'Mettre à jour les programmes ?',
+          text: 'Kino télécharge les dernières versions de qBittorrent, Prowlarr, Radarr, Sonarr, du VPN… et les relance : les téléchargements s’arrêtent quelques minutes, puis reprennent seuls. Kino lui-même ne change pas.',
+          confirmLabel: 'Mettre à jour',
+        });
+        if (go && ctx.isCurrent()) await launch({ programs: true });
+        return undefined;
+      }
+      // « Réessayer » tries again what failed; the list installs the version chosen in it.
       const version = run.dataset.admAction === 'update-version' ? view.querySelector('#update-version')?.value || null
-        : run.textContent.includes('Réessayer') ? failedTarget : null;
+        : retry ? failedTarget : null;
       const yes = await ui.confirm(version ? {
         title: `Installer la version ${version} ?`,
         text: 'Kino télécharge cette version puis redémarre : il sera indisponible quelques minutes, et une lecture en cours s’arrêtera. Tes comptes, tes films vus, tes réglages et tes clés sont conservés. Fais une sauvegarde avant. Tu pourras revenir à la dernière version avec « Mettre à jour maintenant ».',
@@ -223,16 +261,7 @@
         confirmLabel: 'Mettre à jour',
       });
       if (!yes || !ctx.isCurrent()) return undefined;
-      try {
-        const next = await updater('POST', version ? { version } : {});
-        if (!next) throw new Error('Le service de mise à jour ne répond pas. Réessaie dans un instant.');
-        state = { ...state, up: next };
-        wasRunning = true;
-        paint();
-        follow();
-      } catch (err) {
-        ui.toast(err.message, 'bad');
-      }
+      await launch(version ? { version } : {});
       return undefined;
     });
   }

@@ -23,7 +23,11 @@
 .adm-server-name { margin: 0 0 6px; }
 .adm-layout { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); gap: 40px; align-items: start; }
 
-.adm-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 22px; }
+/* Stays under the top bar (whatever its height, ui.js fitTopbar) and scrolls on its own on a short screen. */
+.adm-nav {
+  position: sticky; top: calc(var(--topbar-h, 68px) + 16px); display: flex; flex-direction: column; gap: 22px;
+  max-height: calc(100vh - var(--topbar-h, 68px) - 32px); overflow-y: auto; scrollbar-width: thin;
+}
 .adm-nav-heading {
   margin: 0 0 6px; padding: 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .16em;
   text-transform: uppercase; color: var(--muted);
@@ -394,7 +398,8 @@ td.adm-col-actions .adm-btn + .adm-btn, td.adm-col-action .adm-btn + .adm-btn { 
   .adm-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   /* The nav becomes one horizontal, scrollable chip bar. */
   .adm-nav {
-    position: static; flex-direction: row; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px;
+    position: static; flex-direction: row; gap: 8px; overflow-x: auto; overflow-y: hidden; max-height: none;
+    margin: 0 -16px; padding: 4px 16px 10px;
     scrollbar-width: thin; scroll-snap-type: x proximity;
   }
   .adm-nav-group, .adm-nav-list { display: contents; }

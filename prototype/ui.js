@@ -59,6 +59,37 @@
     </header>`;
   }
 
+  // ---------- Top bar fit ----------
+
+  /** Width of `els` side by side, with `gap` between each. */
+  const rowWidth = (els, gap) => els.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0)
+    + gap * Math.max(0, els.length - 1);
+
+  /**
+   * Puts the menu on its own row under the logo when it does not fit beside it (class `topbar--stacked`). Measured
+   * from each piece's natural width, which neither layout changes, so the result never flips back and forth;
+   * it follows every theme, font, screen width and number of buttons (administration, downloads…).
+   */
+  function fitTopbar() {
+    const bar = document.querySelector('.topbar');
+    const nav = bar?.querySelector('.mainnav');
+    if (!nav) return;
+    const css = getComputedStyle(bar);
+    const px = (v) => parseFloat(v) || 0;
+    const sides = [bar.querySelector('.brand'), bar.querySelector('.top-actions')].filter(Boolean);
+    const need = rowWidth([...nav.children], px(getComputedStyle(nav).columnGap))
+      + rowWidth(sides, 0) + px(css.columnGap) * sides.length;
+    const room = bar.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
+    bar.classList.toggle('topbar--stacked', need > room);
+    // What sticks under the top bar (administration menu, settings tabs) starts below its real height.
+    document.documentElement.style.setProperty('--topbar-h', `${bar.offsetHeight}px`);
+  }
+
+  // The width, the theme's fonts and the light mode change what fits.
+  window.addEventListener('resize', fitTopbar);
+  document.fonts?.addEventListener?.('loadingdone', fitTopbar);
+  new MutationObserver(fitTopbar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-kino-theme', 'data-light'] });
+
   /** Is this feature on for this user (features.js)? Everything is, without that file. */
   const featureOn = (id) => !window.KinoFeatures || window.KinoFeatures.on(id);
 
@@ -80,6 +111,7 @@
     const hadFocus = document.activeElement?.id === 'main';
     document.getElementById('app').innerHTML = `${topbar(active)}${S.state.offline ? OFFLINE_BAND : ''}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
     if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
+    fitTopbar();
     if (featureOn('requests')) window.KinoRequests?.paintBadges().catch(() => {});
     window.KinoHealthAlert?.paint();
   }

@@ -183,7 +183,7 @@ html.player-open { overflow: hidden; }
 }
 @media (min-width: 960px) {
   .subset-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
-  .subset-preview { position: sticky; top: 96px; }
+  .subset-preview { position: sticky; top: calc(var(--topbar-h, 68px) + 28px); }
 }
 /* A neutral "frame": dusk sky over a dark ground, so both light and dark text are tested. */
 .subset-preview {

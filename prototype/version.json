@@ -1,6 +1,13 @@
 {
-  "version": "2026.12.06.4",
+  "version": "2026.12.07",
   "history": [
+    {
+      "version": "2026.12.07",
+      "items": [
+        "Écrans 4/3 et petites largeurs : le menu du haut passe sous le logo dès qu'il ne tient plus à côté, dans chaque ambiance ; plus rien ne se chevauche.",
+        "Administration et Réglages : le menu de côté reste visible sous la barre du haut et défile seul sur un écran peu haut."
+      ]
+    },
     {
       "version": "2026.12.06.4",
       "items": [

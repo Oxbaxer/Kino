@@ -140,7 +140,11 @@
   function recentHTML(items) {
     const u = ui();
     const done = items.filter((r) => r.status !== 'pending').slice(0, RECENT_MAX);
-    const tone = { approved: 'good', downloading: 'good', available: 'good', refused: 'bad' };
+    const tone = { approved: 'good', downloading: 'good', incomplete: 'warn', available: 'good', refused: 'bad' };
+    const shown = (r) => ['downloading', 'incomplete'].includes(r.status) && r.progress ? ` · ${Math.round(r.progress)} %` : '';
+    // Nothing downloads any more and something is missing: asked again, it comes back to « Choisir la source ».
+    const reask = (r) => (r.status === 'incomplete'
+      ? `<span class="adm-hint">Plus rien ne se télécharge.</span><span data-reask-id="${u.esc(r.id)}">${u.button({ label: 'Redemander', action: 'reask' })}</span>` : '');
     return u.card({
       title: 'Déjà traitées',
       body: u.table({
@@ -148,8 +152,8 @@
         rows: done.map((r) => [
           u.esc(r.title) + (r.reason ? `<span class="adm-hint">« ${u.esc(r.reason)} »</span>` : ''),
           u.esc(r.requesters.map((x) => x.name).join(', ')),
-          u.badge(R.statusOf(r).label + (r.status === 'downloading' && r.progress ? ` · ${Math.round(r.progress)} %` : ''), r.problem ? 'warn' : tone[r.status] || 'neutral')
-            + (r.problem ? `<span class="adm-hint">${u.esc(r.problem)} (voir Radarr / Sonarr, Activité)</span>` : ''),
+          u.badge(R.statusOf(r).label + shown(r), r.problem ? 'warn' : tone[r.status] || 'neutral')
+            + (r.problem ? `<span class="adm-hint">${u.esc(r.problem)} (voir Radarr / Sonarr, Activité)</span>` : '') + reask(r),
         ]),
         empty: 'Aucune demande traitée pour l’instant.',
       }),
@@ -293,6 +297,7 @@
     const action = btn.dataset.admAction;
     if (action === 'save-space') return saveSpace(view);
     if (action === 'save-quality') return saveQuality(view);
+    if (action === 'reask') return reask(view, btn.closest('[data-reask-id]')?.dataset.reaskId);
     const id = btn.closest('.req-adm-item')?.dataset.id;
     if (!id) return;
     const panel = state.open.get(id) || blankPanel();
@@ -308,6 +313,24 @@
       return setPanel(view, id, { refusing: false });
     }
     if (action === 'refuse-yes') return refuse(view, id, view.querySelector(`#why-${CSS.escape(id)}`)?.value || '');
+  }
+
+  /** An incomplete request asked again: back among those to approve, its sources opened. */
+  async function reask(view, id) {
+    const r = state.items.find((x) => x.id === id);
+    if (!r) return;
+    try {
+      const { request } = await R.ask(r.kind, r.tmdbId, r.kind === 'tv' ? r.seasons : null);
+      state.items = state.items.map((x) => (x.id === request.id ? request : x));
+      draw(view);
+      ui().toast(`« ${request.title} » est redemandé : choisis une source.`, 'good');
+      if (request.status === 'pending') {
+        load(view, request.id, null);
+        view.querySelector(`.req-adm-item[data-id="${CSS.escape(request.id)}"]`)?.scrollIntoView({ block: 'start' });
+      }
+    } catch (err) {
+      ui().toast(err.message, 'bad');
+    }
   }
 
   async function recategorize(view, id, category) {

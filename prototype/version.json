@@ -1,6 +1,14 @@
 {
-  "version": "2026.12.07.1",
+  "version": "2026.12.07.2",
   "history": [
+    {
+      "version": "2026.12.07.2",
+      "items": [
+        "Demandes : quand plus rien ne se télécharge et qu'il manque quelque chose, la demande dit « Incomplète » au lieu de rester « En téléchargement ».",
+        "Demandes : une demande incomplète, ou une série déjà dans la bibliothèque (nouvelle saison, épisodes effacés ou à remplacer), peut être redemandée ; l'administrateur choisit à nouveau la source.",
+        "Fichiers effacés à la main : Radarr et Sonarr les remarquent avant chaque nouveau téléchargement et toutes les 3 heures, et le serveur les retire de la bibliothèque."
+      ]
+    },
     {
       "version": "2026.12.07.1",
       "items": [

@@ -2,7 +2,9 @@
 // mapping, request validation and changes. Read by server.mjs and lib.test.mjs. No I/O here.
 
 export const KINDS = ["movie", "tv"];
-export const STATUSES = ["pending", "approved", "refused", "downloading", "available"];
+// « incomplete »: nothing downloads any more and something is missing (a download removed, nothing found,
+// files deleted): it can be asked again.
+export const STATUSES = ["pending", "approved", "refused", "downloading", "incomplete", "available"];
 export const LIMITS = { query: 100, title: 200, seasons: 100, wishes: 500, body: 64_000 };
 const IMDB_ID = /^tt\d{5,10}$/;
 const TMDB_IMAGE = "https://image.tmdb.org/t/p/";
@@ -268,7 +270,21 @@ export function parseSettings(body) {
 
 const EVENTS_MAX = 20;
 const PROBLEM_MAX = 200;
-const FOLLOWED = new Set(["approved", "downloading", "available"]);
+const FOLLOWED = new Set(["approved", "downloading", "incomplete", "available"]);
+// After « Valider », Radarr / Sonarr search for a while before anything shows in their queue.
+const SEARCH_GRACE_MS = 30 * 60_000;
+const REASKABLE = new Set(["incomplete", "available"]);
+
+/** Whether a new ask for this title reopens this request (something missing, or a series wanting more). */
+export const canReask = (request) => REASKABLE.has(request.status);
+
+/**
+ * The request asked again by `user` (seasons added for a series): back to pending, for the administrator to
+ * choose sources again. Its history of new episodes is kept.
+ */
+export function reaskRequest(request, input, user, now) {
+  return { ...joinRequest(request, input, user, now), status: "pending", progress: 0, problem: "", approvedBy: null, availableAt: null };
+}
 
 /** Whether the service still follows this request in Radarr / Sonarr (a series keeps getting episodes). */
 export function isFollowed(request) {
@@ -289,10 +305,15 @@ export function followRequest(request, snap, now) {
   const availableAt = request.availableAt || (done ? at : null);
   let status = request.status;
   let progress = request.progress || 0;
+  const searching = now - Date.parse(request.approvedBy?.at || at) < SEARCH_GRACE_MS;
   if (availableAt) { status = "available"; progress = 100; }
-  else if (queued.length || snap.ready > 0) {
+  else if (queued.length) {
     status = "downloading";
     progress = Math.min(99, Math.floor(((snap.ready + partial) / Math.max(1, snap.total)) * 100));
+  } else if (snap.ready > 0 || !searching) {
+    // Nothing downloads any more and something is missing: said as it is, not « en téléchargement » forever.
+    status = "incomplete";
+    progress = Math.min(99, Math.floor((snap.ready / Math.max(1, snap.total)) * 100));
   }
   const before = request.ready || 0;
   const added = request.availableAt && snap.ready > before ? snap.ready - before : 0;

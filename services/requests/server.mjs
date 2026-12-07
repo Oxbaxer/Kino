@@ -32,7 +32,7 @@ import path from "node:path";
 import {
   InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, parseRequestInput,
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
-  approveRequest, refuseRequest, reopenRequest, parseSettings, isFollowed, followRequest, newsFor,
+  approveRequest, refuseRequest, reopenRequest, reaskRequest, canReask, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 import { appClient, ensureSeedingLimit, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
@@ -42,7 +42,7 @@ import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
 } from "./categories.mjs";
 import {
-  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots,
+  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
 } from "./arr.mjs";
 import { createReader } from "../keys/stored.mjs";
 
@@ -57,6 +57,7 @@ const CATEGORIES_FILE = path.join(cfg.dataDir, "categories.json");
 const GENRES_CACHE_MS = 24 * 3_600_000;
 const WATCH_MS = 30_000;          // how often downloads are followed
 const WATCH_SOON_MS = 5_000;      // the first look after « Valider »
+const RESCAN_MS = 3 * 3_600_000;  // a title with something missing: Radarr / Sonarr look at its folder again
 const SOURCES_CACHE_MS = 25 * 60_000;   // Radarr / Sonarr keep found releases about 30 minutes
 const GB = 1e9;
 const TMDB = "https://api.themoviedb.org/3";
@@ -174,13 +175,24 @@ async function findWish(wish) {
 
 // ---------- Requests ----------
 
-/** Adds `user` to the request for this title (a new one, or the one under way). */
-async function request(input, user) {
+/**
+ * Adds `user` to the request for this title (a new one, or the one under way). `reask`: a title already
+ * requested that is incomplete or available is asked again (not when importing old wishes).
+ */
+async function request(input, user, { reask = true } = {}) {
   const existing = activeFor(requests, input.kind, input.tmdbId);
   if (existing) {
     const joined = joinRequest(existing, input, user, Date.now());
     await commit(requests.map((r) => (r === existing ? joined : r)));
     return { request: joined, created: false };
+  }
+  // Something missing (incomplete, files deleted) or a series wanting more: the same request, asked again.
+  const before = requests.find((r) => r.kind === input.kind && r.tmdbId === input.tmdbId && canReask(r));
+  if (before && !reask) return { request: before, created: false };
+  if (before) {
+    const again = reaskRequest(before, input, user, Date.now());
+    await commit(requests.map((r) => (r === before ? again : r)));
+    return { request: again, created: false, again: true };
   }
   const title = await details(input.kind, input.tmdbId);
   const made = { ...newRequest(title, input, user, Date.now(), randomUUID()), category: proposeCategory(title, categories) };
@@ -194,7 +206,7 @@ async function importWishes(wishes, user) {
   for (const wish of wishes) {
     const hit = await findWish(wish).catch(() => null);
     if (!hit) { notFound.push(wish.title || wish.imdbId); continue; }
-    const out = await request({ ...hit, seasons: hit.kind === "tv" ? "all" : null }, user);
+    const out = await request({ ...hit, seasons: hit.kind === "tv" ? "all" : null }, user, { reask: false });
     if (out.created) created += 1;
   }
   return { created, notFound };
@@ -403,6 +415,22 @@ async function recategorize(request, id) {
 
 let watching = false;
 
+const rescannedAt = new Map();   // "service:id" → last rescan asked (ms)
+
+/**
+ * Files deleted by hand: Radarr / Sonarr are asked to look again at titles with something missing (or a
+ * series, which may have lost episodes), every few hours, so the request and the library tell the truth.
+ */
+function rescanMissing(followed) {
+  const now = Date.now();
+  for (const r of followed.filter((x) => x.status === "incomplete" || (x.status === "available" && x.kind === "tv"))) {
+    const key = `${r.arr.service}:${r.arr.id}`;
+    if (now - (rescannedAt.get(key) || 0) < RESCAN_MS) continue;
+    rescannedAt.set(key, now);
+    rescan(r.arr).catch((err) => console.error(`watch: rescan ${key}: ${err.message}`));
+  }
+}
+
 /** Asks Radarr / Sonarr where each approved request stands: progress, availability, new episodes. */
 async function watch() {
   if (watching) return;
@@ -410,6 +438,7 @@ async function watch() {
   try {
     const followed = requests.filter(isFollowed);
     if (!followed.length) return;
+    rescanMissing(followed);
     const all = await queues();
     for (const r of followed) {
       const snap = await snapshotOf(r, all).catch(() => null);   // a title removed from Radarr / Sonarr: skipped

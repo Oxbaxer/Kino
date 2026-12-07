@@ -14,6 +14,7 @@
 .req-badge--approved, .req-badge--downloading { border-color: var(--accent); color: var(--accent); }
 .req-badge--available { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .req-badge--refused { border-style: dashed; color: var(--muted); }
+.req-badge--incomplete { border-style: dashed; border-color: var(--accent); color: var(--fg); }
 .req-state { margin: 8px 0 0; }
 
 .req-poster-blank {

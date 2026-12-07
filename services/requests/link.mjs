@@ -207,17 +207,35 @@ async function ensureDownloadClient(call, app) {
   }
 }
 
+const DELETE_EVENTS = ["onMovieFileDelete", "onMovieDelete", "onEpisodeFileDelete", "onSeriesDelete"];
+
+/**
+ * The notification, also sent when Radarr / Sonarr see a file or a title deleted (by hand included, at their
+ * next look at the folder), so the server drops it from the library. Only the events this program supports.
+ */
+export function withDeleteEvents(notification) {
+  return DELETE_EVENTS.reduce((n, event) => {
+    const supported = n[`supports${event[0].toUpperCase()}${event.slice(1)}`];
+    return event in n && supported !== false ? { ...n, [event]: true } : n;
+  }, notification);
+}
+
 async function ensureServerRefresh(call, app) {
   if (!SERVER.apiKey) return log(`${app.category}: no KINO_API_KEY, the server library will be refreshed by Kino instead`);
-  const existing = await call("GET", "/notification");
-  if (existing.some((n) => n.name === `${NAME} serveur`)) return log(`${app.category}: server refresh already set`);
+  const mine = (await call("GET", "/notification")).find((n) => n.name === `${NAME} serveur`);
+  if (mine) {
+    const next = withDeleteEvents(mine);
+    if (DELETE_EVENTS.every((e) => next[e] === mine[e])) return log(`${app.category}: server refresh already set`);
+    await call("PUT", `/notification/${mine.id}?forceSave=true`, next);
+    return log(`${app.category}: the server now also forgets what is deleted`);
+  }
   const schema = (await call("GET", "/notification/schema")).find((s) => s.implementation === "MediaBrowser");
   const body = withFields(
-    { ...schema, name: `${NAME} serveur`, onDownload: true, onUpgrade: true, onRename: true },
+    withDeleteEvents({ ...schema, name: `${NAME} serveur`, onDownload: true, onUpgrade: true, onRename: true }),
     { host: SERVER.host, port: SERVER.port, useSsl: false, apiKey: SERVER.apiKey, notify: false, updateLibrary: true },
   );
   await call("POST", "/notification?forceSave=true", body);
-  log(`${app.category}: the server refreshes its library after each import`);
+  log(`${app.category}: the server refreshes its library after each import and deletion`);
 }
 
 /** Sonarr: episodes in « Saison 01 » folders, files named with their S01E02 code. */

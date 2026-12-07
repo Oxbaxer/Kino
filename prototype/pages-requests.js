@@ -45,7 +45,7 @@
 
   function statusHTML(request) {
     const st = R.statusOf(request);
-    const progress = request.status === 'downloading' && request.progress ? ` · ${Math.round(request.progress)} %` : '';
+    const progress = ['downloading', 'incomplete'].includes(request.status) && request.progress ? ` · ${Math.round(request.progress)} %` : '';
     const episodes = request.kind === 'tv' && request.total && request.status !== 'pending'
       ? `${request.ready || 0} épisode${request.ready > 1 ? 's' : ''} sur ${request.total}` : '';
     const detail = request.status === 'refused' && request.reason ? request.reason
@@ -84,10 +84,25 @@
     </fieldset>`;
   }
 
+  /** The form to ask for the title (again: an incomplete request, or more of a series already there). */
+  function askFormHTML(details, label) {
+    return `<form class="req-form">${seasonsFormHTML(details)}
+      <button class="btn btn-primary" type="submit">${UI.ICONS.plus} ${esc(label)}</button>
+      <p class="small muted">L’administrateur valide chaque demande. Tu suis où elle en est dans <a href="#/wishlist">Souhaits</a>.</p></form>`;
+  }
+
   function actionHTML(details, request, owned) {
+    const underWay = request && ['pending', 'approved', 'downloading'].includes(request.status);
     if (owned) {
-      return `<p><span class="req-badge req-badge--available">Dans ta bibliothèque</span></p>
+      const open = `<p><span class="req-badge req-badge--available">Dans ta bibliothèque</span></p>
         <p><a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} Ouvrir</a></p>`;
+      // A series already there can still be asked for more: a new season, episodes deleted or missing.
+      if (details.kind !== 'tv') return open;
+      return underWay ? `${open}<p class="req-state">${statusHTML(request)}</p>`
+        : `${open}${askFormHTML(details, 'Demander d’autres épisodes')}`;
+    }
+    if (request?.status === 'incomplete') {
+      return `<p class="req-state">${statusHTML(request)}</p>${askFormHTML(details, 'Redemander le téléchargement')}`;
     }
     if (request && request.status !== 'refused') {
       const cancel = request.status === 'pending' ? '<button class="btn" type="button" data-req-cancel>Annuler ma demande</button>' : '';
@@ -98,9 +113,7 @@
         <div class="actions">${cancel}</div>${more}`;
     }
     const again = request?.status === 'refused' ? `<p class="req-state">${statusHTML(request)}</p>` : '';
-    return `${again}<form class="req-form">${seasonsFormHTML(details)}
-      <button class="btn btn-primary" type="submit">${UI.ICONS.plus} Demander le téléchargement</button>
-      <p class="small muted">L’administrateur valide chaque demande. Tu suis où elle en est dans <a href="#/wishlist">Souhaits</a>.</p></form>`;
+    return `${again}${askFormHTML(details, 'Demander le téléchargement')}`;
   }
 
   function titleHTML(details, request) {
@@ -151,13 +164,14 @@
       const button = form.querySelector('[type="submit"]');
       button.disabled = true;
       try {
-        const { created, request } = await R.ask(details.kind, details.tmdbId, seasons);
+        const { created, again, request } = await R.ask(details.kind, details.tmdbId, seasons);
         if (location.hash !== hash) return;
         // An administrator's own request skips the queue: straight to the choice of source.
         if (window.KinoServer.current()?.isAdmin && request.status === 'pending') { S.go(`#/admin/requests/${encodeURIComponent(request.id)}`); return; }
         repaint('[data-req-cancel]');
         say(created ? `C’est demandé : l’administrateur va valider « ${details.title} ».`
-          : `« ${details.title} » était déjà demandé : ta demande y est ajoutée.`);
+          : again ? `« ${details.title} » est redemandé : l’administrateur va choisir une source.`
+            : `« ${details.title} » était déjà demandé : ta demande y est ajoutée.`);
       } catch (err) {
         button.disabled = false;
         say(`La demande n’a pas pu être envoyée. ${err.message}`);

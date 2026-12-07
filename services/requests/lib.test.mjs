@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
-  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, reopenRequest, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 
 const ANNE = { id: "u1", name: "Anne", admin: false };
@@ -172,6 +172,35 @@ test("a series stays available and records its new episodes; a download problem 
   assert.equal(later.status, "available");
   const more = followRequest(later, { ready: 12, total: 12, queued: [] }, NOW + 2000);
   assert.deepEqual(more.events.map((e) => e.added), [2]);
+});
+
+test("nothing downloading any more and something missing: incomplete, not « en téléchargement » forever", () => {
+  const approvedAt = new Date(NOW).toISOString();
+  const series = followed({ kind: "tv", seasons: "all", arr: { service: "sonarr", id: 4 }, status: "downloading", progress: 68, approvedBy: { userId: "u9", at: approvedAt } });
+  const stuck = followRequest(series, { ready: 11, total: 16, queued: [] }, NOW + 60_000);
+  assert.deepEqual([stuck.status, stuck.progress], ["incomplete", 68]);
+  assert.equal(isFollowed(stuck), true);   // still followed: it comes back when Sonarr downloads again
+  assert.equal(followRequest(stuck, { ready: 11, total: 16, queued: [{ size: 10, sizeleft: 5 }] }, NOW + 120_000).status, "downloading");
+  // Just approved, the search still running: not incomplete yet…
+  const fresh = followed({ approvedBy: { userId: "u9", at: approvedAt } });
+  assert.equal(followRequest(fresh, { ready: 0, total: 1, queued: [] }, NOW + 60_000).status, "approved");
+  // …but nothing found after a while is said too.
+  assert.equal(followRequest(fresh, { ready: 0, total: 1, queued: [] }, NOW + 3_600_000).status, "incomplete");
+});
+
+test("asking again for an incomplete or available title reopens it for the administrator", () => {
+  const series = followed({ kind: "tv", seasons: [1], status: "incomplete", progress: 68, availableAt: null, approvedBy: { userId: "u9" }, problem: "x" });
+  const again = reaskRequest(series, { seasons: [2] }, BOB, NOW);
+  assert.deepEqual([again.status, again.progress, again.approvedBy, again.problem], ["pending", 0, null, ""]);
+  assert.deepEqual(again.seasons, [1, 2]);
+  assert.deepEqual(again.requesters.map((r) => r.userId), [ANNE.id, BOB.id]);
+  const avail = followed({ kind: "tv", seasons: "all", status: "available", availableAt: new Date(NOW).toISOString(), events: [{ at: "x", added: 1 }] });
+  const reopened = reaskRequest(avail, { seasons: "all" }, ANNE, NOW);
+  assert.deepEqual([reopened.status, reopened.availableAt, reopened.events.length], ["pending", null, 1]);
+  assert.equal(canReask(followed({ status: "available" })), true);
+  assert.equal(canReask(followed({ status: "incomplete" })), true);
+  assert.equal(canReask(followed({ status: "downloading" })), false);
+  assert.equal(canReask(followed({ status: "refused" })), false);
 });
 
 test("newsFor tells a user what arrived since they last looked", () => {

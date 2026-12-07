@@ -87,7 +87,13 @@ browser ── kino-web (nginx) ──/requests-api/──▶ kino-requests (Nod
   request (lib.mjs followRequest): « en téléchargement » with its percentage (a series counts the aired
   episodes of the seasons asked), then « disponible ». A series stays followed after that: each new
   episode imported is recorded as an event. A download in trouble (Radarr / Sonarr warning) shows to
-  the administrator.
+  the administrator. When nothing is in the queue any more and something is missing (a download
+  removed, nothing found 30 minutes after « Valider », files deleted by hand), the request is
+  « incomplète ». Asking again for an incomplete title, or for a series already available (a new
+  season, episodes to replace), reopens the same request as pending (lib.mjs reaskRequest); importing
+  old wishes never does. « Valider » first has Radarr / Sonarr rescan the title's folder, and titles
+  with something missing are rescanned every 3 hours, so files deleted by hand count as missing; the
+  « Kino serveur » connection also fires on file and title deletions, so the server forgets them.
 - **News** (`GET /news`, `POST /news/seen`): what became available, and new episodes, since the user
   last looked. The home page shows them in a « Nouveau » banner (« Masquer » marks them seen); the
   « Souhaits » menu entry shows their number, and opening the Souhaits page marks them seen. The menu

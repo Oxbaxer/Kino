@@ -1,7 +1,15 @@
 // Tests of the stack linking helpers: node --test services/requests
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apiKeyOf, seedingPrefs, withFields } from "./link.mjs";
+import { apiKeyOf, seedingPrefs, withDeleteEvents, withFields } from "./link.mjs";
+
+test("the server is also told when Radarr / Sonarr see a file or a title deleted, where they support it", () => {
+  const sonarr = { name: "Kino serveur", onDownload: true, onEpisodeFileDelete: false, supportsOnEpisodeFileDelete: true, onSeriesDelete: false, supportsOnSeriesDelete: true };
+  assert.deepEqual(withDeleteEvents(sonarr), { ...sonarr, onEpisodeFileDelete: true, onSeriesDelete: true });
+  const radarr = { onMovieFileDelete: false, supportsOnMovieFileDelete: true, onMovieDelete: false, supportsOnMovieDelete: false };
+  assert.deepEqual(withDeleteEvents(radarr), { ...radarr, onMovieFileDelete: true });
+  assert.equal(withDeleteEvents({ onDownload: true }).onMovieDelete, undefined);   // unknown events never added
+});
 
 test("apiKeyOf reads the key of a Servarr config.xml", () => {
   assert.equal(apiKeyOf("<Config>\n  <Port>7878</Port>\n  <ApiKey> abc123 </ApiKey>\n</Config>"), "abc123");

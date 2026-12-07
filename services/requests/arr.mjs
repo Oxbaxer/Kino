@@ -136,11 +136,31 @@ async function monitorSeries(request, arr, seasons) {
   if (ids.length) await ask("sonarr", "PUT", "/episode/monitor", { episodeIds: ids, monitored: true });
 }
 
+const RESCAN_WAIT_MS = 60_000;
+const RESCAN_POLL_MS = 1_000;
+const COMMAND_OVER = new Set(["completed", "failed", "aborted", "cancelled", "orphaned"]);
+
 /**
- * « Valider »: monitors the title, grabs each chosen source, and asks Radarr / Sonarr to search
- * what has no chosen source (the film, or the seasons left).
+ * Asks Radarr / Sonarr to look at the title's folder again, so files deleted by hand count as missing (they
+ * only notice on their own every 12 hours). `wait`: until it is done (at most a minute), before a search.
+ */
+export async function rescan(arr, { wait = false } = {}) {
+  const body = arr.service === "radarr" ? { name: "RescanMovie", movieId: arr.id } : { name: "RescanSeries", seriesId: arr.id };
+  const command = await ask(arr.service, "POST", "/command", body);
+  const until = Date.now() + RESCAN_WAIT_MS;
+  while (wait && command?.id && Date.now() < until) {
+    const now = await ask(arr.service, "GET", `/command/${command.id}`);
+    if (COMMAND_OVER.has(now?.status)) return;
+    await new Promise((resolve) => setTimeout(resolve, RESCAN_POLL_MS));
+  }
+}
+
+/**
+ * « Valider »: looks at what is really on disk, monitors the title, grabs each chosen source, and asks
+ * Radarr / Sonarr to search what has no chosen source (the film, or the seasons left).
  */
 export async function startDownload(request, arr, picks) {
+  await rescan(arr, { wait: true });
   if (arr.service === "radarr") {
     await monitorMovie(arr);
     for (const pick of picks) await ask("radarr", "POST", "/release", { guid: pick.guid, indexerId: pick.indexerId }, GRAB_TIMEOUT_MS);

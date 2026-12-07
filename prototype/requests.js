@@ -23,6 +23,7 @@
     pending: { label: 'En attente', hint: 'L’administrateur doit la valider.' },
     approved: { label: 'Validée', hint: 'Le téléchargement va commencer.' },
     downloading: { label: 'En téléchargement', hint: '' },
+    incomplete: { label: 'Incomplète', hint: 'Plus rien ne se télécharge et il manque quelque chose : tu peux la redemander.' },
     available: { label: 'Disponible', hint: 'Il est dans ta bibliothèque.' },
     refused: { label: 'Refusée', hint: '' },
   };

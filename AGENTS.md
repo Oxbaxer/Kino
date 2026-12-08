@@ -1,0 +1,230 @@
+# Kino: shared instructions and handover for AI agents
+
+Two agents work on this repository for the same owner: **Claude Code** and **Antigravity**. This file is
+the single source of truth between them: the rules, the current state, the logic behind past choices,
+and a log of every action. **Read it fully before any work. Update it after every action** (see §4).
+
+- [1. The project in short](#1-the-project-in-short)
+- [2. The owner and how to talk to them](#2-the-owner-and-how-to-talk-to-them)
+- [3. Rules that never bend](#3-rules-that-never-bend)
+- [4. Working together](#4-working-together)
+- [5. Current state](#5-current-state)
+- [6. Map of the code](#6-map-of-the-code)
+- [7. Decisions and the logic behind them](#7-decisions-and-the-logic-behind-them)
+- [8. Open items and known issues](#8-open-items-and-known-issues)
+- [9. Log](#9-log)
+
+## 1. The project in short
+
+Kino is a cinephile home cinema built on Jellyfin: the upstream server (pinned), a new web client written
+from scratch in plain JavaScript (`prototype/`, no build step), small zero-dependency Node 24 services
+(`services/`), a Docker Compose stack (`docker/`), and an Android TV WebView app (`android-tv/`).
+Repository: `Oxbaxer/Kino` (public), branch `main`.
+
+**Golden rule:** Kino must always stay **usable and intuitive for the greatest number**. A feature that
+makes life harder for a non-technical user does not go in.
+
+Full technical guide: [docs/TECHNICAL.md](docs/TECHNICAL.md). Feature list: [docs/FONCTIONNALITES.md](docs/FONCTIONNALITES.md).
+Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](README.md) (French).
+
+## 2. The owner and how to talk to them
+
+- Not a developer; a cinephile with a Blu-ray collection in every format. Explain plainly, no jargon.
+- **Always answer in French, with « tu ».** Code, comments, commit messages and technical docs: English.
+  README.md and docs/FONCTIONNALITES.md: French, « vous » style. Interface text: French, « tu ».
+- End each turn with what was done, what was verified, what was not, and **one** clear question when the
+  next step is theirs (commit? push? restart?). Never repeat a question they passed over.
+
+## 3. Rules that never bend
+
+**Secrets and privacy**
+- API keys are never in Git. **Never read, print or edit `docker/.env`** (`docker/.env.example` is fine).
+  To validate Compose files, pass an empty env file with `--env-file`.
+- Never ask the owner to paste a key or password in the chat; never type passwords or log in for them.
+- Keep the owner's email, real name, personal domain and family members' names out of commits, docs and
+  this file.
+- Never publish `Inspiration/` or any third-party material.
+
+**Git**
+- Commit **only when the owner asks** (« commit », « Oui, enregistre », « Commitez… »).
+  Push **only on « Oui, envoie »** / « push ». Never force-push, never rewrite history.
+- Never commit `.claude/`, `.env`, or `art/avatar-github.png` (stays untracked).
+- Conventional Commits (`feat:`, `fix:`, `docs:`…), English, a body explaining *why*.
+  Claude's commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; Antigravity uses
+  its own trailer if any.
+- Every change users should notice bumps `prototype/version.json` (`YYYY.MM.DD[.N]`, newest first, French
+  notes in « tu »). Pushing it makes `.github/workflows/release.yml` tag `v<version>` and publish a
+  GitHub release. If the run shows `startup_failure`, start it again with `gh workflow run release.yml`.
+
+**The owner's real server (Windows, Docker Desktop, project `kino`)**
+- Ask before restarting, recreating or creating containers, and before changing any setting of the
+  server, Radarr, Sonarr, Prowlarr or qBittorrent. Reading logs and read-only API calls are fine.
+- Kino's services are bind-mounted: a code change in `services/` only takes effect after
+  `docker restart <container>` (ask first). `prototype/` changes are live after a page reload.
+- Buttons that write to the real server are clicked by the owner, not by an agent.
+
+**Quality**
+- Tests: `node --test prototype/tests/ services/` must pass (207 tests as of 2026-12-08). New behaviour
+  comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
+- Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
+  Say plainly what could not be checked (pages that need a signed-in server, for instance).
+- Small focused files, no new dependencies, errors shown to the user in plain French.
+- Use the cheapest model that does the job for sub-agents.
+
+## 4. Working together
+
+**Before starting**
+1. `git pull` (or check `git status` / `git log -5`), then read §5, §8 and the top of §9.
+2. Claim the task: add a line under **In progress** below with your name, the task and the files or
+   area you will touch. Do not start on files another agent has claimed; pick something else or ask the
+   owner.
+
+**While working**
+- Stay inside the files you claimed. If you must touch another area, update your claim first.
+- Never leave the tree broken: tests green before handing over.
+
+**After every action** (a fix, a feature, a commit, a push, a restart, an investigation that found
+something)
+1. Add an entry at the top of §9 (format below).
+2. Update §5 (state) and §8 (open items) if they changed.
+3. Remove or update your line under **In progress**.
+
+**Log entry format**
+```
+### YYYY-MM-DD · <agent> · <short title>
+- What: what changed (files, behaviour) or what was found.
+- Why: the owner's request or the reason.
+- Verified: tests, real server checks, what was NOT verified.
+- State: uncommitted / committed <sha> / pushed, released <version>; restart needed or done.
+- Next: what is left, for whom.
+```
+
+**Splitting the work (a suggestion; the owner decides)**
+- One agent per area at a time: client pages (`prototype/`), admin (`prototype/admin/`), services
+  (`services/<name>/`), Docker (`docker/`), docs.
+- Use each agent's strengths: one implements, the other reviews the diff before the owner commits; or
+  one builds a feature while the other verifies it in a browser.
+- If the two agents disagree on a design choice, write both options in §8 and let the owner choose.
+
+### In progress
+
+_Nothing claimed._
+
+## 5. Current state
+
+As of **2026-12-08**:
+- Latest release: **v2026.12.07.2** (GitHub release published). `main` = `da2ce8c`, plus this file.
+- The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
+  downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
+  WireGuard through gluetun (no port forwarding).
+- `kino-requests` was restarted with the latest code (request follow-up fixes are live).
+- Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
+  and need « Redemander » by the owner.
+
+## 6. Map of the code
+
+| Area | Where | Notes |
+|---|---|---|
+| Web client | `prototype/` | `index.html` loads IIFE scripts, each publishing one global (`KinoStore`, `KinoServer`, `KinoPlayback`…). Hash router in `app.js`; shell and top bar in `ui.js` |
+| Admin | `prototype/admin/*.js` | `KinoAdmin.register({ id, group, label, order, icon, render })`, UI kit `admin-ui.js` (`card`, `button`, `badge` tones neutral/good/warn/bad, `toast` good/bad, `confirm`); contract in `docs/design/admin-contract.md` |
+| Owner switches | `prototype/features.js` | Stored in the server's branding CSS comment `/* kino-features:{…} */` |
+| Player | `prototype/player*.js`, `playback.js` | Device profile, quality menu, max quality (`playMaxQuality`) |
+| Services | `services/<name>/server.mjs` + `lib.mjs` + tests | Envelope `{ ok, data }` / `{ ok:false, error }`; admin gate `services/keys/auth.mjs createAdminGate` (`X-Kino-Token`) |
+| Requests | `services/requests/` | TMDb search, approval, Radarr/Sonarr (`arr.mjs`), downloads page (`downloads.mjs`), stack wiring at start (`link.mjs`), follow-up (`lib.mjs followRequest`) |
+| Updater | `services/updater/` | One-click update through a short-lived `docker:cli` container; versions, programs update |
+| Docker | `docker/` | `compose*.yaml`, `kino-web.conf` (nginx routes), `Caddyfile`, `.env.example` |
+| Release | `.github/workflows/release.yml` | Tags and publishes each `version.json` bump |
+
+Ports and routes, data locations and the security model: [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+## 7. Decisions and the logic behind them
+
+- **Upstream Jellyfin server, new client.** Every Jellyfin app keeps working; Kino's value is the interface
+  and the owner-friendly tooling (docs/DECISIONS.md).
+- **No framework, no build, no npm dependencies.** Anyone can read and run it; a `git pull` and a reload
+  update the client. Services use only Node's standard library.
+- **Settings for everyone without a new database**: owner switches live in the server's branding CSS;
+  per-user data (journal, wishes) in the server's display preferences.
+- **Requests flow**: a title is added to Radarr/Sonarr *unmonitored* when the admin first looks at its
+  sources, so nothing downloads before « Valider »; « Valider » monitors it, grabs the chosen source and
+  lets Radarr/Sonarr search the rest.
+- **« Retirer » means stop for good** (2026-12-07): unmonitor the title or its episodes first, then
+  remove the queue entry with `blocklist=true&skipRedownload=true`, then qBittorrent deletes the torrent
+  with its files; the request goes back to pending. Before, Radarr re-grabbed another source a second
+  later.
+- **Request states**: pending → approved → downloading → available, plus refused, and **incomplete**
+  (nothing queued, something missing, or nothing found 30 min after approval). Asking again for an
+  incomplete title or an available series reopens the *same* request as pending (`reaskRequest`);
+  importing old wishes never reopens.
+- **Files deleted by hand**: Radarr/Sonarr only rescan every 12 h, so Kino asks for a rescan before each
+  approval and every 3 h for titles with something missing; the « Kino serveur » connection also fires
+  on deletions so the server drops them. Radarr/Sonarr return API keys masked (`********`) and keep the
+  stored value on save, so updating a connection is safe.
+- **Top bar layout** (2026-12-07): `ui.js fitTopbar()` measures whether the menu fits beside the logo
+  and buttons (themes have different fonts) and stacks it otherwise; sticky side menus use
+  `--topbar-h`. Do not go back to a fixed width breakpoint.
+- **Updates**: the updater mounts the Docker socket, takes no command from the page (only « latest », a
+  published tag, or « programs ») and runs one fixed script; the server image stays pinned.
+
+## 8. Open items and known issues
+
+Not verified yet (need the owner's signed-in server or a click):
+- The new request buttons (« Redemander », « Demander d'autres épisodes ») have not been seen on screen.
+- « Retirer » after the fix has not been clicked on a real download yet.
+- The Administration page at 4:3 sizes (needs sign-in); the top bar itself was checked at 375–1440 px.
+- A real one-click update end to end, and « Mettre à jour les programmes ».
+
+Known issues and ideas:
+- The server's library showed only one series while `/media/serie/9-1-1` has files: check whether the
+  library scan or Sonarr's notification picks it up after the next import.
+- Low upload ratio: NordVPN offers no port forwarding (owner said « pas maintenant » to changing VPN).
+- GitHub once failed to start the release workflow (`startup_failure`); a manual dispatch worked.
+
+## 9. Log
+
+Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-08 · Claude · Shared handover file
+- What: created `AGENTS.md` (this file), plus `CLAUDE.md` and `GEMINI.md` pointing to it.
+- Why: the owner asked for a handover so Claude Code and Antigravity can work together.
+- Verified: facts checked against the git log, the code and the real server's state.
+- State: committed (« docs: add a shared handover for the agents working on Kino »), not pushed yet.
+- Next: push when the owner says so, so Antigravity gets it with `git pull`.
+
+### 2026-12-07 · Claude · Stalled requests, asking again, deleted files (v2026.12.07.2, `da2ce8c`)
+- What: « incomplète » state; reopen an incomplete request or an available series (title page, admin
+  « Redemander »); rescan before approval and every 3 h; « Kino serveur » connection fires on deletions.
+- Why: a stopped download stayed « En téléchargement 68 % »; a series could not be asked again; deleted
+  files were never noticed.
+- Verified: 207 tests; on the server, 9-1-1 and Bluey Book Reads became incomplete, delete events on,
+  Radarr/Sonarr connection tests OK. Buttons not seen on screen.
+- State: pushed, released; `kino-requests` restarted.
+
+### 2026-12-07 · Claude · « Retirer » stops a download for good (v2026.12.07.1, `7c78f4d`)
+- What: unmonitor, queue removal with `skipRedownload`, qBittorrent deletes files, request back to pending.
+- Why: Radarr re-grabbed another source one second after each removal (seen 6 times for one film).
+- State: pushed, released; `kino-requests` restarted.
+
+### 2026-12-07 · Claude · Menus overlapping on 4:3 screens (v2026.12.07, `5c9d7ae`)
+- What: measured top bar stacking (`fitTopbar`), `--topbar-h` for sticky admin, settings and subtitle
+  preview menus; the admin side menu scrolls on short screens.
+- Verified: four themes at 375, 800, 1024, 1280 and 1440 px, no overlap.
+
+### 2026-12-07 · Claude · Technical guide and feature summary (`1bacfd2`)
+- What: `docs/TECHNICAL.md` (English) and `docs/FONCTIONNALITES.md` (French), linked from both READMEs.
+
+### 2026-12-06 → 2026-12-07 · Claude · Updates, versions, playback quality
+- One-click update (`kino-updater`), release workflow, older versions, « Mettre à jour les programmes »;
+  maximum playback quality set by the owner (`playMaxQuality`), quality menu says what « Auto » gives.
+- Downloads page: follow, pause, resume, remove, sharing details, sharing duration; sources managed from
+  Kino; wanted quality of films and series.
+
+### 2026-12-03 → 2026-12-06 · Claude · Foundations
+- Project structure, vision, roadmap; clickable prototype connected to a real server with a real player;
+  one-command Docker setup, NVIDIA transcoding, interface served by nginx; four cinema themes.
+- Administration, discovery, ratings, wish list, screensaver, series, watch together, map of links.
+- Download requests with approval, automatic downloads through the VPN, categories.
+- HTTPS remote access (Caddy, DuckDNS); Cast, stream quality, episodes; installable app, remote-control
+  navigation, Android TV app; journal, offline downloads, owner switches.
+- Keys set from Kino, server health, guided first setup, backups, cleanup of abandoned conversions.
+- French beginner's guide (README.md).

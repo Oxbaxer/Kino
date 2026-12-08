@@ -61,6 +61,23 @@
     return q.mbit ? Math.round(q.mbit * MBIT) : undefined;
   }
 
+  /**
+   * Formats the quality choices for the Android / Android TV native player dialog, and resolves
+   * which option is active (falling back to Auto when the remembered choice is above this film).
+   * @param {number} sourceWidth @param {number} [maxWidth] @param {number} [selectedMbit]
+   */
+  function nativeQualities(sourceWidth, maxWidth = 0, selectedMbit = 0) {
+    const items = qualitiesFor(sourceWidth, maxWidth).map((q) => ({
+      mbit: q.mbit,
+      short: q.mbit ? q.short : 'Auto',
+      label: q.mbit ? `${q.name} · ${q.detail}` : `${q.short} — ${q.detail}`,
+    }));
+    const active = items.find((q) => q.mbit === qualityOf(selectedMbit).mbit)
+      || items[0]
+      || { mbit: 0, short: 'Auto', label: 'Auto' };
+    return { items, selectedMbit: active.mbit, selectedShort: active.short };
+  }
+
   // ---------- Preferences (this browser only) ----------
 
   /**
@@ -162,6 +179,6 @@
   }
 
   window.KinoPlayerTracks = {
-    QUALITIES, qualityOf, pictureLabel, qualitiesFor, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
   };
 })();

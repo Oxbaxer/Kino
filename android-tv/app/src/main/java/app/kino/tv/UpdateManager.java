@@ -69,17 +69,20 @@ final class UpdateManager {
                 int remoteCode = info.optInt("versionCode", 0);
                 String remoteName = info.optString("versionName", String.valueOf(remoteCode));
                 String apkPath = info.optString("apk", "/tv/kino-tv.apk");
-                if (!apkPath.startsWith("/")) apkPath = "/" + apkPath;
+                if (!apkPath.startsWith("/tv/") || apkPath.contains("..")) apkPath = "/tv/kino-tv.apk";
                 String apkUrl = cleanBase + apkPath;
                 main.post(() -> {
                     checking = false;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                     if (remoteCode > BuildConfig.VERSION_CODE) {
                         promptUpdate(remoteName, apkUrl);
-                    } else if (manual) {
-                        Toast.makeText(activity,
-                                activity.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
-                                Toast.LENGTH_LONG).show();
+                    } else {
+                        cleanupOldApk();
+                        if (manual) {
+                            Toast.makeText(activity,
+                                    activity.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
+                                    Toast.LENGTH_LONG).show();
+                        }
                     }
                 });
             } catch (Exception e) {
@@ -211,6 +214,13 @@ final class UpdateManager {
                 if (conn != null) conn.disconnect();
             }
         }, "kino-update-download").start();
+    }
+
+    private void cleanupOldApk() {
+        try {
+            File f = new File(new File(activity.getCacheDir(), "updates"), "kino-update.apk");
+            if (f.exists()) f.delete();
+        } catch (Exception ignored) { /* ignore */ }
     }
 
     private void launchInstaller(File apkFile) {

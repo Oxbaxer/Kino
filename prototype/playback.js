@@ -236,18 +236,40 @@
     };
   }
 
+  /** Real MediaCodec capabilities reported by the Android app, with safe defaults (AAC stereo). */
+  function nativeCapabilities() {
+    const fallback = { tv: false, hevc: true, vp9: true, av1: false, ac3: false, eac3: false, hdr: true, maxAudioChannels: STEREO };
+    try {
+      const raw = window.KinoNative?.getCapabilities?.();
+      if (!raw) return fallback;
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return { ...fallback, ...parsed };
+    } catch {
+      return fallback;
+    }
+  }
+
   /**
    * A DeviceProfile for Kino's native Android & Android TV app (Media3 ExoPlayer).
-   * Hardware-decodes MKV/MP4/HEVC/AV1/VP9/AC3/EAC3 and embedded SRT/ASS/PGS subtitles directly,
-   * falling back to HLS H.264 when a file requires transcoding or when `forceHls` is set after an error.
+   * Only advertises audio/video codecs the device's MediaCodec actually decodes (preventing silent
+   * EAC3/AC3 MKVs on phones: Jellyfin copies HEVC video untouched and converts only audio to AAC).
    */
-  function nativeProfile(maxBitrate, maxWidth = 0, { forceHls = false } = {}) {
-    const hdrRanges = 'SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR';
+  function nativeProfile(maxBitrate, maxWidth = 0, { forceHls = false, forceAac = false, caps = nativeCapabilities() } = {}) {
+    const hdrRanges = caps.hdr ? 'SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR' : 'SDR';
     const range = (codec) => ({
       Type: 'Video', Codec: codec,
       Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: hdrRanges, IsRequired: false }, ...widthLimit(maxWidth)],
     });
+    const videoCodecs = ['h264', ...(caps.hevc ? ['hevc'] : []), ...(caps.vp9 ? ['vp9'] : []), ...(caps.av1 ? ['av1'] : [])];
+    const allowAc3 = !forceAac && Boolean(caps.ac3);
+    const allowEac3 = !forceAac && Boolean(caps.eac3);
+    const audioCodecs = ['aac', 'mp3', 'opus', 'flac', 'vorbis', ...(allowAc3 ? ['ac3'] : []), ...(allowEac3 ? ['eac3'] : [])];
+    const hlsAudio = ['aac', ...(allowAc3 ? ['ac3'] : []), ...(allowEac3 ? ['eac3'] : [])];
+    const maxCh = String(forceAac ? STEREO : (caps.maxAudioChannels || STEREO));
     const embedSubs = ['srt', 'subrip', 'ass', 'ssa', 'pgssub', 'pgs', 'dvdsub', 'vobsub'];
+    const transcode = (!forceHls && caps.hevc)
+      ? { Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'mp4', VideoCodec: 'hevc,h264', AudioCodec: hlsAudio.join(','), MaxAudioChannels: maxCh, MinSegments: '2', BreakOnNonKeyFrames: true }
+      : { Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts', VideoCodec: 'h264', AudioCodec: 'aac', MaxAudioChannels: String(STEREO), MinSegments: '2', BreakOnNonKeyFrames: true };
     return {
       Name: `${CLIENT} ${VERSION} Android`,
       MaxStreamingBitrate: maxBitrate,
@@ -255,13 +277,10 @@
       DirectPlayProfiles: forceHls ? [] : [{
         Container: 'mkv,mp4,m4v,mov,webm,ts',
         Type: 'Video',
-        VideoCodec: 'h264,hevc,vp9,av1',
-        AudioCodec: 'aac,mp3,opus,flac,vorbis,ac3,eac3',
+        VideoCodec: videoCodecs.join(','),
+        AudioCodec: audioCodecs.join(','),
       }],
-      TranscodingProfiles: [{
-        Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts', VideoCodec: 'h264', AudioCodec: 'aac,ac3,eac3',
-        MaxAudioChannels: String(SURROUND), MinSegments: '2', BreakOnNonKeyFrames: true,
-      }],
+      TranscodingProfiles: [transcode],
       ContainerProfiles: [],
       CodecProfiles: [
         {
@@ -366,8 +385,9 @@
       UserId: s.userId, MediaSourceId: mediaSourceId, StartTimeTicks: startTicks, MaxStreamingBitrate: maxBitrate,
       DeviceProfile: profile === 'cast' ? castProfile(maxBitrate, allowedWidth())
         : profile === 'native' ? nativeProfile(maxBitrate, allowedWidth())
-          : profile === 'native-hls' ? nativeProfile(maxBitrate, allowedWidth(), { forceHls: true })
-            : deviceProfile(maxBitrate, allowedWidth()),
+          : profile === 'native-aac' ? nativeProfile(maxBitrate, allowedWidth(), { forceAac: true })
+            : profile === 'native-hls' ? nativeProfile(maxBitrate, allowedWidth(), { forceHls: true, forceAac: true })
+              : deviceProfile(maxBitrate, allowedWidth()),
       EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
       AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AutoOpenLiveStream: true,
       AlwaysBurnInSubtitleWhenTranscoding: false,

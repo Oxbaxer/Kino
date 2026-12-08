@@ -1265,22 +1265,39 @@
     if (!stay) returnToFilmPage(fakeCtx, resume);
   }
 
-  async function launchNative(film, { restart = false, startAt = null, next = null, prev = null, profile = 'native', atOverride = null } = {}) {
+  async function launchNative(film, { restart = false, startAt = null, next = null, prev = null, profile = 'native', atOverride = null, audioOverride = undefined, subOverride = undefined, qualityOverride = undefined } = {}) {
     const opener = nativeState?.opener || document.activeElement;
     const at = atOverride != null ? atOverride : (startAt != null ? Math.max(0, startAt) : startSeconds(film, restart));
     const prefs = T.readPrefs();
-    const quality = T.qualityOf(prefs.quality).mbit;
-    const memory = prefs.films[film.seriesId || film.id] || {};
+    const quality = qualityOverride !== undefined ? T.qualityOf(qualityOverride).mbit : T.qualityOf(prefs.quality).mbit;
+    const key = film.seriesId || film.id;
+    const memory = prefs.films[key] || {};
+    const askedAudio = audioOverride !== undefined ? audioOverride : memory.a;
+    const askedSub = subOverride !== undefined ? subOverride : (memory.r ?? memory.s ?? -1);
     try {
-      const info = await PB.getPlaybackInfo(film.id, {
-        startTicks: PB.secondsToTicks(at), maxBitrate: T.maxBitrate(quality), profile,
+      let info = await PB.getPlaybackInfo(film.id, {
+        startTicks: PB.secondsToTicks(at), audioIndex: askedAudio ?? undefined, subtitleIndex: askedSub,
+        maxBitrate: T.maxBitrate(quality), profile,
       });
-      const audioIndex = T.wantedAudio(info, memory.a);
-      const subChoice = T.initialSubtitle(info, memory.s);
-      const audio = info.audioTracks.find((t) => t.index === audioIndex);
-      const sub = subChoice === -1 ? V.forcedTrack(info.subtitleTracks, audio?.lang) : info.subtitleTracks.find((t) => t.index === subChoice);
+      const audioIndex = audioOverride !== undefined ? audioOverride : T.wantedAudio(info, memory.a);
+      const subChoice = subOverride !== undefined ? subOverride : T.initialSubtitle(info, memory.s);
+      const audio = info.audioTracks.find((t) => t.index === audioIndex) || info.audioTracks[0] || null;
+      const sub = subChoice === -1
+        ? (subOverride === -1 ? null : V.forcedTrack(info.subtitleTracks, audio?.lang))
+        : info.subtitleTracks.find((t) => t.index === subChoice) || null;
+      // When Jellyfin remuxes/transcodes, re-request once if the wanted French audio track differs from default.
+      const defaultAudio = (info.audioTracks.find((t) => t.isDefault) || info.audioTracks[0])?.index ?? null;
+      const requestedAudio = askedAudio ?? defaultAudio;
+      if (info.mode === 'transcode' && audio && audio.index !== requestedAudio) {
+        if (info.playSessionId) PB.stopTranscode(info.playSessionId).catch(noop);
+        info = await PB.getPlaybackInfo(film.id, {
+          startTicks: PB.secondsToTicks(at), audioIndex: audio.index, subtitleIndex: sub ? sub.index : -1,
+          maxBitrate: T.maxBitrate(quality), profile,
+        });
+      }
       const session = window.KinoServer?.current?.();
-      nativeState = { film, info, next, prev, opener, profile, started: false, startAt: at };
+      const qualityMenu = T.nativeQualities(info.sourceWidth, PB.allowedWidth?.() || 0, quality);
+      nativeState = { film, info, next, prev, opener, profile, started: false, startAt: at, audioIndex: audio?.index ?? -1, subIndex: sub?.index ?? -1, quality };
       const payload = {
         url: info.url,
         mimeType: info.mimeType || '',
@@ -1290,6 +1307,14 @@
         audioLang: audio?.lang || '',
         subLang: sub?.lang || '',
         subDisabled: !sub,
+        expectAudio: info.audioTracks.length > 0,
+        selectedAudioIndex: audio?.index ?? -1,
+        selectedSubIndex: sub?.index ?? -1,
+        audioTracks: info.audioTracks.map((t) => ({ index: t.index, label: t.label, lang: t.lang || '' })),
+        allSubtitles: info.subtitleTracks.map((t) => ({ index: t.index, label: V.subtitleName(t), lang: t.lang || '' })),
+        qualities: qualityMenu.items,
+        selectedQualityMbit: qualityMenu.selectedMbit,
+        selectedQualityShort: qualityMenu.selectedShort,
         hasNext: Boolean(next),
         hasPrev: Boolean(prev),
         headers: session?.token ? { Authorization: PB.authHeader(session.token) } : {},
@@ -1314,12 +1339,43 @@
       PB.reportStart(nativeState.info, posTicks).catch(noop);
     } else if (ev.type === 'progress' || ev.type === 'pause' || ev.type === 'playing') {
       PB.reportProgress(nativeState.info, { positionTicks: posTicks, isPaused: Boolean(ev.paused) }).catch(noop);
-    } else if (ev.type === 'error') {
-      const { film, next, prev, profile, startAt } = nativeState;
+    } else if (ev.type === 'no-audio') {
+      const { film, next, prev, profile, startAt, audioIndex, subIndex, quality } = nativeState;
       const retryAt = posSec || startAt;
       finishNativeSession(posSec, 0, { stay: true });
       if (profile === 'native') {
-        launchNative(film, { next, prev, profile: 'native-hls', atOverride: retryAt });
+        launchNative(film, { next, prev, profile: 'native-aac', atOverride: retryAt, audioOverride: audioIndex >= 0 ? audioIndex : undefined, subOverride: subIndex, qualityOverride: quality });
+      } else if (profile === 'native-aac') {
+        launchNative(film, { next, prev, profile: 'native-hls', atOverride: retryAt, audioOverride: audioIndex >= 0 ? audioIndex : undefined, subOverride: subIndex, qualityOverride: quality });
+      } else {
+        open(film, { startAt: retryAt, next, prev, forceWeb: true });
+      }
+    } else if (ev.type === 'switch-tracks') {
+      const { film, next, prev, profile, startAt, quality } = nativeState;
+      const nextAudio = Number.isInteger(ev.audioIndex) && ev.audioIndex >= 0 ? ev.audioIndex : undefined;
+      const nextSub = Number.isInteger(ev.subIndex) ? ev.subIndex : -1;
+      const key = film.seriesId || film.id;
+      const prefs = T.readPrefs();
+      T.writePrefs({ films: { ...prefs.films, [key]: { ...(prefs.films[key] || {}), a: nextAudio, s: nextSub, r: nextSub } } });
+      finishNativeSession(posSec, durSec, { stay: true });
+      launchNative(film, { next, prev, profile, atOverride: posSec || startAt, audioOverride: nextAudio, subOverride: nextSub, qualityOverride: quality });
+    } else if (ev.type === 'switch-quality') {
+      const { film, next, prev, profile, startAt, audioIndex, subIndex } = nativeState;
+      const nextQuality = T.qualityOf(Number(ev.qualityMbit) || 0).mbit;
+      T.writePrefs({ quality: nextQuality });
+      finishNativeSession(posSec, durSec, { stay: true });
+      launchNative(film, {
+        next, prev, profile, atOverride: posSec || startAt,
+        audioOverride: audioIndex >= 0 ? audioIndex : undefined,
+        subOverride: subIndex,
+        qualityOverride: nextQuality,
+      });
+    } else if (ev.type === 'error') {
+      const { film, next, prev, profile, startAt, audioIndex, subIndex, quality } = nativeState;
+      const retryAt = posSec || startAt;
+      finishNativeSession(posSec, 0, { stay: true });
+      if (profile === 'native' || profile === 'native-aac') {
+        launchNative(film, { next, prev, profile: 'native-hls', atOverride: retryAt, audioOverride: audioIndex >= 0 ? audioIndex : undefined, subOverride: subIndex, qualityOverride: quality });
       } else {
         open(film, { startAt: retryAt, next, prev, forceWeb: true });
       }

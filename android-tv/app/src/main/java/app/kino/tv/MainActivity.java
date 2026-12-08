@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -20,8 +21,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -33,15 +36,23 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import org.json.JSONObject;
 
 /**
  * Kino for Android TV / Google TV and Android phones/tablets.
- * Hosts the Kino web interface in a WebView (so every UI update on the server appears immediately),
- * hands video playback to Media3 ExoPlayer (hardware decoding, MKV/HEVC/HDR/PGS, 24p frame pacing),
- * and checks `<server>/tv/version.json` for one-click in-app APK updates.
+ * - Handles Android 15 edge-to-edge system bar & display cutout insets so mobile menus never
+ *   collide with the status bar or gesture bar.
+ * - Uses OnBackPressedDispatcher (works identically for phone swipe-back gestures, 3-button nav,
+ *   and TV remote Back) so Back navigates inside Kino instead of closing the app.
+ * - Probes real MediaCodec capabilities (DeviceCapabilities) and hands video playback to Media3
+ *   ExoPlayer (NativePlayerController) with 1-click self-updates (UpdateManager).
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -50,34 +61,61 @@ public class MainActivity extends AppCompatActivity {
     private static final String UA_TV = " KinoTV/1.0";
     private static final String UA_MOBILE = " KinoAndroid/1.0";
     /** Asks the page to handle Back (close what is open, go back a page); "true" when it did. */
-    private static final String JS_BACK = "(window.KinoSpatial ? window.KinoSpatial.back() : false)";
+    private static final String JS_BACK = "(function(){try{return window.KinoSpatial ? Boolean(window.KinoSpatial.back()) : false;}catch(e){return true;}})()";
     private static final String JS_PAUSE = "document.querySelectorAll('video').forEach(function (v) { v.pause(); })";
+    private static final long BACK_GUARD_AFTER_PLAYER_MS = 700L;
 
     private SharedPreferences prefs;
     private FrameLayout rootContainer;
     private WebView web;
     private NativePlayerController nativePlayer;
     private UpdateManager updater;
+    private JSONObject deviceCaps;
+    private Insets currentInsets = Insets.NONE;
     private boolean tvMode;
     private boolean onSetup;
     private boolean setupFromError;
     private boolean updateCheckedOnBoot;
+    private long lastPlayerClosedAtMs;
     private String effectiveUserAgent = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         tvMode = detectTelevision();
+        deviceCaps = DeviceCapabilities.probe(this, tvMode);
         if (tvMode) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
+
+        // Light status/nav bar icons on Kino's dark velvet background.
+        WindowInsetsControllerCompat insetsCtrl = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+        insetsCtrl.setAppearanceLightStatusBars(false);
+        insetsCtrl.setAppearanceLightNavigationBars(false);
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         updater = new UpdateManager(this);
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(getColor(R.color.velvet));
         setContentView(rootContainer);
+
+        // Apply system bar & camera cutout insets cleanly on Android 15 edge-to-edge phones.
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer, (v, windowInsets) -> {
+            currentInsets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            applyContainerPadding();
+            if (nativePlayer != null) nativePlayer.setSafeInsets(currentInsets);
+            return windowInsets;
+        });
+
+        // Unified Back handler: covers Android 13-15 swipe-back gestures, 3-button nav, and TV remote Back.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBackNavigation();
+            }
+        });
 
         nativePlayer = new NativePlayerController(this, new NativePlayerController.Listener() {
             @Override
@@ -86,14 +124,54 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onClosed() {
-                runOnUiThread(() -> detachNativePlayer());
+            public void onClosed(View closedOverlay) {
+                runOnUiThread(() -> detachNativePlayer(closedOverlay));
             }
         });
 
         String url = prefs.getString(KEY_URL, null);
         if (url == null) showSetup(null, null);
         else showWeb(url);
+    }
+
+    private void applyContainerPadding() {
+        if (rootContainer == null) return;
+        boolean fullscreenVideo = tvMode || (nativePlayer != null && nativePlayer.isOpen());
+        if (fullscreenVideo) {
+            rootContainer.setPadding(0, 0, 0, 0);
+        } else {
+            rootContainer.setPadding(currentInsets.left, currentInsets.top, currentInsets.right, currentInsets.bottom);
+        }
+    }
+
+    private void handleBackNavigation() {
+        if (nativePlayer != null && nativePlayer.isOpen()) {
+            lastPlayerClosedAtMs = SystemClock.uptimeMillis();
+            nativePlayer.close();
+            return;
+        }
+        if (SystemClock.uptimeMillis() - lastPlayerClosedAtMs < BACK_GUARD_AFTER_PLAYER_MS) return;
+        String saved = prefs.getString(KEY_URL, null);
+        if (onSetup) {
+            if (!setupFromError && saved != null && web != null) {
+                showWeb(saved);
+            } else {
+                finish();
+            }
+            return;
+        }
+        if (web != null) {
+            web.evaluateJavascript(JS_BACK, result -> {
+                if ("true".equals(result)) return;
+                if (web != null && web.canGoBack()) {
+                    web.goBack();
+                } else if ("false".equals(result)) {
+                    finish();
+                }
+            });
+            return;
+        }
+        finish();
     }
 
     private boolean detectTelevision() {
@@ -145,6 +223,7 @@ public class MainActivity extends AppCompatActivity {
     private void showSetup(String message, String current) {
         onSetup = true;
         setupFromError = message != null;
+        applyContainerPadding();
         int brass = getColor(R.color.brass);
         int ivory = getColor(R.color.ivory);
 
@@ -202,6 +281,7 @@ public class MainActivity extends AppCompatActivity {
         rootContainer.removeAllViews();
         rootContainer.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ViewCompat.requestApplyInsets(rootContainer);
         (current == null ? field : go).requestFocus();
     }
 
@@ -211,9 +291,11 @@ public class MainActivity extends AppCompatActivity {
     private void showWeb(String url) {
         onSetup = false;
         setupFromError = false;
+        applyContainerPadding();
         if (web == null) {
             web = new WebView(this);
             web.setBackgroundColor(getColor(R.color.velvet));
+            CookieManager.getInstance().setAcceptCookie(true);
             WebSettings settings = web.getSettings();
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
@@ -223,6 +305,7 @@ public class MainActivity extends AppCompatActivity {
             effectiveUserAgent = settings.getUserAgentString() + (tvMode ? UA_TV : UA_MOBILE);
             settings.setUserAgentString(effectiveUserAgent);
             web.addJavascriptInterface(new NativeBridge(), "KinoNative");
+            web.setWebChromeClient(new WebChromeClient());
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -239,6 +322,7 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     if (!request.isForMainFrame()) return;
+                    if (error.getErrorCode() == WebViewClient.ERROR_UNKNOWN) return;
                     String saved = prefs.getString(KEY_URL, "");
                     showSetup(getString(R.string.setup_failed, saved), saved);
                 }
@@ -254,6 +338,7 @@ public class MainActivity extends AppCompatActivity {
         rootContainer.removeAllViews();
         rootContainer.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ViewCompat.requestApplyInsets(rootContainer);
         String target = (url.contains("?") || url.contains("#")) ? url : (url + "/");
         web.loadUrl(target);
         web.requestFocus();
@@ -278,6 +363,9 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public int getAppVersionCode() { return BuildConfig.VERSION_CODE; }
+
+        @JavascriptInterface
+        public String getCapabilities() { return deviceCaps != null ? deviceCaps.toString() : "{}"; }
 
         @JavascriptInterface
         public void play(String jsonPayload) {
@@ -319,12 +407,17 @@ public class MainActivity extends AppCompatActivity {
 
     private void attachNativePlayer(JSONObject payload) {
         if (!tvMode) {
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            try {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            } catch (Exception ignored) { /* ignore */ }
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
         applyImmersive(true);
-        if (nativePlayer.getView() != null) rootContainer.removeView(nativePlayer.getView());
+        View previous = nativePlayer.getView();
+        if (previous != null) rootContainer.removeView(previous);
+        nativePlayer.setSafeInsets(currentInsets);
         nativePlayer.open(payload, effectiveUserAgent);
+        applyContainerPadding();
         View playerOverlay = nativePlayer.getView();
         if (playerOverlay != null) {
             rootContainer.addView(playerOverlay, new FrameLayout.LayoutParams(
@@ -333,16 +426,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void detachNativePlayer() {
+    private void detachNativePlayer(View closedOverlay) {
+        if (isFinishing() || isDestroyed() || rootContainer == null) return;
+        lastPlayerClosedAtMs = SystemClock.uptimeMillis();
+        if (closedOverlay != null) {
+            rootContainer.removeView(closedOverlay);
+        }
+        if (nativePlayer != null && nativePlayer.isOpen()) return;
         for (int i = rootContainer.getChildCount() - 1; i >= 0; i--) {
             View child = rootContainer.getChildAt(i);
             if (child != web) rootContainer.removeViewAt(i);
         }
         if (!tvMode) {
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            try {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            } catch (Exception ignored) { /* ignore */ }
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             applyImmersive(false);
         }
+        applyContainerPadding();
+        ViewCompat.requestApplyInsets(rootContainer);
         if (web != null) web.requestFocus();
     }
 
@@ -364,10 +467,6 @@ public class MainActivity extends AppCompatActivity {
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
         if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
             if (up && !onSetup) showSetup(null, prefs.getString(KEY_URL, null));
-            return true;
-        }
-        if (code == KeyEvent.KEYCODE_BACK && !onSetup && web != null) {
-            if (up) web.evaluateJavascript(JS_BACK, result -> { if (!"true".equals(result)) finish(); });
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -397,30 +496,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        if (nativePlayer != null && nativePlayer.isOpen()) { nativePlayer.close(); return; }
-        String saved = prefs.getString(KEY_URL, null);
-        if (onSetup && !setupFromError && saved != null && web != null) { showWeb(saved); return; }
-        super.onBackPressed();
-    }
-
-    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyImmersive(tvMode || (nativePlayer != null && nativePlayer.isOpen()));
     }
 
-    @SuppressWarnings("deprecation")
     private void applyImmersive(boolean fullscreen) {
-        View decor = getWindow().getDecorView();
+        WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         if (fullscreen) {
-            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
         } else {
-            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            controller.show(WindowInsetsCompat.Type.systemBars());
         }
     }
 }

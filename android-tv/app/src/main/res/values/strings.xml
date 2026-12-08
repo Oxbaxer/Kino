@@ -21,4 +21,11 @@
     <string name="update_permission_text">Pour installer la nouvelle version, autorise Kino à installer des applications sur cet appareil, puis reviens en arrière.</string>
     <string name="update_permission_open">Ouvrir le réglage</string>
     <string name="player_back">Retour</string>
+    <string name="player_quality">Qualité</string>
+    <string name="player_quality_title">Qualité vidéo</string>
+    <string name="player_tracks">Pistes</string>
+    <string name="player_audio_title">Piste audio</string>
+    <string name="player_subtitles_title">Sous-titres</string>
+    <string name="player_subtitles_off">Aucun</string>
+    <string name="player_cancel">Annuler</string>
 </resources>

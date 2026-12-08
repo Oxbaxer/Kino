@@ -19,6 +19,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.graphics.Insets;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -26,11 +28,14 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.SubtitleView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -43,15 +48,18 @@ import java.util.Map;
 
 /**
  * Native Media3 ExoPlayer overlay for both Android TV (D-pad remote) and Android phones/tablets (touch).
- * Decodes MKV / MP4 / HLS with hardware acceleration and seamless 24p frame-rate matching, while
- * reporting progress back to the Kino web client so resume points and watched status stay in sync.
+ * - Decodes MKV / MP4 / HLS with hardware acceleration and seamless 24p frame-rate matching.
+ * - Detects undecodable audio tracks on the first frame (emitting "no-audio" so Kino automatically
+ *   switches to an AAC audio stream instead of playing silent video).
+ * - Offers a clean French "Pistes" picker for all Jellyfin audio & subtitle tracks (both Direct Play
+ *   and server-remuxed HLS streams).
  */
 @SuppressLint("UnsafeOptInUsageError")
 final class NativePlayerController {
 
     interface Listener {
         void onEvent(JSONObject event);
-        void onClosed();
+        void onClosed(View closedOverlay);
     }
 
     private static final long PROGRESS_EVERY_MS = 5_000L;
@@ -64,12 +72,26 @@ final class NativePlayerController {
     private FrameLayout overlay;
     private PlayerView playerView;
     private ExoPlayer player;
+    private Player.Listener playerListener;
     private LinearLayout topBar;
+    private AlertDialog activeDialog;
+    private Insets safeInsets = Insets.NONE;
     private boolean open;
+    private int sessionSeq;
     private boolean startedEmitted;
     private boolean endedEmitted;
+    private boolean audioChecked;
     private long lastKnownPosMs;
     private long lastKnownDurMs;
+
+    // Server track & quality lists passed by player.js for the "Qualité" and "Pistes" switchers.
+    private JSONArray serverAudioTracks = new JSONArray();
+    private JSONArray serverSubTracks = new JSONArray();
+    private JSONArray serverQualities = new JSONArray();
+    private int selectedAudioIndex = -1;
+    private int selectedSubIndex = -1;
+    private double selectedQualityMbit = 0.0;
+    private String selectedQualityShort = "Auto";
 
     private final Runnable progressTick = new Runnable() {
         @Override
@@ -94,11 +116,18 @@ final class NativePlayerController {
         return overlay;
     }
 
+    void setSafeInsets(Insets insets) {
+        safeInsets = insets != null ? insets : Insets.NONE;
+        applyTopBarPadding();
+    }
+
     void open(JSONObject payload, String userAgent) {
         closeInternal(false);
+        sessionSeq++;
         open = true;
         startedEmitted = false;
         endedEmitted = false;
+        audioChecked = false;
         lastKnownPosMs = Math.max(0L, payload.optLong("startMs", 0L));
         lastKnownDurMs = 0L;
 
@@ -111,6 +140,15 @@ final class NativePlayerController {
         boolean subDisabled = payload.optBoolean("subDisabled", false);
         boolean hasNext = payload.optBoolean("hasNext", false);
         boolean hasPrev = payload.optBoolean("hasPrev", false);
+        boolean expectAudio = payload.optBoolean("expectAudio", true);
+
+        serverAudioTracks = payload.optJSONArray("audioTracks") != null ? payload.optJSONArray("audioTracks") : new JSONArray();
+        serverSubTracks = payload.optJSONArray("allSubtitles") != null ? payload.optJSONArray("allSubtitles") : new JSONArray();
+        serverQualities = payload.optJSONArray("qualities") != null ? payload.optJSONArray("qualities") : new JSONArray();
+        selectedAudioIndex = payload.optInt("selectedAudioIndex", -1);
+        selectedSubIndex = payload.optInt("selectedSubIndex", -1);
+        selectedQualityMbit = payload.optDouble("selectedQualityMbit", 0.0);
+        selectedQualityShort = payload.optString("selectedQualityShort", "Auto");
 
         Map<String, String> headers = new HashMap<>();
         JSONObject headersObj = payload.optJSONObject("headers");
@@ -139,6 +177,7 @@ final class NativePlayerController {
                 .setLoadControl(loadControl)
                 .setSeekBackIncrementMs(SEEK_STEP_MS)
                 .setSeekForwardIncrementMs(SEEK_STEP_MS)
+                .setHandleAudioBecomingNoisy(true)
                 .build();
 
         player.setAudioAttributes(
@@ -186,45 +225,65 @@ final class NativePlayerController {
         }
         if (!subConfigs.isEmpty()) itemBuilder.setSubtitleConfigurations(subConfigs);
 
-        player.addListener(new Player.Listener() {
+        playerListener = new Player.Listener() {
+            @Override
+            public void onTracksChanged(@NonNull Tracks tracks) {
+                if (!expectAudio || audioChecked || !open) return;
+                boolean hasAnyAudio = tracks.containsType(C.TRACK_TYPE_AUDIO);
+                boolean hasSupportedAudio = tracks.isTypeSupported(C.TRACK_TYPE_AUDIO);
+                if (hasAnyAudio && !hasSupportedAudio) {
+                    // The file carries audio (e.g. EAC3/AC3/DTS/TrueHD) that this device cannot decode:
+                    // ask Kino to switch immediately to an AAC audio stream instead of playing silent video.
+                    audioChecked = true;
+                    closeFromPlayerCallback("no-audio", null);
+                } else if (hasSupportedAudio) {
+                    audioChecked = true;
+                }
+            }
+
             @Override
             public void onPlaybackStateChanged(int playbackState) {
+                if (!open) return;
                 updateSnapshot();
                 if (playbackState == Player.STATE_READY && !startedEmitted) {
+                    // Double-check audio tracks once media metadata is ready.
+                    if (expectAudio && !audioChecked && player != null) {
+                        Tracks t = player.getCurrentTracks();
+                        if (t.containsType(C.TRACK_TYPE_AUDIO) && !t.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
+                            audioChecked = true;
+                            closeFromPlayerCallback("no-audio", null);
+                            return;
+                        }
+                    }
                     startedEmitted = true;
                     emit("start", null);
                     main.removeCallbacks(progressTick);
                     main.postDelayed(progressTick, PROGRESS_EVERY_MS);
                 } else if (playbackState == Player.STATE_ENDED && !endedEmitted) {
                     endedEmitted = true;
-                    main.removeCallbacks(progressTick);
-                    emit("ended", null);
-                    closeInternal(false);
-                    listener.onClosed();
+                    closeFromPlayerCallback("ended", null);
                 }
             }
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                if (!startedEmitted) return;
+                if (!open || !startedEmitted) return;
                 updateSnapshot();
                 emit(isPlaying ? "playing" : "pause", null);
             }
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
-                updateSnapshot();
-                main.removeCallbacks(progressTick);
+                if (!open) return;
                 JSONObject extra = new JSONObject();
                 try {
                     extra.put("code", error.errorCode);
                     extra.put("message", error.getMessage() != null ? error.getMessage() : "Erreur de lecture");
                 } catch (Exception ignored) { /* ignore */ }
-                emit("error", extra);
-                closeInternal(false);
-                listener.onClosed();
+                closeFromPlayerCallback("error", extra);
             }
-        });
+        };
+        player.addListener(playerListener);
 
         buildUi(title, subtitle, hasPrev, hasNext);
         playerView.setPlayer(player);
@@ -245,19 +304,30 @@ final class NativePlayerController {
         playerView.setControllerHideOnTouch(true);
         playerView.setShowSubtitleButton(true);
         playerView.setKeepScreenOn(true);
+
+        SubtitleView subView = playerView.getSubtitleView();
+        if (subView != null) {
+            subView.setStyle(new CaptionStyleCompat(
+                    Color.WHITE,
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                    Color.argb(220, 0, 0, 0),
+                    null));
+            subView.setApplyEmbeddedStyles(true);
+        }
+
         overlay.addView(playerView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Top overlay bar (Back button, title, optional episode buttons) synced with Media3 controls.
+        // Top overlay bar (Back button, title, Tracks switcher, optional episode buttons) synced with controls.
         topBar = new LinearLayout(activity);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int padH = dp(20);
-        int padV = dp(14);
-        topBar.setPadding(padH, padV, padH, padV + dp(12));
+        applyTopBarPadding();
         topBar.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(210, 0, 0, 0), Color.TRANSPARENT}));
+                new int[]{Color.argb(220, 0, 0, 0), Color.TRANSPARENT}));
 
         Button backBtn = pillButton("‹ " + activity.getString(R.string.player_back));
         backBtn.setOnClickListener(v -> close());
@@ -266,30 +336,49 @@ final class NativePlayerController {
         LinearLayout titles = new LinearLayout(activity);
         titles.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleParams.leftMargin = dp(14);
-        titleParams.rightMargin = dp(14);
+        titleParams.leftMargin = dp(12);
+        titleParams.rightMargin = dp(12);
 
         TextView titleView = new TextView(activity);
         titleView.setText(title);
         titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(titleView);
 
         if (!subtitle.isEmpty()) {
-            TextView subView = new TextView(activity);
-            subView.setText(subtitle);
-            subView.setTextColor(Color.argb(190, 242, 237, 228));
-            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            subView.setSingleLine(true);
-            subView.setEllipsize(TextUtils.TruncateAt.END);
-            titles.addView(subView);
+            TextView subTitleView = new TextView(activity);
+            subTitleView.setText(subtitle);
+            subTitleView.setTextColor(Color.argb(190, 242, 237, 228));
+            subTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            subTitleView.setSingleLine(true);
+            subTitleView.setEllipsize(TextUtils.TruncateAt.END);
+            titles.addView(subTitleView);
         }
         topBar.addView(titles, titleParams);
 
+        if (serverQualities.length() > 1) {
+            String qText = activity.getString(R.string.player_quality);
+            if (!selectedQualityShort.isEmpty()) qText = qText + " · " + selectedQualityShort;
+            Button qualityBtn = pillButton(qText);
+            qualityBtn.setOnClickListener(v -> openQualityPicker());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            topBar.addView(qualityBtn, lp);
+        }
+
+        if (serverAudioTracks.length() > 1 || serverSubTracks.length() > 0) {
+            Button tracksBtn = pillButton(activity.getString(R.string.player_tracks));
+            tracksBtn.setOnClickListener(v -> openTrackMenu());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            topBar.addView(tracksBtn, lp);
+        }
+
         if (hasPrev) {
-            Button prevBtn = pillButton("⏮ Précédent");
+            Button prevBtn = pillButton("⏮");
+            prevBtn.setContentDescription("Épisode précédent");
             prevBtn.setOnClickListener(v -> jumpEpisode("prev"));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = dp(8);
@@ -304,8 +393,158 @@ final class NativePlayerController {
         overlay.addView(topBar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
+        final LinearLayout bar = topBar;
         playerView.setControllerVisibilityListener(
-                (PlayerView.ControllerVisibilityListener) visibility -> topBar.setVisibility(visibility));
+                (PlayerView.ControllerVisibilityListener) visibility -> {
+                    if (open && bar != null) bar.setVisibility(visibility);
+                });
+    }
+
+    private void applyTopBarPadding() {
+        if (topBar == null) return;
+        int left = Math.max(dp(16), safeInsets.left + dp(8));
+        int right = Math.max(dp(16), safeInsets.right + dp(8));
+        int top = Math.max(dp(12), safeInsets.top + dp(6));
+        topBar.setPadding(left, top, right, dp(22));
+    }
+
+    private void openQualityPicker() {
+        int n = serverQualities.length();
+        if (n <= 1) return;
+        if (player != null) player.pause();
+        String[] labels = new String[n];
+        double[] mbits = new double[n];
+        int checked = 0;
+        for (int i = 0; i < n; i++) {
+            JSONObject q = serverQualities.optJSONObject(i);
+            labels[i] = q != null ? q.optString("label", "Auto") : "Auto";
+            mbits[i] = q != null ? q.optDouble("mbit", 0.0) : 0.0;
+            if (Math.abs(mbits[i] - selectedQualityMbit) < 0.01) checked = i;
+        }
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.player_quality_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    double picked = mbits[which];
+                    if (Math.abs(picked - selectedQualityMbit) >= 0.01) {
+                        selectedQualityMbit = picked;
+                        requestQualityReload();
+                    } else if (player != null) {
+                        player.play();
+                    }
+                })
+                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
+                .setOnCancelListener(d -> { if (player != null) player.play(); })
+                .show();
+    }
+
+    private void requestQualityReload() {
+        updateSnapshot();
+        main.removeCallbacks(progressTick);
+        JSONObject extra = new JSONObject();
+        try {
+            extra.put("qualityMbit", selectedQualityMbit);
+        } catch (Exception ignored) { /* ignore */ }
+        emit("switch-quality", extra);
+    }
+
+    private void openTrackMenu() {
+        if (player != null) player.pause();
+        String[] choices = new String[]{
+                activity.getString(R.string.player_audio_title),
+                activity.getString(R.string.player_subtitles_title)
+        };
+        if (serverSubTracks.length() == 0) { openAudioPicker(); return; }
+        if (serverAudioTracks.length() <= 1) { openSubtitlePicker(); return; }
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.player_tracks)
+                .setItems(choices, (d, which) -> {
+                    if (which == 0) openAudioPicker();
+                    else openSubtitlePicker();
+                })
+                .setOnCancelListener(d -> { if (player != null) player.play(); })
+                .show();
+    }
+
+    private void openAudioPicker() {
+        int n = serverAudioTracks.length();
+        if (n == 0) { if (player != null) player.play(); return; }
+        String[] labels = new String[n];
+        int[] indices = new int[n];
+        int checked = 0;
+        for (int i = 0; i < n; i++) {
+            JSONObject t = serverAudioTracks.optJSONObject(i);
+            labels[i] = t != null ? t.optString("label", "Piste " + (i + 1)) : ("Piste " + (i + 1));
+            indices[i] = t != null ? t.optInt("index", -1) : -1;
+            if (indices[i] == selectedAudioIndex) checked = i;
+        }
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.player_audio_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    int picked = indices[which];
+                    if (picked != selectedAudioIndex && picked >= 0) {
+                        selectedAudioIndex = picked;
+                        requestTrackReload();
+                    } else if (player != null) {
+                        player.play();
+                    }
+                })
+                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
+                .setOnCancelListener(d -> { if (player != null) player.play(); })
+                .show();
+    }
+
+    private void openSubtitlePicker() {
+        int n = serverSubTracks.length();
+        String[] labels = new String[n + 1];
+        int[] indices = new int[n + 1];
+        labels[0] = activity.getString(R.string.player_subtitles_off);
+        indices[0] = -1;
+        int checked = 0;
+        for (int i = 0; i < n; i++) {
+            JSONObject t = serverSubTracks.optJSONObject(i);
+            labels[i + 1] = t != null ? t.optString("label", "Sous-titres " + (i + 1)) : ("Sous-titres " + (i + 1));
+            indices[i + 1] = t != null ? t.optInt("index", -1) : -1;
+            if (indices[i + 1] == selectedSubIndex) checked = i + 1;
+        }
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.player_subtitles_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    int picked = indices[which];
+                    if (picked != selectedSubIndex) {
+                        selectedSubIndex = picked;
+                        requestTrackReload();
+                    } else if (player != null) {
+                        player.play();
+                    }
+                })
+                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
+                .setOnCancelListener(d -> { if (player != null) player.play(); })
+                .show();
+    }
+
+    private void dismissActiveDialog() {
+        if (activeDialog != null) {
+            try { activeDialog.dismiss(); } catch (Exception ignored) { /* ignore */ }
+            activeDialog = null;
+        }
+    }
+
+    private void requestTrackReload() {
+        updateSnapshot();
+        main.removeCallbacks(progressTick);
+        JSONObject extra = new JSONObject();
+        try {
+            extra.put("audioIndex", selectedAudioIndex);
+            extra.put("subIndex", selectedSubIndex);
+        } catch (Exception ignored) { /* ignore */ }
+        emit("switch-tracks", extra);
     }
 
     private Button pillButton(String label) {
@@ -315,8 +554,8 @@ final class NativePlayerController {
         b.setTextColor(Color.WHITE);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(140, 28, 8, 12));
-        bg.setStroke(dp(1), Color.argb(140, 201, 162, 74));
+        bg.setColor(Color.argb(160, 28, 8, 12));
+        bg.setStroke(dp(1), Color.argb(160, 201, 162, 74));
         bg.setCornerRadius(dp(20));
         b.setBackground(bg);
         int h = dp(14);
@@ -339,11 +578,9 @@ final class NativePlayerController {
     boolean handleKeyEvent(KeyEvent event) {
         if (!open || player == null || playerView == null) return false;
         int code = event.getKeyCode();
+        // Back is handled centrally by MainActivity's OnBackPressedCallback (covers gesture + button + TV remote).
+        if (code == KeyEvent.KEYCODE_BACK) return false;
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
-        if (code == KeyEvent.KEYCODE_BACK) {
-            if (up) close();
-            return true;
-        }
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             if (up) {
                 if (player.isPlaying()) player.pause(); else player.play();
@@ -367,7 +604,7 @@ final class NativePlayerController {
             if (up) { player.seekBack(); playerView.showController(); }
             return true;
         }
-        // When controls are hidden on TV, left/right seek 10s directly and OK wakes/toggles playback.
+        // When controls are hidden on TV, left/right seek 10s directly and OK wakes controls.
         if (!playerView.isControllerFullyVisible()) {
             if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (up) { player.seekForward(); playerView.showController(); }
@@ -385,29 +622,67 @@ final class NativePlayerController {
         return playerView.dispatchKeyEvent(event);
     }
 
+    /** Tears down asynchronously when triggered from inside ExoPlayer's own callback. */
+    private void closeFromPlayerCallback(String eventType, JSONObject extra) {
+        if (!open) return;
+        final int seq = sessionSeq;
+        updateSnapshot();
+        main.removeCallbacks(progressTick);
+        open = false;
+        emit(eventType, extra);
+        main.post(() -> {
+            if (seq != sessionSeq) return;
+            View oldOverlay = closeInternal(false);
+            listener.onClosed(oldOverlay);
+        });
+    }
+
     void close() {
         if (!open) return;
         updateSnapshot();
-        closeInternal(true);
-        listener.onClosed();
+        View oldOverlay = closeInternal(true);
+        // Post view removal so we never detach views synchronously inside backBtn's onClick dispatch.
+        main.post(() -> listener.onClosed(oldOverlay));
     }
 
-    private void closeInternal(boolean emitClosed) {
+    private View closeInternal(boolean emitClosed) {
         main.removeCallbacks(progressTick);
         boolean wasOpen = open;
         open = false;
+        dismissActiveDialog();
+
         if (player != null) {
-            updateSnapshot();
+            try { updateSnapshot(); } catch (Exception ignored) { /* ignore */ }
             if (emitClosed && wasOpen) emit("closed", null);
-            player.release();
-            player = null;
         }
-        if (playerView != null) {
-            playerView.setPlayer(null);
-            playerView = null;
+
+        // Clear ControllerVisibilityListener and detach PlayerView BEFORE releasing ExoPlayer
+        // and BEFORE the overlay is removed from the window (onDetachedFromWindow hides controls).
+        PlayerView pv = playerView;
+        playerView = null;
+        if (pv != null) {
+            try {
+                pv.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) null);
+                pv.setPlayer(null);
+            } catch (Exception ignored) { /* ignore */ }
         }
+
+        ExoPlayer exo = player;
+        Player.Listener pl = playerListener;
+        player = null;
+        playerListener = null;
+        if (exo != null) {
+            try {
+                if (pl != null) exo.removeListener(pl);
+                exo.stop();
+                exo.release();
+            } catch (Exception ignored) { /* ignore */ }
+        }
+
+        View oldOverlay = overlay;
         overlay = null;
         topBar = null;
+        return oldOverlay;
     }
 
     private void updateSnapshot() {

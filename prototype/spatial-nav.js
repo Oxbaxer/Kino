@@ -131,7 +131,8 @@
     const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
     if (!target.dispatchEvent(esc) || owner) return true;
     const page = location.hash.replace(/^#\/?/, '').split('/')[0];
-    if (['', 'home', 'connect', 'profiles'].includes(page) || history.length <= 1) return false;
+    if (['', 'home', 'connect', 'profiles'].includes(page)) return false;
+    if (history.length <= 1) { location.hash = '#/home'; return true; }
     history.back();
     return true;
   }

@@ -64,7 +64,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (207 tests as of 2026-12-08). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (215 tests as of 2026-12-08). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -113,13 +113,13 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-08**:
-- Latest release: **v2026.12.08** (pushed as `6ef7796` and published on GitHub; both `tag` and `android-apk` CI jobs succeeded).
+- Latest release: **v2026.12.08.3** (Android/TV app edge-to-edge insets, MediaCodec audio probing + track switcher, Back-from-playback crash fix, and ExoPlayer video quality picker).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
 - `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
-  `kino-keys` were restarted with the `2026.12.08` code; `prototype/tv/kino-tv.apk`, `kino-android.apk`
-  and `version.json` (`v2026.12.08`, code `6120800`) are live on `/tv/`.
+  `kino-keys` are running with the `2026.12.08` services code; `prototype/` and `prototype/tv/`
+  (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.08.3`, code `6120803`) are live on `/tv/`.
 - Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
   and need « Redemander » by the owner.
 
@@ -191,6 +191,39 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-08 · Antigravity · Add video quality selector to native ExoPlayer (`v2026.12.08.3`)
+- What:
+  - Added `nativeQualities(sourceWidth, maxWidth, selectedMbit)` pure helper in `prototype/player-tracks.js` (tested in `prototype/tests/native-player.test.mjs`) that builds the French quality menu (Auto with source/capped resolution, Haute 1080p · 10 Mbit/s, Moyenne 720p · 4 Mbit/s, Économie · 1,5 Mbit/s) and resolves the active selection safely when a remembered choice exceeds the current film's resolution.
+  - Wired `qualities`, `selectedQualityMbit`, `selectedQualityShort`, and `switch-quality` handling into `prototype/player.js` (`launchNative` + `window.__kinoNativeEvent`), persisting the user's pick in `KinoPlayerTracks.writePrefs({ quality })`, preserving it across `no-audio`/`switch-tracks`/`error` retries, and restarting playback seamlessly at the current position with the new `maxBitrate`.
+  - Added a « Qualité · <Auto|1080p|720p|Éco> » pill button to the ExoPlayer top bar and a French « Qualité vidéo » single-choice picker dialog (`openQualityPicker()`) in `android-tv/app/src/main/java/app/kino/tv/NativePlayerController.java` and `android-tv/app/src/main/res/values/strings.xml`.
+  - Bumped `prototype/version.json` to `2026.12.08.3` and rebuilt signed release APK (`v2026.12.08.3`, `versionCode 6120803`) into `prototype/tv/` (live immediately via bind mount).
+- Why: owner confirmed `v2026.12.08.2` fixed the Back-from-playback crash on phone and noticed video quality selection was missing inside the native ExoPlayer.
+- Verified: 215/215 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.08.3`, `code 6120803`); live probe on `/tv/version.json` and `/tv/kino-tv.apk` confirmed. Not verified yet: real quality switching test on owner's Android phone and Chromecast Google TV after 1-click self-update to `2026.12.08.3`.
+- State: uncommitted (live on local server via bind mount, no container restart needed).
+- Next: owner updates to `2026.12.08.3` in 1 click on phone and tests switching quality during playback, then decides whether to commit and push.
+
+### 2026-12-08 · Antigravity · Fix Android app crash when exiting ExoPlayer playback (`v2026.12.08.2`)
+- What:
+  - Fixed deterministic `NullPointerException` crash on playback exit in `android-tv/app/src/main/java/app/kino/tv/NativePlayerController.java`: previously `closeInternal()` released `ExoPlayer` before detaching `PlayerView` and nulled `topBar` without clearing `PlayerView`'s `ControllerVisibilityListener`, so detaching `overlay` from `rootContainer` triggered `onDetachedFromWindow` → `hide()` → `topBar.setVisibility(...)` on `null` (killing the process mid-request, visible as HTTP `499` on `/Sessions/Playing/Stopped`).
+  - Now `closeInternal()` dismisses any open track dialog, clears `ControllerVisibilityListener` and detaches `playerView.setPlayer(null)` *before* removing the `Player.Listener` and stopping/releasing `ExoPlayer`, guards the visibility lambda with `if (open && bar != null)`, and posts `listener.onClosed(oldOverlay)` onto the next looper tick (both from `close()` and from `Player.Listener` callbacks via `closeFromPlayerCallback()` with a `sessionSeq` guard).
+  - Hardened `android-tv/app/src/main/java/app/kino/tv/MainActivity.java` and `AndroidManifest.xml`: `detachNativePlayer(View closedOverlay)` guards against active replacement sessions (`switch-tracks`/`next`/`prev`) and orientation exceptions, `handleBackNavigation()` absorbs duplicate Back presses within 700 ms of leaving fullscreen playback and only calls `finish()` when `JS_BACK` explicitly returns `"false"`, and `AndroidManifest.xml` adds `density` to `android:configChanges`.
+  - Bumped `prototype/version.json` to `2026.12.08.2` and rebuilt signed release APK (`v2026.12.08.2`, `versionCode 6120802`) into `prototype/tv/` (live immediately via bind mount).
+- Why: owner tested `v2026.12.08.1` on Android phone and reported the app still closed itself when clicking Back to leave active playback.
+- Verified: 214/214 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.08.2`, `code 6120802`); live probe on `/tv/version.json` and `/tv/kino-tv.apk` confirmed. Not verified yet: real playback exit test on owner's Android phone and Chromecast Google TV after 1-click self-update to `2026.12.08.2`.
+- State: uncommitted (live on local server via bind mount, no container restart needed).
+- Next: owner updates to `2026.12.08.2` in 1 click on phone and tests leaving active playback via « ‹ Retour » and gesture/button Back, then decides whether to commit and push.
+
+### 2026-12-08 · Antigravity · Full Android & TV app audit & fixes (`v2026.12.08.1`)
+- What:
+  - **Mobile status bar / edge-to-edge (`MainActivity.java`)**: applied `WindowInsetsCompat` (`systemBars | displayCutout`) padding to `rootContainer` on mobile when browsing (and `0` padding in fullscreen ExoPlayer while keeping `topBar` safe from camera cutouts) + light status bar icons on dark velvet background.
+  - **Audio decoding & track switching (`DeviceCapabilities.java`, `NativePlayerController.java`, `playback.js`, `player.js`)**: probed real device `MediaCodecList` decoders via `KinoNative.getCapabilities()` so phones without AC-3/E-AC-3 decoders no longer receive silent Direct Play MKVs (Jellyfin copies HEVC video untouched and transcodes only audio to AAC); added automatic `onTracksChanged` / `STATE_READY` silent-audio rescue (`no-audio` → `native-aac` → `native-hls`); added French « Pistes » audio & subtitle selector dialog in `NativePlayerController`, `setHandleAudioBecomingNoisy(true)`, styled subtitles, and preferred French audio selection + persistence in `launchNative`.
+  - **Back navigation (`MainActivity.java`, `NativePlayerController.java`, `spatial-nav.js`)**: replaced deprecated `onBackPressed()` with `OnBackPressedDispatcher` (`OnBackPressedCallback`) handling Android 13–15 gesture swipe-back, 3-button nav, and TV remote Back uniformly (`nativePlayer.close()` → `JS_BACK` → `web.canGoBack()` → `finish()`); guarded `spatial-nav.js` `back()` so non-home pages with `history.length <= 1` go to `#/home` instead of exiting.
+  - **Hardening & polish**: added `WebChromeClient`, `CookieManager`, `onReceivedError` `ERROR_UNKNOWN` guard, `UpdateManager.java` strict `/tv/` path validation + old APK cache cleanup; bumped `prototype/version.json` to `2026.12.08.1` and rebuilt signed APK (`code 6120801`, live immediately on `/tv/`).
+- Why: owner tested `v2026.12.08` on phone and reported top menus hidden under status bar, missing audio tracks, Back closing the app, and requested a complete app review.
+- Verified: 214/214 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.08.1`, `code 6120801`); live probe on `http://127.0.0.1:8080/tv/version.json` & `/tv/kino-tv.apk` returned HTTP 200 with `6120801`. Not verified yet: real test on owner's Android phone and Chromecast Google TV (including 1-click self-update from `2026.12.08` → `2026.12.08.1`).
+- State: uncommitted (live on local server via bind mount, no container restart needed).
+- Next: owner opens Kino on phone to test the 1-click self-update to `2026.12.08.1` and verify all 3 fixes, then decides whether to commit and push.
 
 ### 2026-12-08 · Antigravity · Pushed and released v2026.12.08 (`6ef7796`)
 - What: pushed `main` (`6ef7796`) to `Oxbaxer/Kino`; GitHub Actions `Release` run `48154819555` published tag/release `v2026.12.08` (`tag` ✓ 8s) and verified the Android/TV build (`android-apk` ✓ 2m2s).

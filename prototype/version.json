@@ -1,6 +1,26 @@
 {
-  "version": "2026.12.08",
+  "version": "2026.12.08.3",
   "history": [
+    {
+      "version": "2026.12.08.3",
+      "items": [
+        "Application Android & TV : ajout du bouton « Qualité » directement dans le lecteur ExoPlayer (Auto, Haute 1080p, Moyenne 720p, Économie) avec mémorisation du choix sur l'appareil."
+      ]
+    },
+    {
+      "version": "2026.12.08.2",
+      "items": [
+        "Application Android & TV : correction du plantage qui fermait l'application quand tu quittais une lecture en cours (bouton « ‹ Retour » ou geste Retour)."
+      ]
+    },
+    {
+      "version": "2026.12.08.1",
+      "items": [
+        "Application Android : les menus du haut ne passent plus sous la barre d'état ni sous l'encoche caméra sur téléphone (marges système Android 15).",
+        "Application Android & TV : détection réelle des codecs audio de l'appareil (plus de films muets en EAC-3/AC-3 sur téléphone : la vidéo reste en copie directe et seul le son est converti en AAC), sauvetage automatique si une piste audio n'est pas décodable, et bouton « Pistes » pour changer la langue et les sous-titres dans ExoPlayer.",
+        "Navigation Retour sur Android : le geste ou bouton Retour revient bien à la page précédente (ou à l'accueil) au lieu de fermer l'application."
+      ]
+    },
     {
       "version": "2026.12.08",
       "items": [

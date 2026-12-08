@@ -113,8 +113,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-08**:
-- Latest version on local `main`: **2026.12.08** (committed locally, not pushed yet; latest published GitHub
-  release is **v2026.12.07.2**).
+- Latest release: **v2026.12.08** (pushed as `6ef7796` and published on GitHub; both `tag` and `android-apk` CI jobs succeeded).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
@@ -192,6 +191,13 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-08 · Antigravity · Pushed and released v2026.12.08 (`6ef7796`)
+- What: pushed `main` (`6ef7796`) to `Oxbaxer/Kino`; GitHub Actions `Release` run `48154819555` published tag/release `v2026.12.08` (`tag` ✓ 8s) and verified the Android/TV build (`android-apk` ✓ 2m2s).
+- Why: owner asked to commit and push to GitHub.
+- Verified: `git push origin main` succeeded (`e6a499d..6ef7796`); `gh run watch 48154819555 --exit-status` exited 0 with both jobs green. Not verified yet: real playback on Chromecast Google TV & Android phone.
+- State: pushed and released `v2026.12.08`.
+- Next: owner tests the new APK on Android & Chromecast and picks the next improvement (e.g., « Envoyer sur la télé » remote control, ExoPlayer v2 / offline mobile downloads, or `9-1-1` library investigation).
 
 ### 2026-12-08 · Antigravity · Release prep v2026.12.08, APK rebuild, service restart & local commit
 - What: bumped `prototype/version.json` to `2026.12.08` with French release notes; rebuilt signed release APK (`v2026.12.08`, `versionCode 6120800`) into `prototype/tv/`; restarted `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater`, `kino-keys`; committed Lots 1 & 2 + unified Android/TV ExoPlayer & auto-update locally on `main` (not pushed).

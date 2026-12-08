@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.08.3",
+  "version": "2026.12.08.4",
   "history": [
+    {
+      "version": "2026.12.08.4",
+      "items": [
+        "Défilement fluide sur l'accueil et la bibliothèque : les étagères 3D ne construisent plus que les boîtes visibles autour du centre (au lieu de centaines de boîtes hors écran), la boucle d'animation s'arrête au repos, le mode léger s'active automatiquement dans l'application Android, et la vue Grille ne dessine plus les jaquettes hors écran."
+      ]
+    },
     {
       "version": "2026.12.08.3",
       "items": [

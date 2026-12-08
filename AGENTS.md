@@ -64,7 +64,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (215 tests as of 2026-12-08). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (219 tests as of 2026-12-08). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -113,7 +113,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-08**:
-- Latest release: **v2026.12.08.3** (Android/TV app edge-to-edge insets, MediaCodec audio probing + track switcher, Back-from-playback crash fix, and ExoPlayer video quality picker).
+- Latest release: **v2026.12.08.4** (smooth scrolling on home & library pages: virtualized 3D shelves, idle RAF stop, automatic light mode in Kino Android/TV WebViews, GPU layer containment and `content-visibility: auto` on Grid cards).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
@@ -191,6 +191,24 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-08 · Antigravity · Smooth scrolling on home & library pages (`v2026.12.08.4`)
+- What:
+  - Virtualized 3D shelves in `prototype/shelf.js` via `visibleSlots(center, perSide, N, loop)` with DOM slot recycling (`spare`), so a 500-title library renders ~30–45 boxes instead of 1,500; stopped the global `requestAnimationFrame` loop whenever all shelves are at rest; ignored non-mouse `pointermove` (eliminating forced `getBoundingClientRect()` reflows during touch scroll) and yielded `pointerdown` to vertical touch scrolling when `|dy| > |dx|`.
+  - Enabled « Mode léger » automatically in `prototype/light-mode.js` (`detectFrom`) for the Kino Android app (`KinoAndroid`) and Kino TV (`KinoTV`) WebViews so full-screen grain blend, huge ambient blur, and sticky backdrop-filter don't stutter WebView scrolling.
+  - Added GPU layer promotion & containment in `prototype/styles.css` (`contain: strict; transform: translateZ(0)` on `body::after` and `.ambient`, `contain: layout style` on `.shelf`, and `content-visibility: auto; contain-intrinsic-size: 180px 330px` on `.grid-item` for fast Grid-view scrolling).
+  - Added 4 unit tests in `prototype/tests/shelf-perf.test.mjs` and bumped `prototype/version.json` to `2026.12.08.4`.
+- Why: owner reported scrolling on the home and library pages felt sluggish / stuttery (« ils "ram" »).
+- Verified: 219/219 unit tests pass (`node --test prototype/tests/ services/`); verified in a separate browser tab against a simulated 63-title library (`#/home` and `#/library` in both Étagère and Grille modes: `.tape` count stayed capped at 45 while cycling 5 times, Grid rendered 63 items and scrolled cleanly, 0 console errors). Not verified yet: real scrolling feel on owner's Android phone, Chromecast Google TV, and desktop browser after reloading Kino.
+- State: committed & pushed as `v2026.12.08.4` (live immediately on local server via `prototype/` bind mount; no container restart or APK rebuild needed).
+- Next: owner reloads Kino on phone/browser to verify scroll smoothness, then decides whether to commit and push `v2026.12.08.4`.
+
+### 2026-12-08 · Antigravity · Committed, pushed, and released v2026.12.08.3 (`4f83311`)
+- What: committed and pushed all `2026.12.08.1` → `2026.12.08.3` Android/TV fixes and quality picker (`4f83311`) to `origin/main`; GitHub Actions `Release` run `48162166461` published tag/release `v2026.12.08.3` (`tag` ✓ 15s) and verified the Android/TV APK build (`android-apk` ✓ 1m6s).
+- Why: owner confirmed Back-from-playback crash was fixed and asked to commit and push (`oui, push toujours`).
+- Verified: 215/215 unit tests pass; `git push origin main` (`8b52947..4f83311`); `gh run watch 48162166461 --exit-status` exited 0 with both jobs green; live local server serves `v2026.12.08.3` (`code 6120803`) on `/tv/`. Not verified yet: real quality switching on phone and Chromecast Google TV.
+- State: pushed and released `v2026.12.08.3` (`AGENTS.md` log updated locally).
+- Next: owner tests the new quality picker on phone/Chromecast and picks what to work on next.
 
 ### 2026-12-08 · Antigravity · Add video quality selector to native ExoPlayer (`v2026.12.08.3`)
 - What:

@@ -66,11 +66,13 @@
   function tick(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
     lastTime = now;
+    let busy = false;
     for (const shelf of live) {
       if (!shelf.connected()) { live.delete(shelf); continue; }
-      shelf.frame(dt);
+      if (shelf.frame(dt)) busy = true;
     }
-    rafId = live.size ? requestAnimationFrame(tick) : 0;
+    // Nothing moving: the loop stops, so a still shelf costs nothing while the page scrolls.
+    rafId = busy ? requestAnimationFrame(tick) : 0;
   }
   function startLoop() {
     if (rafId || !live.size) return;
@@ -79,6 +81,28 @@
   }
   // Light mode switched: run one pass so tilts and lifts settle to the new rules.
   window.addEventListener('kino-light-change', startLoop);
+
+  /**
+   * The boxes worth building around the centre of a shelf (pure, tested): only these exist in the page,
+   * so a library of 500 titles builds a few dozen boxes instead of 1 500 (lighter to scroll past).
+   * @param {number} center current position @param {number} perSide boxes kept on each side
+   * @param {number} N boxes in the (repeated) shelf @param {boolean} loop
+   * @returns {number[]} box numbers, left to right
+   */
+  function visibleSlots(center, perSide, N, loop) {
+    const c = Math.round(center);
+    const out = [];
+    if (!loop) {
+      for (let v = Math.max(0, c - perSide); v <= Math.min(N - 1, c + perSide); v++) out.push(v);
+      return out;
+    }
+    const seen = new Set();
+    for (let k = -perSide; k <= perSide; k++) {
+      const v = (((c + k) % N) + N) % N;
+      if (!seen.has(v)) { seen.add(v); out.push(v); }
+    }
+    return out;
+  }
 
   /**
    * Mounts a shelf in `el`.
@@ -100,7 +124,7 @@
     const m = measure(mode);
     const arc = mode === 'arc' ? arcTables(m) : null;
     const loop = n >= MIN_LOOP;
-    const reach = mode === 'arc' ? m.U * 1.95 : m.W / 2 + m.d;
+    const reach = mode === 'arc' ? m.U * 1.95 : m.W / 2 + 1.5 * m.d;
     const perSide = Math.ceil(reach / (m.ws + m.gap)) + 2;
     const copies = loop ? Math.max(3, Math.ceil((2 * perSide + 2) / n)) : 1;
     const N = n * copies;
@@ -123,16 +147,7 @@
       <div class="shelf-viewport" tabindex="0" role="group" aria-roledescription="carrousel" aria-label="${esc(opts.label)}"
         style="height:${height}px;perspective:${m.P}px;--H:${m.H}px;--d:${m.d}px;--ws:${m.ws}px">
         <div class="shelf-floor"></div>
-        <div class="shelf-stage">
-          ${Array.from({ length: N }, (_, v) => {
-            const it = items[v % n];
-            const d = opts.directors[it.dir];
-            return `<div class="tape${it.owned ? '' : ' is-missing'}" data-v="${v}" aria-hidden="true">
-              <div class="face sp">${spineHTML(it, d)}</div>
-              <div class="face cv">${coverHTML(it, d)}</div>
-            </div>`;
-          }).join('')}
-        </div>
+        <div class="shelf-stage"></div>
       </div>
       <div class="shelf-caption" aria-live="polite">
         <button class="shelf-arrow prev" type="button" aria-label="Titre précédent">${ICON_LEFT}</button>
@@ -142,10 +157,12 @@
 
     const viewport = el.querySelector('.shelf-viewport');
     const floor = el.querySelector('.shelf-floor');
-    const tapes = [...el.querySelectorAll('.tape')];
-    const faces = tapes.map((t) => [t.querySelector('.sp'), t.querySelector('.cv')]);
+    const stage = el.querySelector('.shelf-stage');
     const lift = new Float32Array(N);
     const capMask = el.querySelector('.cap-mask');
+    // Built boxes: box number -> { v, tape, sp, cv }; boxes that left the window wait in `spare`.
+    const slots = new Map();
+    const spare = [];
 
     floor.style.cssText = mode === 'arc'
       ? `top:${height / 2 + m.H * 0.4}px;width:min(96vw,${m.H * 3.6}px);height:${m.H * 0.28}px`
@@ -230,18 +247,69 @@
         if (Math.abs(target - lift[v]) > 0.002) { lift[v] += (target - lift[v]) * kl; moving = true; }
       }
 
-      if (!moving && !dirty) return;
+      if (!moving && !dirty) return false;
       dirty = false;
       layout();
+      return true;
+    }
+
+    // ---- Building boxes (only those near the centre exist) ----
+    function makeSlot() {
+      const tape = document.createElement('div');
+      tape.setAttribute('aria-hidden', 'true');
+      const slot = { v: -1, tape, sp: null, cv: null };
+      tape.addEventListener('pointerenter', () => { hover = slot.v; startLoop(); });
+      tape.addEventListener('pointerleave', () => { if (hover === slot.v) hover = -1; startLoop(); });
+      tape.addEventListener('click', () => {
+        if (suppressClick) return;
+        const r = rel(slot.v);
+        if (Math.abs(r) < 0.5) opts.onOpen(items[slot.v % n]);
+        else setTarget(Math.round(T + r));
+      });
+      stage.appendChild(tape);
+      return slot;
+    }
+
+    function fill(slot, v) {
+      const it = items[v % n];
+      const d = opts.directors[it.dir];
+      slot.v = v;
+      slot.tape.className = `tape${it.owned ? '' : ' is-missing'}`;
+      slot.tape.dataset.v = String(v);
+      slot.tape.innerHTML = `<div class="face sp">${spineHTML(it, d)}</div><div class="face cv">${coverHTML(it, d)}</div>`;
+      slot.sp = slot.tape.firstElementChild;
+      slot.cv = slot.tape.lastElementChild;
+    }
+
+    function slotFor(v) {
+      let slot = slots.get(v);
+      if (slot) return slot;
+      const i = spare.findIndex((x) => x.v === v);   // the same box came back: nothing to rebuild
+      slot = i >= 0 ? spare.splice(i, 1)[0] : spare.pop() || makeSlot();
+      if (slot.v !== v) fill(slot, v);
+      slot.tape.style.display = '';
+      slots.set(v, slot);
+      return slot;
+    }
+
+    function syncSlots() {
+      const want = visibleSlots(s, perSide, N, loop);
+      const keep = new Set(want);
+      for (const [v, slot] of slots) {
+        if (keep.has(v)) continue;
+        slots.delete(v);
+        slot.tape.style.display = 'none';
+        spare.push(slot);
+      }
+      return want.map((v) => [v, slotFor(v)]);
     }
 
     function layout() {
-      for (let v = 0; v < N; v++) {
+      for (const [v, slot] of syncSlots()) {
         const r = rel(v);
         const o = smoothstep(Math.max(0, 1 - Math.abs(r)));
         const u = r * (m.ws + m.gap) + (m.d - m.ws + 1.6 * m.gap) * gapStep(r);
-        const tape = tapes[v];
-        const [sp, cv] = faces[v];
+        const { tape, sp, cv } = slot;
         let transform;
         let z;
         let spShade;
@@ -280,18 +348,6 @@
     el.querySelector('.next').addEventListener('click', () => step(1));
     capMask.addEventListener('click', (e) => { if (e.target.closest('[data-open]')) opts.onOpen(activeItem()); });
 
-    tapes.forEach((tape) => {
-      const v = Number(tape.dataset.v);
-      tape.addEventListener('pointerenter', () => { hover = v; startLoop(); });
-      tape.addEventListener('pointerleave', () => { if (hover === v) hover = -1; startLoop(); });
-      tape.addEventListener('click', () => {
-        if (suppressClick) return;
-        const r = rel(v);
-        if (Math.abs(r) < 0.5) opts.onOpen(items[v % n]);
-        else setTarget(Math.round(T + r));
-      });
-    });
-
     viewport.addEventListener('keydown', (e) => {
       const keys = {
         ArrowLeft: () => step(-1),
@@ -315,19 +371,31 @@
     }, { passive: false });
 
     viewport.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || REDUCE || isLight()) return;
       const rect = viewport.getBoundingClientRect();
       pointer = { x: e.clientX - (rect.left + rect.width / 2), y: e.clientY - (rect.top + rect.height / 2) };
       startLoop();
     });
-    viewport.addEventListener('pointerleave', () => { pointer = null; startLoop(); });
+    viewport.addEventListener('pointerleave', () => {
+      if (!pointer) return;
+      pointer = null;
+      startLoop();
+    });
 
     viewport.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       const x0 = e.clientX;
+      const y0 = e.clientY;
       const t0 = T;
+      let vertical = false;
       const move = (ev) => {
+        if (vertical) return;
         const dx = ev.clientX - x0;
-        if (!dragging && Math.abs(dx) > DRAG_START) dragging = true;
+        const dy = ev.clientY - y0;
+        if (!dragging) {
+          if (Math.abs(dy) > DRAG_START && Math.abs(dy) > Math.abs(dx)) { vertical = true; return; }
+          if (Math.abs(dx) > DRAG_START) dragging = true;
+        }
         if (dragging) setTarget(t0 - dx / (m.ws + m.gap));
       };
       const up = () => {
@@ -362,5 +430,5 @@
     return { focus: () => viewport.focus(), goTo, viewport };
   }
 
-  window.KinoShelf = { mountShelf };
+  window.KinoShelf = { mountShelf, visibleSlots };
 })();

@@ -10,7 +10,9 @@
   const KEY = 'kino-light';
   const EVENT = 'kino-light-change';
   const CHOICES = ['auto', 'on', 'off'];
-  const TV_UA = /Android ?TV|Google ?TV|Chromecast|SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|CrKey|SHIELD|MiTV|AppleTV|Roku|\bTV\b/i;
+  const TV_UA = /Android ?TV|Google ?TV|Chromecast|SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|CrKey|SHIELD|MiTV|AppleTV|Roku|KinoTV|\bTV\b/i;
+  // Kino's own Android app (a WebView): full-page blur and blend layers make scrolling stutter there.
+  const APP_UA = /KinoAndroid/;
   const FIRE_TV_UA = /\bAFT[A-Z0-9]/;   // Amazon Fire TV models: AFTMM, AFTKA, AFTSS…
   const LOW_CORES = 2;
   const LOW_MEMORY_GB = 2;
@@ -35,17 +37,28 @@
 
   // ---------- Detection ----------
 
-  /** What Auto sees on this device: 'tv' | 'cpu' | 'memory' | 'motion', or 'none'. */
+  /**
+   * What Auto sees, from plain facts (pure, tested): 'tv' | 'app' | 'cpu' | 'memory' | 'motion', or 'none'.
+   * @param {{ua?: string, cores?: number, memory?: number, reducedMotion?: boolean}} facts
+   */
+  function detectFrom({ ua = '', cores, memory, reducedMotion = false } = {}) {
+    const text = String(ua);
+    if (TV_UA.test(text) || FIRE_TV_UA.test(text)) return 'tv';
+    if (APP_UA.test(text)) return 'app';
+    if (Number(cores) > 0 && Number(cores) <= LOW_CORES) return 'cpu';
+    if (Number(memory) > 0 && Number(memory) <= LOW_MEMORY_GB) return 'memory';
+    return reducedMotion ? 'motion' : 'none';
+  }
+
+  /** What Auto sees on this device. */
   function detect() {
     const nav = window.navigator || {};
-    const ua = String(nav.userAgent || '');
-    if (TV_UA.test(ua) || FIRE_TV_UA.test(ua)) return 'tv';
-    const cores = Number(nav.hardwareConcurrency);
-    if (cores > 0 && cores <= LOW_CORES) return 'cpu';
-    const memory = Number(nav.deviceMemory);   // Chromium only; undefined elsewhere
-    if (memory > 0 && memory <= LOW_MEMORY_GB) return 'memory';
-    if (motionQuery && motionQuery.matches) return 'motion';
-    return 'none';
+    return detectFrom({
+      ua: nav.userAgent || '',
+      cores: nav.hardwareConcurrency,
+      memory: nav.deviceMemory,   // Chromium only; undefined elsewhere
+      reducedMotion: Boolean(motionQuery && motionQuery.matches),
+    });
   }
 
   const get = () => choice;
@@ -84,6 +97,7 @@
   const LABELS = { auto: 'Auto', on: 'Activé', off: 'Désactivé' };
   const WHY = {
     tv: "c'est une TV.",
+    app: "c'est l'application Kino pour Android (défilement plus fluide).",
     cpu: 'son processeur a peu de cœurs.',
     memory: 'il a peu de mémoire.',
     motion: "ton système demande moins d'animations.",
@@ -150,7 +164,7 @@
 
   apply();
   watchMotion();
-  window.KinoLight = { isOn, get, set, reason };
+  window.KinoLight = { isOn, get, set, reason, detectFrom };
   window.KinoSettingsExtras = window.KinoSettingsExtras || [];
   window.KinoSettingsExtras.push({ id: 'light', order: 40, mount: mountSettings });
 })();

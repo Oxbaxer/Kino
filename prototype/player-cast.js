@@ -19,8 +19,8 @@
   let sdkLoading = false;
   const listeners = new Set();
 
-  // The Android TV app (KinoTV) is the TV itself: nothing to cast to.
-  const isChrome = () => typeof window.chrome === 'object' && !!window.chrome && !/KinoTV/.test(navigator.userAgent || '');
+  // The Android / Android TV app is native: no browser Cast SDK there.
+  const isChrome = () => typeof window.chrome === 'object' && !!window.chrome && !/Kino(TV|Android)/.test(navigator.userAgent || '');
 
   /** True when this page and the server can both be reached over https: what Google Cast requires. */
   function secureSetup() {
@@ -84,7 +84,12 @@
   /** Opens Chrome's list of TVs (or, when connected, the dialog that stops casting). */
   function request() {
     const ctx = context();
-    return ctx ? ctx.requestSession().catch(() => null) : Promise.resolve(null);
+    if (!ctx) return Promise.resolve({ ok: false, reason: 'unavailable' });
+    return ctx.requestSession().then(() => ({ ok: true }), (err) => {
+      const code = String(err || '');
+      if (code === 'cancel') return { ok: false, reason: 'cancel' };
+      return { ok: false, reason: code || 'failed' };
+    });
   }
 
   /** The connected TV's name, e.g. « Salon ». */
@@ -161,9 +166,17 @@
     set currentTime(seconds) {
       const t = Math.max(0, Number(seconds) || 0);
       if (!this.loaded) { this.pending.startAt = t; return; }
+      // The Default Media Receiver unloads on IDLE: reload from `t` instead of seeking a closed session.
+      if (this.ended) {
+        this.ended = false;
+        this.loaded = false;
+        this.pending.startAt = t;
+        this.wantPlay = true;
+        this.load();
+        return;
+      }
       // The player sets the start point again once loaded: the TV is already there.
-      if (Math.abs(t - this.currentTime) < 1 && !this.ended) return;
-      this.ended = false;
+      if (Math.abs(t - this.currentTime) < 1) return;
       this.seeking = true;
       this.player.currentTime = t;
       this.controller.seek();
@@ -201,7 +214,7 @@
 
     play() {
       if (!this.loaded) { this.wantPlay = true; return Promise.resolve(); }
-      if (this.ended) { this.currentTime = 0; }
+      if (this.ended) { this.currentTime = 0; return Promise.resolve(); }
       if (this.player.isPaused) this.controller.playOrPause();
       return Promise.resolve();
     }

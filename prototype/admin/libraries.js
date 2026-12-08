@@ -481,6 +481,7 @@
   }
 
   async function onTypeChange(root, ctx, state, type) {
+    const seq = (state.typeSeq = (state.typeSeq || 0) + 1);
     const nameInput = root.querySelector('#lib-name');
     if (nameInput && !state.nameTouched) {
       state.name = uniqueName(typeInfo(type).label, state.taken);
@@ -490,15 +491,15 @@
     if (select) select.disabled = true;
     try {
       const avail = await loadAvailable(ctx, type, true);
-      if (!ctx.isCurrent()) return;
+      if (!ctx.isCurrent() || seq !== state.typeSeq) return;
       Object.assign(state, { type, avail, opts: newLibraryOptions(type, avail), initialOnline: true, fetchersDirty: false });
       root.querySelector('#lib-opts').innerHTML = optionsHTML(ctx.ui, state);
       const hint = select && select.closest('.adm-field') && select.closest('.adm-field').querySelector('.adm-hint');
       if (hint) hint.textContent = typeInfo(type).hint;
     } catch (err) {
-      ctx.ui.toast((err && err.message) || 'Impossible de charger les options de ce type.', 'bad');
+      if (ctx.isCurrent() && seq === state.typeSeq) ctx.ui.toast((err && err.message) || 'Impossible de charger les options de ce type.', 'bad');
     } finally {
-      if (select) select.disabled = false;
+      if (select && seq === state.typeSeq) select.disabled = false;
     }
   }
 
@@ -739,7 +740,7 @@
       root.className = 'adm-libraries';
       view.replaceChildren(root);
       if (!ctx.arg) return mountList(root, ctx);
-      return mountForm(root, ctx, ctx.arg === 'new' ? null : decodeURIComponent(ctx.arg));
+      return mountForm(root, ctx, ctx.arg === 'new' ? null : ctx.arg);
     },
   });
 })();

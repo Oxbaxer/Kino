@@ -305,7 +305,8 @@ export function followRequest(request, snap, now) {
   const availableAt = request.availableAt || (done ? at : null);
   let status = request.status;
   let progress = request.progress || 0;
-  const searching = now - Date.parse(request.approvedBy?.at || at) < SEARCH_GRACE_MS;
+  const since = Date.parse(request.approvedBy?.at || request.updatedAt || at);
+  const searching = Number.isFinite(since) && now - since < SEARCH_GRACE_MS;
   if (availableAt) { status = "available"; progress = 100; }
   else if (queued.length) {
     status = "downloading";

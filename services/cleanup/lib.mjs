@@ -13,14 +13,29 @@ const STREAM_ID = /^([0-9a-f]{32})/;
  * @returns {{ names: string[], bytes: number, streams: number }} what to remove
  */
 export function staleFiles(files, now, idleMs) {
-  const groups = new Map();   // id (or the file's own name) → files
+  const groups = new Map();   // id (or the file's own name) → { files, latest }
   for (const f of files) {
     const key = f.name.match(STREAM_ID)?.[1] ?? f.name;
-    groups.set(key, [...(groups.get(key) || []), f]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { files: [], latest: -Infinity };
+      groups.set(key, group);
+    }
+    group.files.push(f);
+    if (f.mtimeMs > group.latest) group.latest = f.mtimeMs;
   }
-  const stale = [...groups.values()].filter((group) => now - Math.max(...group.map((f) => f.mtimeMs)) > idleMs);
-  const flat = stale.flat();
-  return { names: flat.map((f) => f.name), bytes: flat.reduce((sum, f) => sum + (f.size || 0), 0), streams: stale.length };
+  const names = [];
+  let bytes = 0;
+  let streams = 0;
+  for (const group of groups.values()) {
+    if (now - group.latest <= idleMs) continue;
+    streams += 1;
+    for (const f of group.files) {
+      names.push(f.name);
+      bytes += f.size || 0;
+    }
+  }
+  return { names, bytes, streams };
 }
 
 /**

@@ -24,7 +24,7 @@
     const owned = R.inLibrary(item);
     const href = owned ? `#/film/${owned.id}` : '#/wishlist';
     const poster = item.poster ? `<img src="${esc(item.poster)}" alt="" loading="lazy" decoding="async">`
-      : `<span class="req-poster-blank" aria-hidden="true">${esc(item.title.slice(0, 1))}</span>`;
+      : `<span class="req-poster-blank" aria-hidden="true">${esc(String(item.title || '?').slice(0, 1))}</span>`;
     return `<li><a class="req-news-item" href="${esc(href)}">
       <span class="req-news-poster">${poster}</span>
       <span class="req-news-text"><strong>${esc(item.title)}</strong>

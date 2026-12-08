@@ -127,77 +127,94 @@
     return made;
   }
 
-  async function create(view, ctx, form) {
+  async function create(view, ctx, form, btn) {
+    if (btn) btn.disabled = true;
     try {
       const made = await R.createCategory(readForm(form));
       const libs = await createLibraries(ctx, made, made.kinds);
+      if (!ctx.isCurrent()) return;
       state.categories = [...state.categories.filter((c) => !c.builtIn), made, ...state.categories.filter((c) => c.builtIn)];
       ui().toast(`Catégorie « ${made.name} » créée${libs.length ? `, avec les médiathèques ${libs.join(' et ')}` : ''}.`, 'good');
       draw(view);
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (ctx.isCurrent()) ui().toast(err.message, 'bad');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
-  async function save(view, ctx, id, form) {
+  async function save(view, ctx, id, form, btn) {
     const before = state.categories.find((c) => c.id === id);
+    if (!before) return;
+    if (btn) btn.disabled = true;
     const { kinds, rules } = readForm(form);
     try {
       const changed = await R.updateCategory(id, { kinds: [...new Set([...before.kinds, ...kinds])], rules });
       await createLibraries(ctx, changed, changed.kinds.filter((k) => !before.kinds.includes(k)));
+      if (!ctx.isCurrent()) return;
       state.categories = state.categories.map((c) => (c.id === id ? changed : c));
       state.editing = null;
       ui().toast('Catégorie enregistrée.', 'good');
       draw(view);
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (ctx.isCurrent()) ui().toast(err.message, 'bad');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
-  async function move(view, id, step) {
+  async function move(view, ctx, id, step, btn) {
     const ids = state.categories.filter((c) => !c.builtIn).map((c) => c.id);
     const from = ids.indexOf(id);
     const to = from + step;
     if (from < 0 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to], ids[from]];
+    if (btn) btn.disabled = true;
     try {
       state.categories = await R.orderCategories(ids);
-      draw(view);
+      if (ctx.isCurrent()) draw(view);
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (ctx.isCurrent()) ui().toast(err.message, 'bad');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
-  async function remove(view, id) {
+  async function remove(view, ctx, id, btn) {
     const c = state.categories.find((x) => x.id === id);
+    if (!c) return;
     const ok = await ui().confirm({
       title: `Supprimer la catégorie « ${c.name} » ?`, danger: true, confirmLabel: 'Supprimer la catégorie',
       text: 'Kino ne la proposera plus, et les demandes qui l’avaient iront dans Films ou Séries. Les dossiers, les fichiers et les médiathèques restent : supprime les médiathèques dans Médiathèques si tu n’en veux plus.',
     });
-    if (!ok) return;
+    if (!ok || !ctx.isCurrent()) return;
+    if (btn) btn.disabled = true;
     try {
       await R.deleteCategory(id);
+      if (!ctx.isCurrent()) return;
       state.categories = state.categories.filter((x) => x.id !== id);
       ui().toast(`Catégorie « ${c.name} » supprimée.`, 'neutral');
       draw(view);
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (ctx.isCurrent()) ui().toast(err.message, 'bad');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   function onClick(view, ctx, e) {
     const btn = e.target.closest('[data-adm-action]');
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const action = btn.dataset.admAction;
     const form = btn.closest('form');
     const id = btn.closest('.req-adm-item')?.dataset.id;
-    if (action === 'create') return create(view, ctx, form);
-    if (action === 'save') return save(view, ctx, id, form);
+    if (action === 'create') return create(view, ctx, form, btn);
+    if (action === 'save') return save(view, ctx, id, form, btn);
     if (action === 'cancel') { state.editing = null; return draw(view); }
     if (action === 'edit') { state.editing = id; return draw(view); }
-    if (action === 'up') return move(view, id, -1);
-    if (action === 'down') return move(view, id, 1);
-    if (action === 'delete') return remove(view, id);
+    if (action === 'up') return move(view, ctx, id, -1, btn);
+    if (action === 'down') return move(view, ctx, id, 1, btn);
+    if (action === 'delete') return remove(view, ctx, id, btn);
   }
 
   async function render(view, ctx) {

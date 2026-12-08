@@ -51,14 +51,18 @@ async function load() {
     }
   }
   state = { ...state, made: Array.isArray(state.made) ? state.made.filter((m) => m && typeof m.name === "string") : [] };
+  if (settingsOf(state.settings).enabled && !state.lastSuccess && !state.enabledAt) {
+    await save({ ...state, enabledAt: new Date().toISOString() }).catch(() => {});
+  }
 }
 
 function save(next) {
-  state = next;
+  const data = JSON.stringify(next);
   writing = writing.catch(() => {}).then(async () => {
     const tmp = `${STATE_FILE}.tmp`;
-    await writeFile(tmp, JSON.stringify(state), { mode: 0o600 });
+    await writeFile(tmp, data, { mode: 0o600 });
     await rename(tmp, STATE_FILE);
+    state = next;
   });
   return writing;
 }
@@ -100,11 +104,13 @@ async function createBackup(key) {
   return { name: path.posix.basename(res.body.Path), path: res.body.Path, at: new Date().toISOString() };
 }
 
+const FIND_SLACK_MS = 5_000;
+
 /** The backups the server made since `since` that are not tracked yet (see adoptable in lib.mjs). */
 async function findMissed(key, since) {
   const list = await fetch(`${KINO_URL}/Backup`, { headers: auth(key), signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  return adoptable(list, state.made, since);
+  return adoptable(list, state.made, Math.max(0, since - FIND_SLACK_MS));
 }
 
 /** Removes the automatic backups past `keep`; the ones it cannot remove stay listed for next time. */
@@ -203,9 +209,11 @@ async function route(req, url) {
   await admin(req);
   if (req.method === "GET") return view();
   if (req.method === "PUT") {
-    const settings = parseSettings(await readJson(req), settingsOf(state.settings));
+    const prev = settingsOf(state.settings);
+    const settings = parseSettings(await readJson(req), prev);
+    const enabledAt = !settings.enabled ? null : (!prev.enabled ? new Date().toISOString() : (state.enabledAt || new Date().toISOString()));
     // Saving the settings answers the « réglages illisibles » warning; a cleanup problem stays until it is solved.
-    await save({ ...state, settings, warning: state.warning === STUCK ? STUCK : null });
+    await save({ ...state, settings, enabledAt, warning: state.warning === STUCK ? STUCK : null });
     return view();
   }
   throw new HttpError(404, "Adresse inconnue.");

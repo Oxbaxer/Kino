@@ -58,6 +58,7 @@ test("parseOmdb stores missing when nothing is rated or the title is unknown", (
 
 test("parseOmdb recognises quota and bad key (also on HTTP 401)", () => {
   assert.deepEqual(parseOmdb({ Response: "False", Error: "Request limit reached!" }, 200), { kind: "quota" });
+  assert.deepEqual(parseOmdb({ Response: "False", Error: "Request limit reached!" }, 401), { kind: "quota" });
   assert.deepEqual(parseOmdb({ Response: "False", Error: "Invalid API key!" }, 200), { kind: "bad-key" });
   assert.deepEqual(parseOmdb({ Response: "False", Error: "Invalid API key!" }, 401), { kind: "bad-key" });
   // A refusal about one title sets it aside instead of blocking the rotation.

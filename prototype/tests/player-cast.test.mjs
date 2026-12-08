@@ -153,13 +153,18 @@ test("the TV's state becomes the media events the player listens to", async () =
   assert.deepEqual(events.filter((e) => ['playing', 'waiting', 'pause'].includes(e)), ['playing', 'waiting', 'pause']);
 });
 
-test('the end of the film on the TV is the end for the player', async () => {
+test('the end of the film on the TV is the end for the player, and replaying reloads on IDLE', async () => {
   const { video, events } = await loaded();
   fake.media.idleReason = 'FINISHED';
   Object.assign(fake.player, { playerState: PlayerState.IDLE });
   fake.controller.fire(E.PLAYER_STATE_CHANGED);
   assert.ok(events.includes('ended'));
   assert.equal(video.ended, true);
+  const loadsBefore = fake.loads.length;
+  video.play();
+  assert.equal(fake.loads.length, loadsBefore + 1);
+  assert.equal(fake.loads.at(-1).currentTime, 0);
+  assert.equal(fake.loads.at(-1).autoplay, true);
 });
 
 test('seeking moves the TV and answers with seeked; a seek to where it already is does nothing', async () => {

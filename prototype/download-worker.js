@@ -27,12 +27,14 @@ async function download({ id, url, file }) {
   if (!SAFE_NAME.test(file)) throw new Error('bad file name');
   const controller = new AbortController();
   jobs.set(id, controller);
-  const dir = await folder();
-  const handle = await dir.getFileHandle(file, { create: true });
-  const access = await handle.createSyncAccessHandle();
+  let dir = null;
+  let access = null;
   let res = null;
   let bytes = 0;
   try {
+    dir = await folder();
+    const handle = await dir.getFileHandle(file, { create: true });
+    access = await handle.createSyncAccessHandle();
     access.truncate(0);
     res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
     if (!res.ok || !res.body) throw new Error('http');
@@ -48,11 +50,12 @@ async function download({ id, url, file }) {
     }
     access.flush();
     access.close();
+    access = null;
     postMessage({ type: 'done', id, bytes });
   } catch (err) {
-    access.close();
-    await dir.removeEntry(file).catch(() => {});
-    if (controller.signal.aborted) return; // cancelled: the page already knows
+    if (access) { try { access.close(); } catch { /* already closed */ } access = null; }
+    if (dir) await dir.removeEntry(file).catch(() => {});
+    if (controller.signal.aborted) { postMessage({ type: 'cancelled', id }); return; }
     postMessage({ type: 'error', id, message: failure(err, res) });
   } finally {
     jobs.delete(id);

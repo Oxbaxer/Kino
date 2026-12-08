@@ -169,7 +169,7 @@
   }
 
   function pageHTML(all, arg) {
-    const toImport = J.importable(S.films, all).length;
+    const toImport = J.importable(S.owned(), all).length;
     if (!all.length) return `<div class="page journal">${HEAD}${importHTML(toImport)}${EMPTY}</div>`;
     const years = J.yearsOf(all);
     const year = yearFor(arg, years);
@@ -195,11 +195,15 @@
       }
       if (btn.dataset.jrDelete) {
         const entry = entries.find((x) => x.id === btn.dataset.jrDelete);
-        if (entry && await confirmRemove(entry)) { await J.remove(entry.id); refresh(); }
+        if (entry && await confirmRemove(entry)) {
+          try { await J.remove(entry.id); refresh(); } catch (err) {
+            btn.insertAdjacentHTML('afterend', `<p class="jr-error" role="alert">${esc(err?.message || 'Impossible de supprimer cette entrée.')}</p>`);
+          }
+        }
       }
       if (btn.hasAttribute('data-jr-import')) {
         btn.disabled = true;
-        try { await J.importPast(S.films); refresh(); } catch (err) {
+        try { await J.importPast(S.owned()); refresh(); } catch (err) {
           btn.disabled = false;
           btn.insertAdjacentHTML('afterend', `<p class="jr-error" role="alert">${esc(err?.message || 'Impossible d’ajouter ces films.')}</p>`);
         }

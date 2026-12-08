@@ -45,9 +45,10 @@
 
   /** Keeps the film page's button in step with the download (progress, end). */
   function mountFilm(film) {
+    const btn = document.querySelector('[data-download]');
+    if (!btn) return;
     const paint = () => {
-      const btn = document.querySelector('[data-download]');
-      if (!btn) { off(); return; }
+      if (!btn.isConnected) { off(); return; }
       const r = D.get(film.id) && D.list().find((x) => x.filmId === film.id);
       btn.innerHTML = buttonInner(r);
       btn.setAttribute('aria-pressed', String(r?.status === 'done'));
@@ -212,7 +213,7 @@
   const fullName = (r) => (r.series ? `${r.series.title}, ${nameOf(r)}` : r.film.title);
 
   function statusHTML(r) {
-    if (r.status === 'done') return `<span class="meta">${esc(D.QUALITIES[r.quality].label)} qualité · ${esc(D.formatSize(r.bytes))}</span>`;
+    if (r.status === 'done') return `<span class="meta">Qualité ${esc(D.QUALITIES[r.quality].label.toLowerCase())} · ${esc(D.formatSize(r.bytes))}</span>`;
     if (r.status === 'queued') return '<span class="meta">En attente : il commencera après le téléchargement en cours.</span>';
     if (r.status === 'failed') return `<span class="dl-failed" role="status">${esc(r.error || 'Le téléchargement a échoué.')}</span>`;
     const p = percent(r);
@@ -349,12 +350,20 @@
     });
   }
 
+  let renderSeq = 0;
+
   async function render() {
+    const seq = ++renderSeq;
     const records = D ? D.list() : [];
     // Without a connection, the stored posters stand in for the server's pictures.
     if (D && S.state.offline) posters = await D.posterUrls(records);
+    if (seq !== renderSeq || !location.hash.startsWith('#/downloads')) return;
     UI.page('downloads', `<div class="page downloads">${HEAD}<div id="dl-storage"></div><div id="dl-body">${listHTML(records)}</div></div>`);
-    document.getElementById('dl-storage').innerHTML = await storageHTML(records);
+    const body = document.getElementById('dl-body');
+    const storageEl = document.getElementById('dl-storage');
+    const storageMarkup = await storageHTML(records);
+    if (seq !== renderSeq || !storageEl?.isConnected) return;
+    storageEl.innerHTML = storageMarkup;
     document.getElementById('main').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-dl-play], button[data-dl-remove], button[data-dl-retry], button[data-dl-remove-series]');
       if (btn) act(btn);
@@ -363,17 +372,18 @@
     // Progress and changes repaint the list while the page is shown, at most a few times a second.
     let timer = 0;
     const off = D.onChange(() => {
-      if (!location.hash.startsWith('#/downloads')) { off(); return; }
+      if (!body.isConnected || seq !== renderSeq) { clearTimeout(timer); off(); return; }
       if (timer) return;
       timer = setTimeout(async () => {
         timer = 0;
-        const body = document.getElementById('dl-body');
-        if (!body) return;
+        if (!body.isConnected || seq !== renderSeq) return;
         const hadFocus = document.activeElement?.closest('.dl-row')?.dataset.dlRow;
         const list = D.list();
         body.innerHTML = listHTML(list);
         const storage = document.getElementById('dl-storage');
-        if (storage) storage.innerHTML = await storageHTML(list);
+        const nextStorage = storage ? await storageHTML(list) : '';
+        if (!body.isConnected || seq !== renderSeq) return;
+        if (storage?.isConnected) storage.innerHTML = nextStorage;
         if (hadFocus) (body.querySelector(`[data-dl-row="${CSS.escape(hadFocus)}"] button`) || document.getElementById('main'))?.focus({ preventScroll: true });
       }, REPAINT_MS);
     });

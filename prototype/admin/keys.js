@@ -164,7 +164,10 @@
       button.disabled = true;
       try {
         const changed = await act(ui, button.closest('[data-key]').dataset.key, button.dataset.admAction);
-        if (changed && ctx.isCurrent()) draw(root, ui, await call('GET', '/keys'));
+        if (changed && ctx.isCurrent()) {
+          const fresh = await call('GET', '/keys');
+          if (ctx.isCurrent()) draw(root, ui, fresh);
+        }
       } catch (err) {
         ui.toast(err.message, 'bad');
       } finally {

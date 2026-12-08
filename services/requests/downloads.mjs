@@ -102,12 +102,13 @@ async function stopWanting(call, service, records) {
  * `onRemoved({ service, titleId, othersQueued })`, told when a download under way of a title was removed.
  */
 export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {} }) {
-  async function readQueues() {
+  async function readQueues({ strict = false } = {}) {
     const read = async (service) => {
       try {
         const call = await app(service);
         return (await call("GET", "/queue?pageSize=1000&includeMovie=true&includeSeries=true&includeEpisode=true"))?.records || [];
       } catch {
+        if (strict) throw new HttpError(502, "Impossible de joindre Radarr ou Sonarr pour vérifier l’état de ce téléchargement : réessaie dans un instant.");
         return [];
       }
     };
@@ -115,8 +116,8 @@ export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {
     return { radarr, sonarr };
   }
 
-  async function current() {
-    const [torrents, queues, link] = await Promise.all([qbit("/torrents/info"), readQueues(), vpn()]);
+  async function current({ strict = false } = {}) {
+    const [torrents, queues, link] = await Promise.all([qbit("/torrents/info"), readQueues({ strict }), vpn()]);
     return { queues, view: { vpn: link, items: downloadsView(torrents, queues) } };
   }
 
@@ -145,7 +146,7 @@ export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {
 
   async function act(req, id, action) {
     if (!HASH.test(id)) throw new HttpError(404, "Ce téléchargement n’existe plus.");
-    const { queues, view } = await current();
+    const { queues, view } = await current({ strict: req.method === "DELETE" && !action });
     const item = view.items.find((i) => i.id === id);
     if (!item) throw new HttpError(404, "Ce téléchargement n’existe plus.");
     if (req.method === "POST" && action === "pause") { await qbit("/torrents/stop", { hashes: id }); return { paused: true }; }

@@ -32,6 +32,14 @@ test("other files are judged on their own, nothing when the folder is empty", ()
   assert.deepEqual(staleFiles([], now, 2 * H), { names: [], bytes: 0, streams: 0 });
 });
 
+test("staleFiles handles a very large conversion without overflowing the call stack", () => {
+  const many = Array.from({ length: 150_000 }, (_, i) => ({ name: `${id1}${i}.mp4`, mtimeMs: now - 3 * H, size: 1 }));
+  const out = staleFiles(many, now, 2 * H);
+  assert.equal(out.streams, 1);
+  assert.equal(out.names.length, 150_000);
+  assert.equal(out.bytes, 150_000);
+});
+
 test("sizes are said the French way", () => {
   assert.equal(sizeFR(7.43e9), "7,4 Go");
   assert.equal(sizeFR(120e6), "120 Mo");

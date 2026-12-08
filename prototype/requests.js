@@ -37,6 +37,7 @@
 
   async function call(method, path, body) {
     const session = window.KinoServer.current();
+    if (!session?.token) throw new Error('Connecte-toi à ton serveur Kino.');
     let res;
     try {
       res = await fetch(`${BASE}${path}`, {

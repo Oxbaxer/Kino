@@ -65,8 +65,8 @@ const RT_URL = /^https:\/\/www\.rottentomatoes\.com\/[\w\-/]+$/;
 /** Parse one OMDb response (HTTP status + JSON body) into an outcome. */
 export function parseOmdb(body, httpStatus = 200, nowIso = new Date().toISOString()) {
   const error = String(body?.Error ?? "");
-  if (/invalid api key/i.test(error) || httpStatus === 401) return { kind: "bad-key" };
   if (/limit reached/i.test(error)) return { kind: "quota" };
+  if (/invalid api key/i.test(error) || httpStatus === 401) return { kind: "bad-key" };
   if (body?.Response === "False") {
     // Any other refusal is about this title only (OMDb answers "Error getting data." for some ids):
     // set it aside until the next pass instead of blocking the whole rotation on it.

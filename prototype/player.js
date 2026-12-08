@@ -439,7 +439,7 @@
     if (PB.needsHlsLibrary(info, p.video)) {
       const Hls = await PB.loadHlsLibrary().catch((e) => { throw new PB.ServerError(e.message, 'player'); });
       if (ctx !== p) return;
-      p.hls = new Hls({ startPosition: at > 0 ? at : -1 });
+      p.hls = new Hls({ startPosition: at > 0 ? at : -1, backBufferLength: 30, maxBufferLength: 30, maxMaxBufferLength: 60 });
       p.hls.on(Hls.Events.ERROR, onHlsError);
       p.hls.loadSource(info.url);
       p.hls.attachMedia(p.video);
@@ -545,6 +545,8 @@
         p.els.transcode.hidden = info.mode !== 'transcode';
         await attach(info, at, !p.group);
       } else {
+        endSession(info);
+        p.session = null;
         await loadSource({ at, audio: p.audioIndex, sub, autoplay: !p.group });
       }
     } catch (e) {
@@ -1056,7 +1058,11 @@
 
   function castButton() {
     if (CAST.state() === 'insecure') { openPanel('cast'); return; }
-    CAST.request();
+    CAST.request().then((res) => {
+      if (res && !res.ok && res.reason !== 'cancel') {
+        announce('Impossible de diffuser depuis ce navigateur. Utilise Chrome sur ordinateur, ou l’application Kino sur ta télé.');
+      }
+    });
   }
 
   function bindCast() {
@@ -1071,7 +1077,7 @@
   function onAirPlay({ available, active }) {
     if (!p) return;
     const btn = p.els.airplay;
-    btn.hidden = !castAllowed() || p.group != null || !(available || active);
+    btn.hidden = !castAllowed() || p.group != null || p.local != null || !(available || active);
     btn.toggleAttribute('data-connected', active);
     btn.setAttribute('aria-label', active ? 'AirPlay : arrêter ou changer d’appareil' : 'AirPlay : diffuser sur une Apple TV');
     if (active === p.airplayActive) return;
@@ -1234,16 +1240,116 @@
     paintVolume();
   }
 
+  // ---------- Native Android / Android TV ExoPlayer bridge ----------
+
+  let nativeState = null;
+
+  function canUseNativePlayer(film, group) {
+    if (group || !window.KinoNative?.isNativePlayerAvailable?.()) return false;
+    if (window.KinoDownloads?.readyFor(film.id)) return false;
+    if (CAST?.state() === 'connected') return false;
+    return true;
+  }
+
+  function finishNativeSession(posSeconds, durationSeconds, { ended = false, stay = false } = {}) {
+    if (!nativeState) return;
+    const st = nativeState;
+    nativeState = null;
+    const posTicks = PB.secondsToTicks(posSeconds);
+    const stopped = PB.reportStopped(st.info, posTicks).catch(noop);
+    if (st.info.mode === 'transcode' && st.info.playSessionId) PB.stopTranscode(st.info.playSessionId).catch(noop);
+    const fakeCtx = { film: st.film, info: st.info, video: { duration: durationSeconds }, played: st.started, opener: st.opener };
+    const resume = saveProgress(fakeCtx, posSeconds, ended);
+    addToJournal(fakeCtx, posSeconds, ended);
+    syncSeries(st.film, stopped);
+    if (!stay) returnToFilmPage(fakeCtx, resume);
+  }
+
+  async function launchNative(film, { restart = false, startAt = null, next = null, prev = null, profile = 'native', atOverride = null } = {}) {
+    const opener = nativeState?.opener || document.activeElement;
+    const at = atOverride != null ? atOverride : (startAt != null ? Math.max(0, startAt) : startSeconds(film, restart));
+    const prefs = T.readPrefs();
+    const quality = T.qualityOf(prefs.quality).mbit;
+    const memory = prefs.films[film.seriesId || film.id] || {};
+    try {
+      const info = await PB.getPlaybackInfo(film.id, {
+        startTicks: PB.secondsToTicks(at), maxBitrate: T.maxBitrate(quality), profile,
+      });
+      const audioIndex = T.wantedAudio(info, memory.a);
+      const subChoice = T.initialSubtitle(info, memory.s);
+      const audio = info.audioTracks.find((t) => t.index === audioIndex);
+      const sub = subChoice === -1 ? V.forcedTrack(info.subtitleTracks, audio?.lang) : info.subtitleTracks.find((t) => t.index === subChoice);
+      const session = window.KinoServer?.current?.();
+      nativeState = { film, info, next, prev, opener, profile, started: false, startAt: at };
+      const payload = {
+        url: info.url,
+        mimeType: info.mimeType || '',
+        title: film.title || '',
+        subtitle: film.episode ? `${film.seriesTitle || ''} · S${film.season || 1} É${film.episode}` : String(film.year || ''),
+        startMs: Math.round(at * 1000),
+        audioLang: audio?.lang || '',
+        subLang: sub?.lang || '',
+        subDisabled: !sub,
+        hasNext: Boolean(next),
+        hasPrev: Boolean(prev),
+        headers: session?.token ? { Authorization: PB.authHeader(session.token) } : {},
+        subtitles: info.subtitleTracks.filter((t) => t.isExternal && t.vttUrl).map((t) => ({
+          index: t.index, label: V.subtitleName(t), lang: t.lang || '', url: t.vttUrl, selected: sub?.index === t.index,
+        })),
+      };
+      window.KinoNative.play(JSON.stringify(payload));
+    } catch {
+      nativeState = null;
+      open(film, { restart, startAt, next, prev, forceWeb: true });
+    }
+  }
+
+  window.__kinoNativeEvent = (ev) => {
+    if (!nativeState || !ev) return;
+    const posSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
+    const durSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000) || PB.ticksToSeconds(nativeState.info.durationTicks);
+    const posTicks = PB.secondsToTicks(posSec);
+    if (ev.type === 'start') {
+      nativeState.started = true;
+      PB.reportStart(nativeState.info, posTicks).catch(noop);
+    } else if (ev.type === 'progress' || ev.type === 'pause' || ev.type === 'playing') {
+      PB.reportProgress(nativeState.info, { positionTicks: posTicks, isPaused: Boolean(ev.paused) }).catch(noop);
+    } else if (ev.type === 'error') {
+      const { film, next, prev, profile, startAt } = nativeState;
+      const retryAt = posSec || startAt;
+      finishNativeSession(posSec, 0, { stay: true });
+      if (profile === 'native') {
+        launchNative(film, { next, prev, profile: 'native-hls', atOverride: retryAt });
+      } else {
+        open(film, { startAt: retryAt, next, prev, forceWeb: true });
+      }
+    } else if (ev.type === 'next' || ev.type === 'prev') {
+      const jump = ev.type === 'next' ? nativeState.next : nativeState.prev;
+      finishNativeSession(posSec, durSec, { stay: Boolean(jump?.open) });
+      jump?.open?.();
+    } else if (ev.type === 'ended') {
+      const nextEp = nativeState.next;
+      finishNativeSession(durSec || posSec, durSec, { ended: true, stay: Boolean(nextEp?.open) });
+      nextEp?.open?.();
+    } else if (ev.type === 'closed') {
+      finishNativeSession(posSec, durSec);
+    }
+  };
+
   /**
    * Opens the player on a film and starts playback.
    * @param {object} film a Kino title from the server library
-   * @param {{restart?: boolean, sourceEl?: Element|null, startAt?: number, group?: object, next?: object}} [options]
+   * @param {{restart?: boolean, sourceEl?: Element|null, startAt?: number, group?: object, next?: object, prev?: object, forceWeb?: boolean}} [options]
    *   restart: start from the beginning; sourceEl: the film page's `.film-cover .thumb`, flown in at launch;
    *   startAt: seconds (a shared session's position); group: a shared session (together.js), opens paused;
    *   next: the episode after this one, { label, open() }, offered at the end (pages-series.js);
    *   prev: the episode before it, same shape; both also get a button in the dock
    */
-  function open(film, { restart: fromStart = false, sourceEl = null, startAt = null, group = null, next = null, prev = null } = {}) {
+  function open(film, { restart: fromStart = false, sourceEl = null, startAt = null, group = null, next = null, prev = null, forceWeb = false } = {}) {
+    if (!forceWeb && canUseNativePlayer(film, group)) {
+      launchNative(film, { restart: fromStart, startAt, next, prev });
+      return;
+    }
     if (p) close({ external: true });
     const host = document.createElement('div');
     host.innerHTML = V.template(film, S.dirById[film.dir]);
@@ -1262,7 +1368,9 @@
     const app = document.getElementById('app');
     if (app) app.inert = true;
     document.documentElement.classList.add('player-open');
-    requestFullscreen();
+    // Already connected to a TV: the film starts there (no browser fullscreen needed).
+    const remote = !group && !p.local && CAST?.state() === 'connected' ? CAST.createRemoteVideo() : null;
+    if (!remote) requestFullscreen();
     launch(sourceEl);
     bindControls();
     if (group) addGroupBadge();
@@ -1271,8 +1379,6 @@
     p.els.quality.hidden = p.local != null;
     paintEpisodeButtons();
     bindCast();
-    // Already connected to a TV: the film starts there.
-    const remote = !group && !p.local && CAST?.state() === 'connected' ? CAST.createRemoteVideo() : null;
     if (remote) {
       unbindVideo();
       p.video = remote;

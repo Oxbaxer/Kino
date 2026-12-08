@@ -7,4 +7,18 @@
     <string name="setup_go">Se connecter</string>
     <string name="setup_empty">Tape d\'abord l\'adresse de ton serveur.</string>
     <string name="setup_failed">Impossible de joindre %1$s. Vérifie l\'adresse, et que l\'ordinateur de Kino est allumé.</string>
+    <string name="setup_ssl_failed">Le certificat de sécurité de %1$s n\'est pas valide. Vérifie l\'adresse HTTPS.</string>
+    <string name="update_title">Mise à jour de Kino</string>
+    <string name="update_message">Une nouvelle version de l\'application Kino (%1$s) est disponible sur ton serveur.</string>
+    <string name="update_now">Mettre à jour</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_up_to_date">Ton application Kino (%1$s) est déjà à jour.</string>
+    <string name="update_unavailable">Aucune mise à jour d\'application n\'est proposée sur ce serveur pour l\'instant.</string>
+    <string name="update_downloading">Téléchargement de la mise à jour… %1$d %%</string>
+    <string name="update_downloading_indeterminate">Téléchargement de la mise à jour…</string>
+    <string name="update_failed">La mise à jour n\'a pas pu être téléchargée. Réessaie dans un instant.</string>
+    <string name="update_permission_title">Autoriser la mise à jour</string>
+    <string name="update_permission_text">Pour installer la nouvelle version, autorise Kino à installer des applications sur cet appareil, puis reviens en arrière.</string>
+    <string name="update_permission_open">Ouvrir le réglage</string>
+    <string name="player_back">Retour</string>
 </resources>

@@ -32,6 +32,18 @@ test("the first backup is the next night, then one period after the last success
   assert.equal(isDue(on, last, at(2026, 12, 20, 18)), true);
 });
 
+test("the very first automatic backup becomes due once its scheduled night arrives", () => {
+  const armedAfternoon = { enabledAt: new Date(at(2026, 12, 6, 14)).toISOString() };
+  assert.equal(nextRun(on, armedAfternoon, at(2026, 12, 6, 20)), at(2026, 12, 7, 3));
+  assert.equal(isDue(on, armedAfternoon, at(2026, 12, 7, 2, 59)), false);
+  assert.equal(isDue(on, armedAfternoon, at(2026, 12, 7, 3, 0)), true);
+  assert.equal(isDue(on, armedAfternoon, at(2026, 12, 8, 12, 0)), true);
+  // Enabled after midnight before 03:00: due at 03:00 that same night.
+  const armedLate = { enabledAt: new Date(at(2026, 12, 6, 1)).toISOString() };
+  assert.equal(nextRun(on, armedLate, at(2026, 12, 6, 2)), at(2026, 12, 6, 3));
+  assert.equal(isDue(on, armedLate, at(2026, 12, 6, 3, 5)), true);
+});
+
 test("a failure is tried again an hour later", () => {
   const failed = { lastSuccess: new Date(at(2026, 11, 1, 3)).toISOString(), lastAttempt: new Date(at(2026, 12, 6, 3)).toISOString(), lastError: "x" };
   assert.equal(nextRun(on, failed, at(2026, 12, 6, 3, 1)), at(2026, 12, 6, 4));
@@ -78,6 +90,7 @@ test("a backup whose answer was lost is found again, once, only if it is a backu
     { DateCreated: "2026-12-06T03:30:00Z", Path: "/elsewhere/odd.zip" },
   ];
   assert.deepEqual(adoptable(list, [{ name: "known.zip" }], since).map((m) => m.name), ["late.zip"]);
+  assert.deepEqual(adoptable([{ DateCreated: "bad-date", Path: "/config/data/backups/x.zip" }], [], 0), []);
   assert.deepEqual(adoptable(null, [], since), []);
 });
 

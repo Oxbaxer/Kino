@@ -268,13 +268,19 @@
   }
 
   async function saveSpace(view) {
-    const value = Math.round(Number(view.querySelector('#minFreeGb')?.value));
+    const raw = (view.querySelector('#minFreeGb')?.value ?? '').trim();
+    const value = Number(raw);
+    if (!raw || !Number.isFinite(value) || value < 0) {
+      ui().toast('Indique un nombre de Go libres (0 ou plus).', 'bad');
+      return;
+    }
     try {
-      state.settings = await R.saveSettings({ minFreeGb: value });
+      state.settings = await R.saveSettings({ minFreeGb: Math.round(value) });
+      if (!view.isConnected) return;
       ui().toast('Seuil d’espace disque enregistré.', 'good');
       draw(view);
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (view.isConnected) ui().toast(err.message, 'bad');
     }
   }
 

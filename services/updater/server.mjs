@@ -12,7 +12,7 @@ import { createServer, request } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { createAdminGate } from "../keys/auth.mjs";
 import { HttpError } from "../keys/lib.mjs";
-import { PROGRAMS, REPO, RUN_NAME, VERSION, demuxLogs, gitHead, planOf, runSpec, runView, versionsOf } from "./lib.mjs";
+import { PROGRAMS, REPO, RUN_NAME, VERSION, demuxLogs, gitHead, planOf, runSpec, runView, splitImage, versionsOf } from "./lib.mjs";
 
 const PORT = Number(process.env.UPDATER_PORT) || 8094;
 const KINO_URL = (process.env.KINO_URL || "http://kino:8096").replace(/\/+$/, "");
@@ -56,12 +56,14 @@ async function currentRun() {
   if (res.status === 404) return runView(null, "");
   if (res.status !== 200) throw new Error(`docker inspect run: ${res.status}`);
   const logs = await docker("GET", `/containers/${RUN_NAME}/logs?stdout=1&stderr=1&tail=400`);
-  return runView(JSON.parse(res.body.toString("utf8")), demuxLogs(logs.body));
+  return runView(JSON.parse(res.body.toString("utf8")), logs.status === 200 ? demuxLogs(logs.body) : "");
 }
 
-/** The image the update runs in: pulled the first time (the answer streams until the pull ends). */
+/** The image the update runs in: pulled only when missing locally (the answer streams until the pull ends). */
 async function ensureImage() {
-  const [name, tag = "latest"] = IMAGE.split(":");
+  const existing = await docker("GET", `/images/${encodeURIComponent(IMAGE)}/json`);
+  if (existing.status === 200) return;
+  const { name, tag } = splitImage(IMAGE);
   const res = await docker("POST", `/images/create?fromImage=${encodeURIComponent(name)}&tag=${encodeURIComponent(tag)}`, undefined, PULL_TIMEOUT_MS);
   const text = res.body.toString("utf8");
   if (res.status !== 200 || /"error"\s*:/.test(text)) throw new Error(`docker pull ${IMAGE}: ${res.status}`);
@@ -126,8 +128,8 @@ async function start(version) {
 }
 
 async function status() {
-  if (preparing && !preparing.failed) return { state: "running", step: "prepare", reason: null, startedAt: preparing.at, finishedAt: null };
-  if (preparing?.failed) return { state: "failed", step: "prepare", reason: preparing.reason, startedAt: preparing.at, finishedAt: preparing.failed };
+  if (preparing && !preparing.failed) return { state: "running", step: "prepare", reason: null, target: preparing.target, startedAt: preparing.at, finishedAt: null };
+  if (preparing?.failed) return { state: "failed", step: "prepare", reason: preparing.reason, target: preparing.target, startedAt: preparing.at, finishedAt: preparing.failed };
   return currentRun();
 }
 
@@ -146,7 +148,7 @@ async function route(req, url) {
   }
   // Checked and claimed before any wait, so two clicks at once start one update.
   if (preparing && !preparing.failed) throw new HttpError(409, "Une mise à jour est déjà en cours.");
-  const claim = { at: new Date().toISOString(), failed: null, reason: null };
+  const claim = { at: new Date().toISOString(), failed: null, reason: null, target: asked || "latest" };
   preparing = claim;
   try {
     if ((await currentRun()).state === "running") throw new HttpError(409, "Une mise à jour est déjà en cours.");

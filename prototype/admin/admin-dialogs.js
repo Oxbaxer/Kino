@@ -166,20 +166,24 @@
     const list = dialog.querySelector('[data-pick-list]');
     const hadFocus = list.contains(document.activeElement);
     const load = ++state.load;
+    const okBtn = dialog.querySelector('[data-dlg="ok"]');
     state.path = path;
     dialog.querySelector('[data-pick-current]').textContent = path || 'Disques du serveur';
     dialog.querySelector('[data-pick-up]').disabled = !path;
-    dialog.querySelector('[data-dlg="ok"]').disabled = !path;
+    okBtn.disabled = true;
     list.innerHTML = `<li>${UI.loading('Lecture du dossier…')}</li>`;
     let html;
+    let readable = false;
     try {
       html = entriesHTML(await fetchEntries(path), !path);
+      readable = Boolean(path);
     } catch (err) {
       const message = err?.kind ? err.message : 'Impossible de lire ce dossier.';
       html = `<li class="adm-picker-error" role="alert"><p>${esc(message)}</p>
         <button class="btn adm-btn adm-btn--ghost" type="button" data-pick-retry>Réessayer</button></li>`;
     }
     if (load !== state.load || !dialog.open) return;
+    okBtn.disabled = !readable;
     list.innerHTML = html;
     if (hadFocus) (list.querySelector('button') || dialog.querySelector('[data-pick-up]:not(:disabled)') || dialog.querySelector('[data-dlg="cancel"]')).focus();
   }

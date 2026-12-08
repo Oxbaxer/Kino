@@ -220,14 +220,19 @@ export function withDeleteEvents(notification) {
   }, notification);
 }
 
+const syncedServerKey = new Map();
+
 async function ensureServerRefresh(call, app) {
   if (!SERVER.apiKey) return log(`${app.category}: no KINO_API_KEY, the server library will be refreshed by Kino instead`);
   const mine = (await call("GET", "/notification")).find((n) => n.name === `${NAME} serveur`);
   if (mine) {
-    const next = withDeleteEvents(mine);
-    if (DELETE_EVENTS.every((e) => next[e] === mine[e])) return log(`${app.category}: server refresh already set`);
-    await call("PUT", `/notification/${mine.id}?forceSave=true`, next);
-    return log(`${app.category}: the server now also forgets what is deleted`);
+    const withEvents = withDeleteEvents(mine);
+    const needsEvents = DELETE_EVENTS.some((e) => withEvents[e] !== mine[e]);
+    const needsKey = syncedServerKey.get(app.category) !== SERVER.apiKey;
+    if (!needsEvents && !needsKey) return log(`${app.category}: server refresh already set`);
+    await call("PUT", `/notification/${mine.id}?forceSave=true`, withFields(withEvents, { apiKey: SERVER.apiKey }));
+    syncedServerKey.set(app.category, SERVER.apiKey);
+    return log(`${app.category}: server refresh updated`);
   }
   const schema = (await call("GET", "/notification/schema")).find((s) => s.implementation === "MediaBrowser");
   const body = withFields(
@@ -235,6 +240,7 @@ async function ensureServerRefresh(call, app) {
     { host: SERVER.host, port: SERVER.port, useSsl: false, apiKey: SERVER.apiKey, notify: false, updateLibrary: true },
   );
   await call("POST", "/notification?forceSave=true", body);
+  syncedServerKey.set(app.category, SERVER.apiKey);
   log(`${app.category}: the server refreshes its library after each import and deletion`);
 }
 

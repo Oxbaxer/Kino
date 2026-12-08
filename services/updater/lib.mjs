@@ -40,6 +40,15 @@ export function refOf(version) {
   return `refs/tags/v${version}`;
 }
 
+/** Splits a Docker image reference into repository name and tag, keeping registry ports intact. */
+export function splitImage(image) {
+  const s = String(image || "");
+  const slash = s.lastIndexOf("/");
+  const colon = s.lastIndexOf(":");
+  if (colon > slash) return { name: s.slice(0, colon), tag: s.slice(colon + 1) || "latest" };
+  return { name: s, tag: "latest" };
+}
+
 /**
  * Which commit a git copy is on, from its .git folder (no git needed): { branch, commit } or null.
  * @param {(path: string) => string|null} read reads a file inside .git, null when missing
@@ -48,7 +57,7 @@ export function gitHead(read) {
   const head = read("HEAD")?.trim();
   if (!head) return null;
   const ref = /^ref: (refs\/heads\/[\w./-]+)$/.exec(head)?.[1];
-  if (!ref) return /^[0-9a-f]{40}$/.test(head) ? { branch: null, commit: head.slice(0, 7) } : null;
+  if (!ref || ref.includes("..")) return /^[0-9a-f]{40}$/.test(head) ? { branch: null, commit: head.slice(0, 7) } : null;
   let sha = read(ref)?.trim();
   if (!sha) sha = (read("packed-refs") || "").split("\n").map((l) => l.split(" ")).find(([, name]) => name === ref)?.[0];
   return /^[0-9a-f]{40}$/.test(sha || "") ? { branch: ref.slice("refs/heads/".length), commit: sha.slice(0, 7) } : null;
@@ -125,6 +134,20 @@ else
   src=$(find /tmp/kino/new -mindepth 1 -maxdepth 1 -type d | head -n 1)
   [ -n "$src" ] && [ -f "$src/docker/compose.yaml" ] && [ -f "$src/prototype/version.json" ] || fail archive
   cp -R "$src/." "$KINO_DIR/" || fail copy
+fi
+if [ "$KINO_REF" != "none" ]; then
+  case "$KINO_REF" in
+    refs/tags/*) rel="$KINO_REPO/releases/download/\${KINO_REF#refs/tags/}" ;;
+    *) rel="$KINO_REPO/releases/latest/download" ;;
+  esac
+  if wget -q -O /tmp/kino-app.json "$rel/app-version.json" 2>/dev/null && wget -q -O /tmp/kino-tv.apk "$rel/kino-tv.apk" 2>/dev/null; then
+    mkdir -p "$KINO_DIR/prototype/tv"
+    mv /tmp/kino-tv.apk "$KINO_DIR/prototype/tv/kino-tv.apk"
+    cp "$KINO_DIR/prototype/tv/kino-tv.apk" "$KINO_DIR/prototype/tv/kino-android.apk"
+    mv /tmp/kino-app.json "$KINO_DIR/prototype/tv/version.json"
+  else
+    rm -f /tmp/kino-app.json /tmp/kino-tv.apk
+  fi
 fi
 cd docker || fail copy
 step pull

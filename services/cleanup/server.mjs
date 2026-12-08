@@ -14,7 +14,8 @@ import { folderView, sizeFR, staleFiles } from "./lib.mjs";
 const PORT = Number(process.env.CLEANUP_PORT) || 8093;
 const KINO_URL = (process.env.KINO_URL || "http://kino:8096").replace(/\/+$/, "");
 const DIR = process.env.CLEANUP_DIR || "/kino-cache/transcodes";
-const IDLE_MS = (Number(process.env.CLEANUP_IDLE_MINUTES) || 120) * 60_000;
+const rawIdle = Number(process.env.CLEANUP_IDLE_MINUTES);
+const IDLE_MS = (Number.isFinite(rawIdle) && rawIdle >= 1 ? rawIdle : 120) * 60_000;
 const EVERY_MS = 15 * 60_000;
 
 const admin = createAdminGate({ kinoUrl: KINO_URL, refused: "Seuls les administrateurs voient les fichiers de lecture." });

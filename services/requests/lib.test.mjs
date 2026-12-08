@@ -184,8 +184,10 @@ test("nothing downloading any more and something missing: incomplete, not « en 
   // Just approved, the search still running: not incomplete yet…
   const fresh = followed({ approvedBy: { userId: "u9", at: approvedAt } });
   assert.equal(followRequest(fresh, { ready: 0, total: 1, queued: [] }, NOW + 60_000).status, "approved");
-  // …but nothing found after a while is said too.
+  // …but nothing found after a while is said too (even if approvedBy.at is missing).
   assert.equal(followRequest(fresh, { ready: 0, total: 1, queued: [] }, NOW + 3_600_000).status, "incomplete");
+  const noAt = followed({ approvedBy: { userId: "u9" }, updatedAt: approvedAt });
+  assert.equal(followRequest(noAt, { ready: 0, total: 1, queued: [] }, NOW + 3_600_000).status, "incomplete");
 });
 
 test("asking again for an incomplete or available title reopens it for the administrator", () => {

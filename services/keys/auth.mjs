@@ -21,6 +21,12 @@ export function createAdminGate({ kinoUrl, refused }) {
     const now = Date.now();
     const recent = (calls.get(key) || []).filter((t) => now - t < RATE.windowMs);
     if (recent.length >= RATE.max) throw new HttpError(429, "Trop de demandes d’un coup : attends une minute.");
+    if (calls.size >= CACHE_MAX * 2) {
+      for (const [k, times] of calls) {
+        if (!times.some((t) => now - t < RATE.windowMs)) calls.delete(k);
+      }
+      if (calls.size >= CACHE_MAX * 2) calls.clear();
+    }
     calls.set(key, [...recent, now]);
   }
 

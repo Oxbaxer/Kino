@@ -22,7 +22,7 @@
   const HLS_INTEGRITY = 'sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg';
 
   const MIME_TYPES = {
-    mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska',
+    mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', ts: 'video/mp2t',
   };
   const HLS_MIME = 'application/x-mpegURL';
 
@@ -236,6 +236,50 @@
     };
   }
 
+  /**
+   * A DeviceProfile for Kino's native Android & Android TV app (Media3 ExoPlayer).
+   * Hardware-decodes MKV/MP4/HEVC/AV1/VP9/AC3/EAC3 and embedded SRT/ASS/PGS subtitles directly,
+   * falling back to HLS H.264 when a file requires transcoding or when `forceHls` is set after an error.
+   */
+  function nativeProfile(maxBitrate, maxWidth = 0, { forceHls = false } = {}) {
+    const hdrRanges = 'SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR';
+    const range = (codec) => ({
+      Type: 'Video', Codec: codec,
+      Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: hdrRanges, IsRequired: false }, ...widthLimit(maxWidth)],
+    });
+    const embedSubs = ['srt', 'subrip', 'ass', 'ssa', 'pgssub', 'pgs', 'dvdsub', 'vobsub'];
+    return {
+      Name: `${CLIENT} ${VERSION} Android`,
+      MaxStreamingBitrate: maxBitrate,
+      MaxStaticBitrate: maxBitrate,
+      DirectPlayProfiles: forceHls ? [] : [{
+        Container: 'mkv,mp4,m4v,mov,webm,ts',
+        Type: 'Video',
+        VideoCodec: 'h264,hevc,vp9,av1',
+        AudioCodec: 'aac,mp3,opus,flac,vorbis,ac3,eac3',
+      }],
+      TranscodingProfiles: [{
+        Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts', VideoCodec: 'h264', AudioCodec: 'aac,ac3,eac3',
+        MaxAudioChannels: String(SURROUND), MinSegments: '2', BreakOnNonKeyFrames: true,
+      }],
+      ContainerProfiles: [],
+      CodecProfiles: [
+        {
+          Type: 'Video', Codec: 'h264',
+          Conditions: [
+            { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
+            { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '52', IsRequired: false },
+            ...widthLimit(maxWidth),
+          ],
+        },
+        range('hevc'), range('vp9'), range('av1'),
+      ],
+      SubtitleProfiles: forceHls
+        ? [{ Format: 'vtt', Method: 'External' }, ...IMAGE_SUBTITLES.map((format) => ({ Format: format, Method: 'Encode' }))]
+        : [{ Format: 'vtt', Method: 'External' }, ...embedSubs.map((format) => ({ Format: format, Method: 'Embed' }))],
+    };
+  }
+
   // ---------- Track labels ----------
 
   const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
@@ -320,7 +364,10 @@
     const body = {
       // The server applies AudioStreamIndex / SubtitleStreamIndex only to the media source named here.
       UserId: s.userId, MediaSourceId: mediaSourceId, StartTimeTicks: startTicks, MaxStreamingBitrate: maxBitrate,
-      DeviceProfile: profile === 'cast' ? castProfile(maxBitrate, allowedWidth()) : deviceProfile(maxBitrate, allowedWidth()),
+      DeviceProfile: profile === 'cast' ? castProfile(maxBitrate, allowedWidth())
+        : profile === 'native' ? nativeProfile(maxBitrate, allowedWidth())
+          : profile === 'native-hls' ? nativeProfile(maxBitrate, allowedWidth(), { forceHls: true })
+            : deviceProfile(maxBitrate, allowedWidth()),
       EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
       AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AutoOpenLiveStream: true,
       AlwaysBurnInSubtitleWhenTranscoding: false,
@@ -430,6 +477,7 @@
   window.KinoPlayback = {
     getPlaybackInfo, reportStart, reportProgress, reportStopped, stopTranscode,
     needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError, allowedWidth,
+    nativeProfile, authHeader,
     // For downloads.js: a server address carrying the token (same server only), and this device's id.
     absoluteUrl, deviceId,
   };

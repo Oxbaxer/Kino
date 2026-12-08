@@ -149,9 +149,12 @@ services:
     volumes:
       - ../services/updater:/app:ro
       - ../services/keys:/keys:ro
-      # Read-only, to tell a git copy from a ZIP one
+      # Read-only, to read prototype/version.json and tell a git copy from a ZIP one;
+      # docker/ (which holds .env) is hidden behind an empty read-only tmpfs.
       - ..:/kino:ro
       - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /kino/docker:ro,size=1m
 
 volumes:
   kino-config:

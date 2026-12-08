@@ -1,6 +1,16 @@
 {
-  "version": "2026.12.07.2",
+  "version": "2026.12.08",
   "history": [
+    {
+      "version": "2026.12.08",
+      "items": [
+        "Application Android et Android TV unifiée avec lecteur natif ExoPlayer (lecture fluide MKV, HEVC, 4K, HDR, sous-titres intégrés et cadence cinéma 24p) et mise à jour en 1 clic depuis ton serveur.",
+        "Réglages : une carte « Application Android & TV » permet de télécharger l'application depuis le navigateur, ou de vérifier sa mise à jour et changer de serveur depuis l'application.",
+        "Sauvegarde automatique : la toute première sauvegarde programmée se déclenche bien dès la première nuit prévue.",
+        "Sécurité et stabilité : le cache hors connexion ne garde plus les réponses des services, les téléchargements sur l'appareil se nettoient proprement si tu annules, « Retirer » vérifie toujours l'état de Radarr et Sonarr, et la lecture web consomme moins de mémoire.",
+        "Interface et administration : contraste amélioré sur l'avatar, disparition de la mention de démonstration sur un vrai serveur, et nombreux petits correctifs dans les pages Demandes, Médiathèques, Mise à jour, Chromecast et Séance commune."
+      ]
+    },
     {
       "version": "2026.12.07.2",
       "items": [

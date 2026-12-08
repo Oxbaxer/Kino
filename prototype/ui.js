@@ -54,7 +54,7 @@
         ${S.isServer() && window.KinoServer.current()?.isAdmin
           ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
         <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
-        <button class="avatar" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
+        <button class="avatar${p.server ? ' avatar--server' : ''}" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
       </div>
     </header>`;
   }
@@ -103,15 +103,23 @@
   const OFFLINE_BAND = `<div class="offline-band" role="status"><span><strong>Hors connexion.</strong> Seuls les films téléchargés sur cet appareil sont disponibles.</span>
     <button class="btn" type="button" data-action="reconnect">Réessayer</button></div>`;
 
-  const FOOTER = '<footer class="footer">Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.</footer>';
+  const DEMO_FOOTER = '<footer class="footer">Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.</footer>';
+  let badgeObserver = null;
 
   /** Renders a page inside the shell. `body` is HTML built with escaped values. */
   function page(active, body) {
     // A page that finishes loading later (sagas…) replaces <main>: keep the focus where the router put it.
     const hadFocus = document.activeElement?.id === 'main';
-    document.getElementById('app').innerHTML = `${topbar(active)}${S.state.offline ? OFFLINE_BAND : ''}<main id="main" tabindex="-1">${body}</main>${FOOTER}`;
+    const footer = S.isServer() ? '' : DEMO_FOOTER;
+    document.getElementById('app').innerHTML = `${topbar(active)}${S.state.offline ? OFFLINE_BAND : ''}<main id="main" tabindex="-1">${body}</main>${footer}`;
     if (hadFocus) document.getElementById('main').focus({ preventScroll: true });
     fitTopbar();
+    badgeObserver?.disconnect();
+    const badges = [...document.querySelectorAll('[data-news-count], [data-pending-count]')];
+    if (badges.length) {
+      badgeObserver = new MutationObserver(fitTopbar);
+      badges.forEach((el) => badgeObserver.observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true }));
+    }
     if (featureOn('requests')) window.KinoRequests?.paintBadges().catch(() => {});
     window.KinoHealthAlert?.paint();
   }
@@ -156,12 +164,16 @@
     if (typeof S.state.overlay.close === 'function') { S.state.overlay.close(); return; }
     const { opener } = S.state.overlay;
     document.getElementById('overlay-root').innerHTML = '';
+    const app = document.getElementById('app');
+    if (app) app.inert = false;
     S.state.overlay = null;
     if (opener && document.contains(opener)) opener.focus();
   }
 
   function openSearch() {
     S.state.overlay = { type: 'search', opener: document.activeElement };
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
     const root = document.getElementById('overlay-root');
     root.innerHTML = `<div class="overlay search" role="dialog" aria-modal="true" aria-label="Recherche">
       <div class="search-top">
@@ -200,6 +212,8 @@
   function openPlayer(f, { restart = false, episode = null, sourceEl = null } = {}) {
     if (S.isServer() && window.KinoPlayer) { window.KinoPlayer.open(f, { restart, sourceEl }); return; }
     S.state.overlay = { type: 'player', opener: document.activeElement };
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
     const d = S.dirById[f.dir];
     const at = restart ? 0 : (episode ? 0 : f.progress || 0);
     const tech = S.techInfo(f);
@@ -232,5 +246,5 @@
     pause.focus();
   }
 
-  window.KinoUI = { ICONS, logo, thumb, gridItem, page, dialog, closeOverlay, openSearch, openPlayer, featureOn };
+  window.KinoUI = { ICONS, logo, thumb, gridItem, page, fitTopbar, dialog, closeOverlay, openSearch, openPlayer, featureOn };
 })();

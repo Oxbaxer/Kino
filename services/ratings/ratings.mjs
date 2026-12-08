@@ -74,14 +74,14 @@ async function fetchMdblist(cfg, id, kind) {
 
 /** Second pass: Rotten Tomatoes scores from MDBList, within its own daily budget. */
 async function collectRt(cfg, items, ids, kinds, todayRt, save) {
-  let next = items;
+  const next = { ...items };
   let used = todayRt.used;
   let stop = "";
   let fetched = 0;
   for (const id of ids) {
     const out = await fetchMdblist(cfg, id, kinds.get(id));
     if (out.kind === "rt") {
-      next = { ...next, [id]: withRt(next[id], out.rt, iso(Date.now())) };
+      next[id] = withRt(next[id], out.rt, iso(Date.now()));
       used += 1;
       fetched += 1;
       if (fetched % SAVE_EVERY === 0) await save(next, used);

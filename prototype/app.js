@@ -34,6 +34,7 @@
       // No connection, but films kept on this device: Kino opens on them (pages-downloads.js).
       if (e.kind === 'network' && window.KinoDownloads?.list().some((r) => r.status === 'done')) { await startOffline(); return; }
       if (e.kind === 'auth') await Server.signOut();
+      await probe;
       P.renderConnect({
         error: e.kind === 'auth' ? 'Ta session a expiré : reconnecte-toi.' : e.message,
         onSignedIn: startServer, attachedUrl,
@@ -52,8 +53,12 @@
   }
 
   async function signOut() {
+    window.KinoRequests?.forget?.();
+    window.KinoTogether?.reset?.();
+    window.KinoDownloads?.clearPosterCache?.();
     await Server.signOut();
     state.source = 'demo';
+    state.offline = false;
     S.setLibrary(window.KINO_DATA);
     forgetShelfPositions();
     S.go(attachedUrl ? '#/connect' : '#/profiles');
@@ -247,7 +252,8 @@
     }, 250);
   });
 
-  window.addEventListener('hashchange', route);
+  let probeDone = false;
+  window.addEventListener('hashchange', () => { if (probeDone || S.isServer()) route(); });
   S.load();
   S.applyLook();
   // Installable as an app (sw.js). Browsers allow it on https and on localhost only; elsewhere Kino
@@ -259,6 +265,7 @@
   const probe = findAttachedServer().then((found) => {
     attachedUrl = found?.url || null;
     needsSetup = Boolean(found?.setup);
+    probeDone = true;
   });
   if (Server.loadSession()) startServer();
   else {

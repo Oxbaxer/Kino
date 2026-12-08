@@ -108,7 +108,7 @@
   function renderLibrary(kindArg) {
     if (kindArg && S.KINDS.some((k) => k.id === kindArg)) state.kind = kindArg;
     const pool = S.owned().filter((f) => state.kind === 'all' || S.kindOf(f) === state.kind);
-    const decades = [...new Set(pool.map(decadeOf))].sort();
+    const decades = [...new Set(pool.filter((f) => f.year > 0).map(decadeOf))].sort((a, b) => a - b);
     if (state.decade !== 'all' && !decades.includes(Number(state.decade))) state.decade = 'all';
     const genres = genresByCount(pool);
     if (state.genre !== 'all' && !genres.includes(state.genre)) state.genre = 'all';

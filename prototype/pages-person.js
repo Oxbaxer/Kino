@@ -35,7 +35,7 @@
   function gridCard({ film, credits }) {
     const role = credits.find((c) => (c.type === 'Actor' || c.type === 'GuestStar') && c.role);
     const caption = role ? `<span class="grid-role">${esc(role.role)}</span>` : '';
-    return UI.gridItem(film).replace(/<\/a>\s*$/, `${caption}</a>`);
+    return UI.gridItem(film).replace(/<\/a>\s*$/, () => `${caption}</a>`);
   }
 
   function headHTML(person, entries, info) {

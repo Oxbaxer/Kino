@@ -47,8 +47,9 @@ export function nextRun(settings, state, now) {
   const attempt = Date.parse(state.lastAttempt) || 0;
   if (attempt > success && state.lastError) return attempt + RETRY_MS;
   if (!success) {
-    const tonight = atHour(now, settings.hour);
-    return tonight > now ? tonight : atHour(now + DAY_MS, settings.hour);
+    const base = Date.parse(state.enabledAt) || now;
+    const tonight = atHour(base, settings.hour);
+    return tonight > base ? tonight : atHour(base + DAY_MS, settings.hour);
   }
   return atHour(success + EVERY[settings.every] * DAY_MS, settings.hour);
 }
@@ -86,7 +87,10 @@ export function adoptable(list, made, since) {
   if (!Array.isArray(list)) return [];
   const known = new Set(made.map((m) => m.name));
   return list
-    .filter((b) => typeof b?.Path === "string" && (Date.parse(b.DateCreated) || 0) >= since && localFile(b.Path))
+    .filter((b) => {
+      const created = Date.parse(b?.DateCreated);
+      return typeof b?.Path === "string" && Number.isFinite(created) && created >= since && localFile(b.Path);
+    })
     .map((b) => ({ name: path.posix.basename(b.Path), path: b.Path, at: new Date(Date.parse(b.DateCreated)).toISOString() }))
     .filter((m) => !known.has(m.name))
     .sort((a, b) => a.at.localeCompare(b.at));

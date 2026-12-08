@@ -69,8 +69,12 @@
 /* Shrunk to the mini bar while the film plays on the TV (player.js minimize) */
 .player[hidden] { display: none; }
 .player[data-chrome='hidden'] { cursor: none; }
-/* The page behind does not scroll while the player is open (class set by player.js) */
+/* The page behind does not scroll or composite GPU layers while the player is open */
 html.player-open { overflow: hidden; }
+html.player-open #app,
+html.player-open .ambient,
+html.player-open body::before,
+html.player-open body::after { visibility: hidden; }
 .player:focus { outline: none; } /* the root only takes focus to keep keys inside the player */
 .player[data-phase='exit'] { pointer-events: none; }
 .player svg { stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; fill: none; }

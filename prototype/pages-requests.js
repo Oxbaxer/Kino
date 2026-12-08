@@ -64,8 +64,10 @@
       return `<p class="muted">Les demandes de téléchargement fonctionnent avec un serveur Kino.</p>
         <p><a class="btn" href="#/connect">Connecter mon serveur Kino</a></p>`;
     }
-    return `<p class="muted">Les demandes ne sont pas encore activées sur ce serveur. L’administrateur doit activer les
-      téléchargements et ajouter la clé TMDb (voir docker/README.md).</p>`;
+    const isAdmin = Boolean(window.KinoServer.current()?.isAdmin);
+    return `<p class="muted">${isAdmin
+      ? 'Les demandes ne sont pas encore activées sur ce serveur. Ajoute la clé dans Administration › Clés et services et active le module de téléchargements.'
+      : 'Les demandes ne sont pas encore activées sur ce serveur. Demande à l’administrateur de les activer.'}</p>`;
   }
 
   // ---------- Title page ----------
@@ -263,6 +265,7 @@
   }
 
   async function renderList() {
+    clearTimeout(liveTimer);
     UI.page('wishlist', listPage('<p class="shelf-empty" role="status">Chargement…</p>'));
     S.setAmbient(null);
     const section = () => document.querySelector('#main .req-section');

@@ -65,7 +65,7 @@ const HTTP_TIMEOUT_MS = 10_000;
 const USER_CACHE_MS = 60_000;
 const TITLE_CACHE_MS = 3_600_000;
 const CACHE_MAX = 500;
-const RATE = { windowMs: 60_000, max: 120 };
+const RATE = { windowMs: 60_000, max: 120, authMax: 30 };
 const RELINK_MS = 30 * 60_000;
 const TOKEN = /^[A-Za-z0-9]{16,128}$/;
 
@@ -84,15 +84,23 @@ async function loadRequests() {
   }
 }
 
+const fileWrites = new Map();   // file path → chained write promise
+
+function writeJsonQueued(file, data) {
+  const prev = fileWrites.get(file) || Promise.resolve();
+  const next = prev.catch(() => {}).then(async () => {
+    const tmp = `${file}.tmp`;
+    await writeFile(tmp, data);
+    await rename(tmp, file);
+  });
+  fileWrites.set(file, next);
+  return next;
+}
+
 /** Replaces the list and saves it; resolves once on disk. */
 function commit(next) {
   requests = next;
-  const data = JSON.stringify({ version: 1, requests: next });
-  writing = writing.then(async () => {
-    const tmp = `${FILE}.tmp`;
-    await writeFile(tmp, data);
-    await rename(tmp, FILE);
-  });
+  writing = writeJsonQueued(FILE, JSON.stringify({ version: 1, requests: next }));
   return writing;
 }
 
@@ -105,6 +113,7 @@ async function whoIs(req) {
   if (typeof token !== "string" || !TOKEN.test(token)) throw new HttpError(401, "Connecte-toi à ton serveur Kino.");
   const cached = users.get(token);
   if (cached && cached.until > Date.now()) return cached.user;
+  limitRateKey(`ip:${req.headers["x-real-ip"] || req.socket.remoteAddress}`, RATE.authMax);
   const res = await fetch(`${cfg.kinoUrl}/Users/Me`, {
     headers: { Authorization: `MediaBrowser Token="${token}"` },
     signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
@@ -119,13 +128,23 @@ async function whoIs(req) {
   return user;
 }
 
-const calls = new Map();   // userId → timestamps of the last minute
+const calls = new Map();   // key → timestamps of the last minute
+
+function limitRateKey(key, max = RATE.max) {
+  const now = Date.now();
+  const recent = (calls.get(key) || []).filter((t) => now - t < RATE.windowMs);
+  if (recent.length >= max) throw new HttpError(429, "Trop de demandes d’un coup : réessaie dans une minute.");
+  if (calls.size >= CACHE_MAX * 2) {
+    for (const [k, times] of calls) {
+      if (!times.some((t) => now - t < RATE.windowMs)) calls.delete(k);
+    }
+    if (calls.size >= CACHE_MAX * 2) calls.clear();
+  }
+  calls.set(key, [...recent, now]);
+}
 
 function limitRate(user) {
-  const now = Date.now();
-  const recent = (calls.get(user.id) || []).filter((t) => now - t < RATE.windowMs);
-  if (recent.length >= RATE.max) throw new HttpError(429, "Trop de demandes d’un coup : réessaie dans une minute.");
-  calls.set(user.id, [...recent, now]);
+  limitRateKey(user.id);
 }
 
 // ---------- TMDb ----------
@@ -139,7 +158,7 @@ async function tmdb(route, params = {}) {
   const query = new URLSearchParams({ language: "fr-FR", ...params, ...auth.query });
   const res = await fetch(`${TMDB}${route}?${query}`, { headers: auth.headers, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) }).catch(() => null);
   if (!res) throw new HttpError(503, "TMDb ne répond pas : réessaie dans un instant.");
-  if (res.status === 401) throw new HttpError(503, "TMDb refuse la clé TMDB_API_KEY : vérifie-la dans docker/.env.");
+  if (res.status === 401) throw new HttpError(503, "TMDb refuse la clé : vérifie-la dans Administration › Clés et services.");
   if (res.status === 404) throw new HttpError(404, "Ce titre n’existe pas sur TMDb.");
   if (!res.ok) throw new HttpError(503, "TMDb ne répond pas : réessaie dans un instant.");
   return res.json();
@@ -175,29 +194,52 @@ async function findWish(wish) {
 
 // ---------- Requests ----------
 
+const inFlightTitles = new Set();     // "kind:tmdbId" currently being created
+const inFlightRequests = new Set();   // request ids undergoing approval/refusal/removal
+
+function withRequestLock(id, fn) {
+  if (inFlightRequests.has(id)) throw new HttpError(409, "Cette demande est déjà en cours de traitement.");
+  inFlightRequests.add(id);
+  return Promise.resolve().then(fn).finally(() => inFlightRequests.delete(id));
+}
+
 /**
  * Adds `user` to the request for this title (a new one, or the one under way). `reask`: a title already
  * requested that is incomplete or available is asked again (not when importing old wishes).
  */
 async function request(input, user, { reask = true } = {}) {
-  const existing = activeFor(requests, input.kind, input.tmdbId);
-  if (existing) {
-    const joined = joinRequest(existing, input, user, Date.now());
-    await commit(requests.map((r) => (r === existing ? joined : r)));
-    return { request: joined, created: false };
+  const titleKey = `${input.kind}:${input.tmdbId}`;
+  const matchExisting = async () => {
+    const existing = activeFor(requests, input.kind, input.tmdbId);
+    if (existing) {
+      const joined = joinRequest(existing, input, user, Date.now());
+      await commit(requests.map((r) => (r.id === existing.id ? joined : r)));
+      return { request: joined, created: false };
+    }
+    // Something missing (incomplete, files deleted) or a series wanting more: the same request, asked again.
+    const before = requests.find((r) => r.kind === input.kind && r.tmdbId === input.tmdbId && canReask(r));
+    if (before && !reask) return { request: before, created: false };
+    if (before) {
+      const again = reaskRequest(before, input, user, Date.now());
+      await commit(requests.map((r) => (r.id === before.id ? again : r)));
+      return { request: again, created: false, again: true };
+    }
+    return null;
+  };
+  const immediate = await matchExisting();
+  if (immediate) return immediate;
+  if (inFlightTitles.has(titleKey)) throw new HttpError(409, "Cette demande est déjà en cours d’enregistrement.");
+  inFlightTitles.add(titleKey);
+  try {
+    const title = await details(input.kind, input.tmdbId);
+    const raced = await matchExisting();
+    if (raced) return raced;
+    const made = { ...newRequest(title, input, user, Date.now(), randomUUID()), category: proposeCategory(title, categories) };
+    await commit([...requests, made]);
+    return { request: made, created: true };
+  } finally {
+    inFlightTitles.delete(titleKey);
   }
-  // Something missing (incomplete, files deleted) or a series wanting more: the same request, asked again.
-  const before = requests.find((r) => r.kind === input.kind && r.tmdbId === input.tmdbId && canReask(r));
-  if (before && !reask) return { request: before, created: false };
-  if (before) {
-    const again = reaskRequest(before, input, user, Date.now());
-    await commit(requests.map((r) => (r === before ? again : r)));
-    return { request: again, created: false, again: true };
-  }
-  const title = await details(input.kind, input.tmdbId);
-  const made = { ...newRequest(title, input, user, Date.now(), randomUUID()), category: proposeCategory(title, categories) };
-  await commit([...requests, made]);
-  return { request: made, created: true };
 }
 
 async function importWishes(wishes, user) {
@@ -226,8 +268,7 @@ async function loadSettings() {
 
 async function saveSettings(next) {
   settings = next;
-  await writeFile(`${SETTINGS_FILE}.tmp`, JSON.stringify(next));
-  await rename(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE);
+  await writeJsonQueued(SETTINGS_FILE, JSON.stringify(next));
 }
 
 async function settingsView() {
@@ -292,28 +333,43 @@ async function sourcesOf(request, seasonParam) {
 
 /** The size of a chosen source, from the last search (0 when unknown). */
 function sizeOf(request, pick) {
-  const cached = found.get(`${request.id}:${request.kind === "tv" ? pick.season : null}`);
-  return cached?.sources.find((s) => s.guid === pick.guid)?.size || 0;
+  const direct = found.get(`${request.id}:${request.kind === "tv" ? pick.season : null}`);
+  const hit = direct?.sources.find((s) => s.guid === pick.guid);
+  if (hit) return hit.size || 0;
+  if (request.kind === "tv") {
+    for (const [key, entry] of found) {
+      if (!key.startsWith(`${request.id}:`)) continue;
+      const match = entry.sources.find((s) => s.guid === pick.guid);
+      if (match) return match.size || 0;
+    }
+  }
+  return 0;
 }
 
 async function approve(request, input, admin) {
-  approveRequest(request, admin, Date.now());   // checks the state before anything is downloaded
-  const need = input.picks.reduce((sum, p) => sum + sizeOf(request, p), 0);
-  const free = await freeBytes();
-  if (!enoughSpace(free, need, settings.minFreeGb)) {
-    throw new HttpError(409, `Pas assez de place : il resterait moins de ${settings.minFreeGb} Go libres sur le disque (${Math.floor(free / GB)} Go libres aujourd’hui).`);
-  }
-  const arr = await arrOf(request);
-  await startDownload(request, arr, input.picks);
-  found.forEach((_, key) => { if (key.startsWith(`${request.id}:`)) found.delete(key); });
-  setTimeout(watch, WATCH_SOON_MS);
-  return update(request.id, (r) => ({ ...approveRequest(r, admin, Date.now()), arr: { ...arr, added: false } }));
+  return withRequestLock(request.id, async () => {
+    const current = findRequest(request.id);
+    approveRequest(current, admin, Date.now());   // checks the state before anything is downloaded
+    const need = input.picks.reduce((sum, p) => sum + sizeOf(current, p), 0);
+    const free = await freeBytes();
+    if (!enoughSpace(free, need, settings.minFreeGb)) {
+      throw new HttpError(409, `Pas assez de place : il resterait moins de ${settings.minFreeGb} Go libres sur le disque (${Math.floor(free / GB)} Go libres aujourd’hui).`);
+    }
+    const arr = await arrOf(current);
+    await startDownload(current, arr, input.picks);
+    found.forEach((_, key) => { if (key.startsWith(`${current.id}:`)) found.delete(key); });
+    setTimeout(watch, WATCH_SOON_MS);
+    return update(current.id, (r) => ({ ...approveRequest(r, admin, Date.now()), arr: { ...arr, added: false } }));
+  });
 }
 
 async function refuse(request, reason, admin) {
-  const refused = refuseRequest(request, admin, reason, Date.now());
-  await removeTitle(request.arr);
-  return update(request.id, () => ({ ...refused, arr: null }));
+  return withRequestLock(request.id, async () => {
+    const current = findRequest(request.id);
+    refuseRequest(current, admin, reason, Date.now());
+    await removeTitle(current.arr);
+    return update(current.id, (r) => ({ ...refuseRequest(r, admin, reason, Date.now()), arr: null }));
+  });
 }
 
 async function adminRoute(req, parts, url, user) {
@@ -328,6 +384,7 @@ async function adminRoute(req, parts, url, user) {
       if (changes.seedingDays === undefined || await ensureSeedingLimit(settings.seedingDays)) return view;
       return { ...view, notice: "Enregistré. qBittorrent ne répond pas pour l’instant : la durée s’appliquera dès son retour." };
     }
+    throw new HttpError(404, "Adresse inconnue.");
   }
   const request = findRequest(parts[1]);
   if (req.method === "GET" && parts[2] === "sources") {
@@ -356,8 +413,7 @@ async function loadCategories() {
 
 async function saveCategories(next) {
   categories = next;
-  await writeFile(`${CATEGORIES_FILE}.tmp`, JSON.stringify({ version: 1, categories: next }));
-  await rename(`${CATEGORIES_FILE}.tmp`, CATEGORIES_FILE);
+  await writeJsonQueued(CATEGORIES_FILE, JSON.stringify({ version: 1, categories: next }));
 }
 
 async function genreNames() {
@@ -402,13 +458,16 @@ async function categoriesRoute(req, parts, user) {
 
 /** The administrator puts a pending request in another category (before « Valider »). */
 async function recategorize(request, id) {
-  if (request.status !== "pending") throw new InputError("Seule une demande en attente peut changer de catégorie.");
-  const category = allCategories(categories).find((c) => c.id === id);
-  if (!category || !category.kinds.includes(request.kind)) {
-    throw new InputError(`Cette catégorie ne contient pas de ${request.kind === "movie" ? "films" : "séries"}.`);
-  }
-  await moveTitle(request.arr, rootFor(category, request.kind));
-  return update(request.id, (r) => ({ ...r, category: category.id, updatedAt: new Date().toISOString() }));
+  return withRequestLock(request.id, async () => {
+    const current = findRequest(request.id);
+    if (current.status !== "pending") throw new InputError("Seule une demande en attente peut changer de catégorie.");
+    const category = allCategories(categories).find((c) => c.id === id);
+    if (!category || !category.kinds.includes(current.kind)) {
+      throw new InputError(`Cette catégorie ne contient pas de ${current.kind === "movie" ? "films" : "séries"}.`);
+    }
+    await moveTitle(current.arr, rootFor(category, current.kind));
+    return update(current.id, (r) => ({ ...r, category: category.id, updatedAt: new Date().toISOString() }));
+  });
 }
 
 // ---------- Follow-up and news ----------
@@ -469,8 +528,7 @@ async function loadSeen() {
 
 async function markSeen(user) {
   seen = { ...seen, [user.id]: new Date().toISOString() };
-  await writeFile(`${NEWS_FILE}.tmp`, JSON.stringify(seen));
-  await rename(`${NEWS_FILE}.tmp`, NEWS_FILE);
+  await writeJsonQueued(NEWS_FILE, JSON.stringify(seen));
   return { seenAt: seen[user.id] };
 }
 
@@ -488,7 +546,12 @@ async function readJson(req) {
 }
 
 async function route(req, url) {
-  const parts = url.pathname.split("/").filter(Boolean);
+  let parts;
+  try {
+    parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    throw new InputError("Adresse invalide.");
+  }
   if (req.method === "GET" && url.pathname === "/health") return { tmdb: Boolean(tmdbKey()) };
   const user = await whoIs(req);
   limitRate(user);
@@ -524,12 +587,16 @@ async function route(req, url) {
     if (req.method === "POST" && parts.length === 1) return request(parseRequestInput(await readJson(req)), user);
     if (req.method === "POST" && parts[1] === "import" && parts.length === 2) return importWishes(parseWishes(await readJson(req)), user);
     if (req.method === "DELETE" && parts.length === 2) {
-      const found = requests.find((r) => r.id === parts[1]);
-      if (!found) throw new HttpError(404, "Cette demande n’existe plus.");
-      const out = cancelRequest(found, user, Date.now());
-      if (out.removed) await removeTitle(found.arr);
-      await commit(out.removed ? requests.filter((r) => r !== found) : requests.map((r) => (r === found ? out.request : r)));
-      return { removed: Boolean(out.removed) };
+      return withRequestLock(parts[1], async () => {
+        const found = findRequest(parts[1]);
+        const out = cancelRequest(found, user, Date.now());
+        if (out.removed) await removeTitle(found.arr);
+        const latest = requests.find((r) => r.id === found.id);
+        if (!latest) return { removed: true };
+        const final = cancelRequest(latest, user, Date.now());
+        await commit(final.removed ? requests.filter((r) => r.id !== latest.id) : requests.map((r) => (r.id === latest.id ? final.request : r)));
+        return { removed: Boolean(final.removed) };
+      });
     }
   }
   throw new HttpError(404, "Adresse inconnue.");

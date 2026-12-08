@@ -112,3 +112,18 @@ test("a finished file not yet filed in the library cannot be removed", async () 
   const route = createDownloadsRoute({ qbit, app, vpn: async () => null });
   await assert.rejects(() => route({ method: "DELETE" }, ["downloads", H1]), { status: 409 });
 });
+
+test("removing a download fails safely if Radarr or Sonarr queues cannot be read", async () => {
+  const deleted = [];
+  const qbit = async (route, form) => (route === "/torrents/info" ? [torrent({ hash: H1, state: "stalledUP", progress: 1 })] : (deleted.push([route, form]), "Ok."));
+  const app = async (service) => {
+    if (service === "radarr") throw new Error("radarr down");
+    return async () => ({ records: [] });
+  };
+  const route = createDownloadsRoute({ qbit, app, vpn: async () => null });
+  await assert.rejects(() => route({ method: "DELETE" }, ["downloads", H1]), { status: 502 });
+  assert.deepEqual(deleted, []);
+  // Listing downloads still succeeds even when Radarr is temporarily down.
+  const view = await route({ method: "GET" }, ["downloads"]);
+  assert.equal(view.items.length, 1);
+});

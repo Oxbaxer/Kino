@@ -259,19 +259,36 @@
   // ---------- The worker ----------
 
   const pendingJobs = new Map(); // job id -> { resolve, reject, onProgress }
+  const cancelWaiters = new Map(); // job id -> resolve() once the worker closed its file handle
 
   function ensureWorker() {
     if (worker) return worker;
     worker = new Worker('download-worker.js');
     worker.addEventListener('message', (event) => {
       const { type, id, bytes, message } = event.data || {};
+      if (type === 'cancelled') {
+        cancelWaiters.get(id)?.();
+        cancelWaiters.delete(id);
+      }
       const job = pendingJobs.get(id);
       if (!job) return;
       if (type === 'progress') job.onProgress?.(bytes);
-      if (type === 'done') { pendingJobs.delete(id); job.resolve(bytes); }
-      if (type === 'error') { pendingJobs.delete(id); job.reject(new Error(message)); }
+      if (type === 'done') { pendingJobs.delete(id); cancelWaiters.get(id)?.(); cancelWaiters.delete(id); job.resolve(bytes); }
+      if (type === 'error') { pendingJobs.delete(id); cancelWaiters.get(id)?.(); cancelWaiters.delete(id); job.reject(new Error(message)); }
+      if (type === 'cancelled') { pendingJobs.delete(id); job.reject(new Error('cancelled')); }
     });
     return worker;
+  }
+
+  function cancelJob(id) {
+    if (!id || !worker) return Promise.resolve();
+    const settled = new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); cancelWaiters.delete(id); resolve(); };
+      const timer = setTimeout(done, 4000);
+      cancelWaiters.set(id, done);
+    });
+    worker.postMessage({ type: 'cancel', id });
+    return settled;
   }
 
   let jobSeq = 0;
@@ -316,10 +333,16 @@
     patch(r.filmId, { status: 'downloading', bytes: 0, error: '' });
     holdScreen();
     try {
-      if (r.poster && r.film.poster) await fetchToFile(r.film.poster, r.poster).done.catch(() => patch(r.filmId, { poster: '' }));
+      if (r.poster && r.film.poster) {
+        const posterJob = fetchToFile(r.film.poster, r.poster);
+        active.job = posterJob.id;
+        await posterJob.done.catch(() => { if (active?.filmId === r.filmId) patch(r.filmId, { poster: '' }); });
+      }
       for (const t of r.subtitles) {
         if (active?.filmId !== r.filmId) return;
-        await fetchToFile(subtitleUrl(r, t), t.file).done;
+        const subJob = fetchToFile(subtitleUrl(r, t), t.file);
+        active.job = subJob.id;
+        await subJob.done;
       }
       if (active?.filmId !== r.filmId) return;
       const job = fetchToFile(videoUrl(r), `${r.filmId}.mp4`, (bytes) => { live[r.filmId] = bytes; listeners.forEach((fn) => fn()); });
@@ -418,19 +441,26 @@
   async function remove(filmId) {
     const r = get(filmId);
     if (!r) return;
+    let waitCancel = Promise.resolve();
     if (active?.filmId === filmId) {
-      if (active.job) {
-        worker?.postMessage({ type: 'cancel', id: active.job });
-        pendingJobs.get(active.job)?.reject(new Error('cancelled'));
-        pendingJobs.delete(active.job);
+      const jobId = active.job;
+      active = null;
+      if (jobId) {
+        waitCancel = cancelJob(jobId);
+        pendingJobs.get(jobId)?.reject(new Error('cancelled'));
+        pendingJobs.delete(jobId);
       }
       PB()?.stopTranscode(r.playSessionId)?.catch(() => {});
-      active = null;
       releaseScreen();
+    }
+    if (posterCache[filmId]) {
+      URL.revokeObjectURL(posterCache[filmId]);
+      delete posterCache[filmId];
     }
     const records = readMine();
     delete records[filmId];
     writeMine(records);
+    await waitCancel;
     await removeFiles(r);
     pump();
   }
@@ -483,10 +513,14 @@
     return offlineLibrary(records, await posterUrls(records));
   }
 
+  function clearPosterCache() {
+    Object.keys(posterCache).forEach((k) => { URL.revokeObjectURL(posterCache[k]); delete posterCache[k]; });
+  }
+
   root.KinoDownloads = {
     QUALITIES, DEFAULT_QUALITY, estimateBytes, formatSize, streamParams, cleanRecord, snapshot, offlineLibrary,
     episodeMeta, grouped, wantedTracks, matchTracks, capQuality,
     supported, list, get, readyFor, onChange, start, startAll, remove, retry, savePosition, openLocal, freeSpace, loadOfflineLibrary,
-    posterUrls,
+    posterUrls, clearPosterCache,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

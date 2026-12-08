@@ -30,7 +30,9 @@
   let group = null;            // { id, name, participants, state, playlistItemId, itemId }
   let player = null;           // GROUP_API of the open player, once its video is loaded
   let commandTimer = 0;
+  let readyTimer = 0;
   let playingFrom = null;      // { seconds, at } the last start, to keep this device in step
+  let autoplayBlocked = false;
   let driftTimer = 0;
   let buffering = false;     // a stall the group has been told about
   let bufferTimer = 0;
@@ -233,12 +235,14 @@
 
   /** After a seek, tells the group this device is ready once the picture is there. */
   function sendReadyWhenLoaded() {
+    clearTimeout(readyTimer);
     const check = () => {
       if (!player || !group) return;
-      if (buffering) { setTimeout(check, 250); return; }
+      if (buffering) { readyTimer = setTimeout(check, 250); return; }
+      readyTimer = 0;
       sendReady(false);
     };
-    setTimeout(check, 250);
+    readyTimer = setTimeout(check, 250);
   }
 
   function stateBody(isPlaying) {
@@ -256,9 +260,18 @@
    */
   function checkDrift() {
     if (!player || !playingFrom || buffering || document.hidden) return;
+    if (autoplayBlocked && player.isPaused()) return;
+    autoplayBlocked = false;
     const expected = playingFrom.seconds + (Date.now() - playingFrom.at) / 1000;
     if (Math.abs(player.position() - expected) > DRIFT_MAX_SECONDS) player.seek(expected);
-    if (player.isPaused()) player.play();
+    if (player.isPaused()) {
+      Promise.resolve(player.play()).catch((err) => {
+        if (err?.name === 'NotAllowedError') {
+          autoplayBlocked = true;
+          toast('Appuie sur Lecture pour rejoindre la séance.');
+        }
+      });
+    }
   }
 
   // ---------- What the player calls (player.js) ----------
@@ -362,7 +375,9 @@
     player = null;
     playingFrom = null;
     clearTimeout(commandTimer);
+    clearTimeout(readyTimer);
     clearTimeout(bufferTimer);
+    autoplayBlocked = false;
     buffering = false;
     clearInterval(driftTimer);
     if (wasPlayer) wasPlayer.close();
@@ -405,7 +420,7 @@
 
   async function paintBanner() {
     const main = document.getElementById('main');
-    if (!main || !S.isServer() || !location.hash.startsWith('#/home') || main.querySelector('.together-banner')) return;
+    if (!main || !S.isServer() || window.KinoFeatures?.on('together') === false || !location.hash.startsWith('#/home') || main.querySelector('.together-banner')) return;
     const groups = (await listGroups()).filter((g) => g.GroupId !== group?.id);
     if (!groups.length || main !== document.getElementById('main') || main.querySelector('.together-banner')) return;
     (main.querySelector('.page') || main).insertAdjacentHTML('afterbegin', bannerHTML(groups));
@@ -437,5 +452,13 @@
   }).observe(document.getElementById('app') || document.body, { childList: true });
   setInterval(refreshBanner, BANNER_REFRESH_MS * 2);
 
-  window.KinoTogether = { start, join, leave, active: () => Boolean(group), notify: toast, trace: () => traceLog };
+  function reset() {
+    endLocally('');
+    clearInterval(keepAlive);
+    keepAlive = 0;
+    if (ws) { try { ws.close(); } catch { /* ignore */ } ws = null; }
+    lastList = { at: 0, groups: [] };
+  }
+
+  window.KinoTogether = { start, join, leave, reset, active: () => Boolean(group), notify: toast, trace: () => traceLog };
 })();

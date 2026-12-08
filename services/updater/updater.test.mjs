@@ -2,7 +2,7 @@
 // node --test services/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { demuxLogs, gitHead, hostPath, planOf, refOf, runSpec, runView, updateScript, versionsOf } from "./lib.mjs";
+import { demuxLogs, gitHead, hostPath, planOf, refOf, runSpec, runView, splitImage, updateScript, versionsOf } from "./lib.mjs";
 
 test("published versions come from the v… tags, newest first; anything else is left out", () => {
   const tags = [{ name: "v2026.12.06" }, { name: "v2026.12.10" }, { name: "v2026.12.06.3" }, { name: "beta" }, { name: "v2026.12.06.3" }, { name: "v1.0" }];
@@ -31,6 +31,14 @@ test("a git copy's branch and commit are read from its .git folder", () => {
   assert.deepEqual(gitHead((n) => packed[n] ?? null), { branch: "main", commit: "bbbbbbb" });
   assert.deepEqual(gitHead((n) => (n === "HEAD" ? `${"c".repeat(40)}\n` : null)), { branch: null, commit: "ccccccc" });
   assert.equal(gitHead(() => null), null);
+  assert.equal(gitHead((n) => (n === "HEAD" ? "ref: refs/heads/../secret\n" : `${"d".repeat(40)}\n`)), null);
+});
+
+test("splitImage separates repository and tag, keeping registry ports intact", () => {
+  assert.deepEqual(splitImage("docker:cli"), { name: "docker", tag: "cli" });
+  assert.deepEqual(splitImage("docker"), { name: "docker", tag: "latest" });
+  assert.deepEqual(splitImage("localhost:5000/docker:cli"), { name: "localhost:5000/docker", tag: "cli" });
+  assert.deepEqual(splitImage("localhost:5000/docker"), { name: "localhost:5000/docker", tag: "latest" });
 });
 
 const labels = {
@@ -66,6 +74,9 @@ test("the update container mounts only Docker and the Kino folder, and keeps .en
   assert.match(script, /status --porcelain --untracked-files=no\)" \] \|\| fail modified/);
   assert.doesNotMatch(script, /\.env/);
   assert.match(script, /kino-web\|kino-ratings/);
+  assert.match(script, /app-version\.json/);
+  assert.match(script, /prototype\/tv\/kino-tv\.apk/);
+  assert.match(script, /prototype\/tv\/version\.json/);
 });
 
 test("the run's state is read from its container and log", () => {

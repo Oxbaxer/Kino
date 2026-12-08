@@ -160,11 +160,16 @@
     });
   }
 
+  let renderSeq = 0;
+  let pollTimer = null;
+
   async function render(view, ctx, force = false) {
+    const seq = ++renderSeq;
+    clearTimeout(pollTimer);
     const { ui } = ctx;
     view.innerHTML = ui.loading('Vérification de la dernière version…');
     const [s, up] = await Promise.all([U.load({ force }), updater().catch(() => null)]);
-    if (!ctx.isCurrent()) return;
+    if (!ctx.isCurrent() || seq !== renderSeq) return;
     let state = { s, up, versions: null };
 
     const paint = () => {
@@ -182,14 +187,13 @@
     })}${statusCard(ui, s, up)}${notesCard(ui, s.notes)}${up ? '<div data-update-card></div><div data-update-programs></div><div data-update-older></div>' : ''}${stepsCard(ui, Boolean(up))}</div>`;
     paint();
 
-    let timer = null;
     let wasRunning = false;
     const follow = () => {
-      clearTimeout(timer);
-      if (!ctx.isCurrent()) return;
-      timer = setTimeout(async () => {
+      clearTimeout(pollTimer);
+      if (!ctx.isCurrent() || seq !== renderSeq) return;
+      pollTimer = setTimeout(async () => {
         const next = await updater().catch(() => null);
-        if (!ctx.isCurrent()) return;
+        if (!ctx.isCurrent() || seq !== renderSeq) return;
         if (next) state = { ...state, up: next };   // nothing while Kino restarts: keep the last step shown
         paint();
         if (state.up.run?.state === 'running' || !next) {
@@ -208,13 +212,14 @@
     async function launch(body) {
       try {
         const next = await updater('POST', body);
+        if (!ctx.isCurrent() || seq !== renderSeq) return;
         if (!next) throw new Error('Le service de mise à jour ne répond pas. Réessaie dans un instant.');
         state = { ...state, up: next };
         wasRunning = true;
         paint();
         follow();
       } catch (err) {
-        ui.toast(err.message, 'bad');
+        if (ctx.isCurrent() && seq === renderSeq) ui.toast(err.message, 'bad');
       }
     }
 
@@ -226,11 +231,12 @@
       if (e.target.closest('[data-adm-action="update-versions"]')) {
         try {
           const data = await updater('GET', undefined, VERSIONS);
+          if (!ctx.isCurrent() || seq !== renderSeq) return undefined;
           if (!data) throw new Error('Le service de mise à jour ne répond pas. Réessaie dans un instant.');
           state = { ...state, versions: data.versions };
           paint();
         } catch (err) {
-          ui.toast(err.message, 'bad');
+          if (ctx.isCurrent() && seq === renderSeq) ui.toast(err.message, 'bad');
         }
         return undefined;
       }

@@ -217,7 +217,7 @@
   }
   function techInfo(f) {
     if (f.tech) return f.tech;
-    const lang = lib.dirById[f.dir].lang;
+    const lang = lib.dirById[f.dir]?.lang || '';
     const subs = 'Français, anglais';
     if (f.format === '4K') {
       return { edition: `4K UHD · HDR10${f.year >= 2019 ? ' · Dolby Vision' : ''}`, audio: `${lang} Dolby Atmos (TrueHD 7.1)`, subs };

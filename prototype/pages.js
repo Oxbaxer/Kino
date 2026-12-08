@@ -188,8 +188,10 @@
     const fs = S.filmsOf(id);
     if (!fs.length) { renderNotFound(); return; }
     const mine = fs.filter((f) => f.owned).length;
-    const start = Math.floor(Math.min(...fs.map((f) => f.year)) / 5) * 5 - 5;
-    const end = Math.ceil(Math.max(...fs.map((f) => f.year)) / 5) * 5 + 5;
+    const dated = fs.filter((f) => f.year > 0);
+    const years = dated.length ? dated.map((f) => f.year) : [new Date().getFullYear()];
+    const start = Math.floor(Math.min(...years) / 5) * 5 - 5;
+    const end = Math.ceil(Math.max(...years) / 5) * 5 + 5;
     const pct = (y) => ((y - start) / (end - start)) * 100;
     const ticks = [];
     for (let y = start; y <= end; y += 5) ticks.push(y);
@@ -205,7 +207,10 @@
         <div class="timeline" aria-label="Frise chronologique">
           <div class="timeline-axis"></div>
           ${ticks.map((y) => `<span class="tick" style="left:${pct(y)}%"></span>${y % 10 === 0 ? `<span class="tick-label" style="left:${pct(y)}%">${y}</span>` : ''}`).join('')}
-          ${fs.map((f, i) => `<button class="tl-dot${f.owned ? '' : ' is-missing'}" type="button" data-dot="${i}" style="left:${pct(f.year)}%" aria-label="${esc(f.title)}, ${f.year}${f.owned ? '' : ', absent de ta collection'}"></button>`).join('')}
+          ${fs.filter((f) => f.year > 0).map((f) => {
+            const i = fs.indexOf(f);
+            return `<button class="tl-dot${f.owned ? '' : ' is-missing'}" type="button" data-dot="${i}" style="left:${pct(f.year)}%" aria-label="${esc(f.title)}, ${f.year}${f.owned ? '' : ', absent de ta collection'}"></button>`;
+          }).join('')}
         </div>
         ${S.isServer() ? '' : '<div class="legend"><span>Dans ta collection</span><span class="l-missing">Absent</span></div>'}
       </div>
@@ -311,6 +316,7 @@
     search.addEventListener('input', () => filterSettings(entries, nav, search.value, emptyEl));
     search.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !search.value) return;
+      e.preventDefault();
       e.stopPropagation();
       search.value = '';
       filterSettings(entries, nav, '', emptyEl);
@@ -360,6 +366,17 @@
           : `<p class="muted">Tu regardes la démonstration, avec des titres inventés.</p>
              <a class="btn btn-primary" href="#/connect">Connecter mon serveur Kino</a>`}
       </section>
+      <section class="section" aria-labelledby="app-set" id="settings-app">
+        <div class="section-head"><h2 id="app-set">Application Android &amp; TV</h2></div>
+        ${window.KinoNative?.isNativePlayerAvailable?.()
+          ? `<p>Application Kino <strong>${esc(window.KinoNative.getAppVersion?.() || '')}</strong> · lecteur natif ExoPlayer actif.</p>
+             <div class="actions">
+               <button class="btn btn-primary" type="button" data-native-update>Vérifier la mise à jour</button>
+               ${window.KinoNative.isTv?.() ? '' : '<button class="btn" type="button" data-native-server>Changer de serveur</button>'}
+             </div>`
+          : `<p class="muted" id="settings-app-note">Regarde tes films sans saccades sur Android et Android TV grâce au lecteur natif ExoPlayer.</p>
+             <div id="settings-app-download"></div>`}
+      </section>
       <section class="section" aria-labelledby="look-set">
         <div class="section-head"><h2 id="look-set">Apparence</h2></div>
         <div class="theme-grid" role="radiogroup" aria-label="Thème">${themes}</div>
@@ -373,6 +390,17 @@
     S.setAmbient(null);
     mountSettingsExtras(document.getElementById('settings-extras'));
     mountSettingsNav();
+    if (!window.KinoNative?.isNativePlayerAvailable?.() && S.isServer()) {
+      fetch('/tv/version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((info) => {
+        const box = document.getElementById('settings-app-download');
+        if (!box) return;
+        if (info?.apk) {
+          box.innerHTML = `<a class="btn btn-primary" href="${esc(info.apk)}" download>Télécharger l’application (${esc(info.versionName || 'APK')})</a>`;
+        } else {
+          box.innerHTML = '<p class="small muted">L’application n’est pas encore compilée sur ce serveur (Administration › Mise à jour).</p>';
+        }
+      }).catch(() => {});
+    }
     const main = document.getElementById('main');
     main.addEventListener('change', (e) => {
       const t = e.target;
@@ -395,6 +423,8 @@
           || document.querySelector(`[data-sec-move^="${i + dir}:"]`)?.focus();
         return;
       }
+      if (e.target.closest('[data-native-update]')) { window.KinoNative?.checkUpdate?.(); return; }
+      if (e.target.closest('[data-native-server]')) { window.KinoNative?.openServerSetup?.(); return; }
       const pick = e.target.closest('[data-theme-pick]');
       if (pick) {
         state.theme = pick.dataset.themePick;

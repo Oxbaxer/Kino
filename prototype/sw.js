@@ -5,9 +5,14 @@
 // TV app (/tv/) are never kept: they always go straight through.
 'use strict';
 
-const CACHE = 'kino-shell-3';
+const CACHE = 'kino-shell-4';
 const OFFLINE = ['offline.html', 'icons/icon-192.png'];
-const NEVER_KEPT = /\/(server|tv)\//;
+const NEVER_KEPT = /\/(server|tv|requests-api|keys-api|backup-api|cleanup-api|update-api)\//;
+
+function isPrivateRequest(request, url) {
+  return request.headers.has('authorization') || request.headers.has('x-kino-token')
+    || url.searchParams.has('ApiKey') || url.searchParams.has('api_key');
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(OFFLINE)).then(() => self.skipWaiting()));
@@ -43,6 +48,6 @@ async function networkFirst(event) {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || NEVER_KEPT.test(url.pathname) || request.headers.has('range')) return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin || NEVER_KEPT.test(url.pathname) || request.headers.has('range') || isPrivateRequest(request, url)) return;
   event.respondWith(networkFirst(event));
 });

@@ -113,11 +113,14 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-08**:
-- Latest release: **v2026.12.07.2** (GitHub release published). `main` = `da2ce8c`, plus this file.
+- Latest version on local `main`: **2026.12.08** (committed locally, not pushed yet; latest published GitHub
+  release is **v2026.12.07.2**).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
-- `kino-requests` was restarted with the latest code (request follow-up fixes are live).
+- `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
+  `kino-keys` were restarted with the `2026.12.08` code; `prototype/tv/kino-tv.apk`, `kino-android.apk`
+  and `version.json` (`v2026.12.08`, code `6120800`) are live on `/tv/`.
 - Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
   and need « Redemander » by the owner.
 
@@ -169,9 +172,10 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 ## 8. Open items and known issues
 
 Not verified yet (need the owner's signed-in server or a click):
-- The new request buttons (« Redemander », « Demander d'autres épisodes ») have not been seen on screen.
+- The new request buttons (« Redemander », « Demander d'autres épisodes ») and Administration at 4:3
+  (`1024×768`, `800×600`) were visually verified on a simulated server (2026-12-08); real clicks on
+  **9-1-1** / **Bluey Book Reads** still need the owner.
 - « Retirer » after the fix has not been clicked on a real download yet.
-- The Administration page at 4:3 sizes (needs sign-in); the top bar itself was checked at 375–1440 px.
 - A real one-click update end to end, and « Mettre à jour les programmes ».
 
 Known issues and ideas:
@@ -180,9 +184,67 @@ Known issues and ideas:
 - Low upload ratio: NordVPN offers no port forwarding (owner said « pas maintenant » to changing VPN).
 - GitHub once failed to start the release workflow (`startup_failure`); a manual dispatch worked.
 
+Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/medium items + Android/ExoPlayer/auto-update implemented uncommitted):
+- **Android / Android TV APK**: signed release APK compiled cleanly via `android-tv/build.sh` (`prototype/tv/kino-tv.apk`, `kino-android.apk`, `version.json`, persistent keystore in Docker volume `kino-android-home`). Ready to test on real Chromecast Google TV + Android phone after restarting `kino-web`. Optionally add `KINO_ANDROID_KEYSTORE_B64` to GitHub repo secrets so `.github/workflows/release.yml` publishes signed APKs automatically on every release.
+- **`docker/kino-web.conf`**: `set_real_ip_from 172.16.0.0/12` is broad for Docker Desktop; `$remote_addr` is now forwarded cleanly to `/server/`, and tightening `set_real_ip_from` further requires a fixed Caddy subnet/IP.
+- **Minor**: `prototype/player.js` size (~1,390 lines), `prototype/admin/{sources,downloads,users}.js` minor `ctx.isCurrent()` guards, and expanding pure-module unit test coverage (`map-graph.js`, `playback.js`, `jellyfin.js`).
+
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-08 · Antigravity · Release prep v2026.12.08, APK rebuild, service restart & local commit
+- What: bumped `prototype/version.json` to `2026.12.08` with French release notes; rebuilt signed release APK (`v2026.12.08`, `versionCode 6120800`) into `prototype/tv/`; restarted `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater`, `kino-keys`; committed Lots 1 & 2 + unified Android/TV ExoPlayer & auto-update locally on `main` (not pushed).
+- Why: owner approved bumping the version, rebuilding the APK, restarting Kino services to go live, and committing.
+- Verified: 213/213 unit tests pass; all 7 restarted containers are Up; live probes on `http://127.0.0.1:8080` returned HTTP 200 on `/tv/version.json`, `/tv/kino-tv.apk`, `/tv/kino-android.apk`, `/backup-api/health`, `/requests-api/health`, `/keys-api/health`, `/cleanup-api/health`, `/update-api/health`. Not verified yet: real playback on Chromecast Google TV & Android phone, and pushing to GitHub.
+- State: committed locally on `main` (awaiting « Oui, envoie » to push and trigger release `v2026.12.08`).
+- Next: owner tests the new APK on Android & Chromecast and decides whether to push (`Oui, envoie`) and which improvement to tackle next.
+
+### 2026-12-08 · Antigravity · Compiled signed Android & Android TV release APK
+- What: ran `android-tv/build.sh` in Docker (`gradle:8.10.2-jdk17`); generated persistent release keystore in Docker volume `kino-android-home` (`/root/.android/kino-release.jks`), compiled signed release APK (`v2026.12.07.2`, `versionCode 6120702`), and wrote `prototype/tv/kino-tv.apk`, `prototype/tv/kino-android.apk`, and `prototype/tv/version.json` (all gitignored).
+- Why: owner approved running the temporary Docker build container to verify Java/Gradle compilation and make the new ExoPlayer + self-updating APK immediately installable.
+- Verified: Gradle `assembleRelease` exited 0 on first try with zero errors; output files and `version.json` verified; git working tree stays clean of APK binaries. Not verified yet: installation/playback on real Chromecast Google TV and Android phone, and restarting `kino-web` + Kino services.
+- State: uncommitted (ready for `prototype/version.json` bump + commit + container restart on owner's OK).
+- Next: owner decides whether to restart Kino containers (`kino-web` and services) so the new APK `/tv/version.json` + Lots 1 & 2 go live immediately, and/or bump `prototype/version.json` & commit.
+
+### 2026-12-08 · Antigravity · Unified Android & Android TV app with Media3 ExoPlayer and 1-click self-update
+- What:
+  - **Android & Android TV unified app (`android-tv/`)**: `MainActivity.java` detects TV vs phone/tablet at runtime (TV: landscape, D-pad, `KinoTV/1.0`; phone/tablet: adaptive orientation, touch UI, `KinoAndroid/1.0`), exposes `window.KinoNative` JS bridge (`isNativePlayerAvailable`, `isTv`, `getAppVersion`, `play`, `stop`, `checkUpdate`, `openServerSetup`); `NativePlayerController.java` integrates **Media3 ExoPlayer 1.5.1** (hardware `SurfaceView`, MKV/MP4/HEVC/AV1/AC3/EAC3/PGS/SRT/WebVTT, seamless 24p frame-rate matching, tuned buffers, D-pad & touch controls, progress/ended/next/prev/error events back to Kino); `UpdateManager.java` checks `<server>/tv/version.json` on startup or on demand, requests unknown-app permission if needed, downloads the APK with progress bar, and installs via `FileProvider` (`res/xml/file_paths.xml`, `REQUEST_INSTALL_PACKAGES`); `build.gradle.kts` & `build.sh` build a signed release APK (`kino-tv.apk` + `kino-android.apk` + `prototype/tv/version.json`) using a persistent keystore in `kino-android-home`.
+  - **Web client (`prototype/`)**: `playback.js` adds `nativeProfile` (MKV/MP4 Direct Play + HLS fallback, tested in `prototype/tests/native-player.test.mjs`); `player.js` routes playback to `KinoNative.play(...)` when inside the app (syncing progress, watched state, series, journal, next/prev episodes, and auto-retrying with `native-hls` on codec errors) and caps `hls.js` buffers (`30s`/`60s`) for web/WebView playback; `player.css` hides background layers under `html.player-open`; `player-cast.js` surfaces Cast errors clearly instead of swallowing them; `pages.js` adds an « Application Android & TV » card in Réglages (update/server buttons inside the app, APK download link in a browser).
+  - **Updater, nginx & CI**: `docker/kino-web.conf` serves `/tv/kino-tv.apk`, `/tv/kino-android.apk`, and `/tv/version.json`; `services/updater/lib.mjs` (`updateScript`, tested in `updater.test.mjs`) automatically downloads the release's `kino-tv.apk` & `app-version.json` into `prototype/tv/` on « Mettre à jour maintenant »; `.github/workflows/release.yml` adds `android-apk` job to compile & attach signed APKs to GitHub releases when `KINO_ANDROID_KEYSTORE_B64` is configured.
+- Why: owner reported TV playback stutter, silent Cast failure on mobile, and requested a matching Android phone app with ExoPlayer in both + automatic self-updates via the Update button.
+- Verified: 213/213 unit tests pass (`node --test prototype/tests/ services/`). Not verified yet: compiling the Android Java/Gradle project in Docker (waiting for owner's OK to run `docker run`), testing the compiled APK on a real Chromecast Google TV and Android phone, and restarting Kino containers.
+- State: uncommitted (together with Lots 1 & 2).
+- Next: owner decides whether to let Antigravity compile the APK now via Docker (`android-tv/build.sh`) so we verify the Java build and make `/tv/kino-tv.apk` immediately installable.
+
+### 2026-12-08 · Antigravity · Lot 2 fixes (client, admin, Docker, Android TV, CI) + live browser check
+- What:
+  - Web client (`prototype/`): `sw.js` bumped to `kino-shell-4`, excludes all `*-api/` paths and authenticated requests from `CacheStorage`; `downloads.js` & `download-worker.js` track poster/subtitle cancel jobs, await worker `cancelled` before OPFS `removeFiles()`, and revoke `posterCache`; `app.js` cleans `KinoRequests`, `KinoTogether`, and `KinoDownloads` on `signOut()` and avoids startup `probe` races; `pages-downloads.js` fixes `onChange` listener leaks & async render guards; `ui.js` & `styles.css` add `#app.inert` on overlays, fix `.avatar--server` contrast (`var(--accent-fg)`), re-run `fitTopbar()` via `MutationObserver` on async badges, and omit demo footer in server mode; `player-cast.js` reloads media on replay after `IDLE` (+ test); `together.js` checks `KinoFeatures`, cancels `readyTimer`, prevents blocked-autoplay drift loop, adds `reset()`; `player.js` closes unused initial `PlaybackInfo` session, hides AirPlay on offline files, skips fullscreen when casting; `pages*.js`/`store.js`/`requests.js`/`requests-news.js` fix year-0 decades/timeline, Escape in settings search, `$&` role replacement, `_unknown` director guard, `J.importable(S.owned())`, plain French non-admin requests hint, and missing-title guard.
+  - Admin (`prototype/admin/`): `update.js` cancels previous poll loop on « Vérifier maintenant »; `libraries.js` removes double `decodeURIComponent` and adds `typeSeq` guard; `admin-dialogs.js` disables folder-picker OK until `fetchEntries` succeeds; `requests.js` rejects empty `#minFreeGb` instead of saving `0`; `keys.js` & `categories.js` add `ctx.isCurrent()` guards and button disabling.
+  - Infra & TV: `docker/kino-web.conf` & `docker/Caddyfile` add `X-Frame-Options`, `X-Real-IP` on `/requests-api/`, scope `Cache-Control: no-cache` to static routes, forward `$remote_addr` to `/server/`, fix `/ratings/` regex alias & optional trailing slash on login rate-limit; `docker/compose.yaml` hides `/kino/docker` behind a read-only `tmpfs` in `kino-updater`; `android-tv/` restricts WebView to server origin, disables `allowBackup` and file/content access, handles `onReceivedSslError`, fixes editor double-submit and Back loop after error; `.github/workflows/release.yml` uses strict bash regex & safe `jq` defaults; `.gitignore` ignores `.claude/` and `art/avatar-github.png`.
+- Why: completing Lot 2 of the global code review and verifying UI fixes live in Antigravity's built-in browser.
+- Verified: 211/211 unit tests pass (`node --test prototype/tests/ services/`); `docker compose -f docker/compose.yaml --env-file NUL config --quiet` passed; live walkthrough in Antigravity's built-in browser on local simulated server (`http://127.0.0.1:18080`, then stopped) confirmed server `.avatar--server` contrast, no demo footer in server mode, Search `#app.inert` toggle, no `"0s"` decade chip, `9-1-1` « Demander d’autres épisodes » & admin « Redemander » buttons, Administration layout at 4:3 (`1024×768` and `800×600`) with zero overlap, empty `#minFreeGb` rejected cleanly, and « Vérifier maintenant » reload. Not verified: `CacheStorage` direct inspection (webview browser disables `page.evaluate`), real Android APK build, and real Docker stack restart.
+- State: uncommitted (Lots 1 & 2 ready in working tree; `prototype/version.json` not bumped yet). Restart of Kino containers will be needed after owner approval.
+- Next: owner decides whether to bump `prototype/version.json`, commit Lots 1 & 2, and restart containers (or let Claude Code review the diff first).
+
+### 2026-12-08 · Antigravity · Lot 1 fixes across backend services (`services/`)
+- What:
+  - `services/backup/` (`lib.mjs`, `server.mjs`, `backup.test.mjs`): persist `enabledAt` so the very first automatic backup actually triggers once its scheduled night arrives; guard invalid `DateCreated` in `adoptable`; serialize `save()` payload cleanly and add 5 s slack in `findMissed`.
+  - `services/requests/` (`downloads.mjs`, `server.mjs`, `lib.mjs`, `link.mjs`, tests): strict queue check on `DELETE /downloads/:id` (`502` if Radarr/Sonarr unreachable instead of bypassing `409`/unmonitor); fault-tolerant write queue for `requests.json`, `settings.json`, `categories.json`, `news.json`; in-flight locks & `id` matching across `request`/`approve`/`refuse`/`recategorize`/`DELETE`; IP rate-limiting before `whoIs` asks Jellyfin + bounded rate maps (`keys/auth.mjs` too); decode URL segments cleanly; `sizeOf` fallback across seasons; `link.mjs` syncs rotated `KINO_API_KEY` to `"Kino serveur"`; `followRequest` fallback to `updatedAt`; TMDb 401 message + `POST /settings` 404.
+  - `services/ratings/` (`lib.mjs`, `ratings.mjs`, `ratings.test.mjs`): classify OMDb HTTP 401 `"Request limit reached!"` as `quota` before `bad-key`; avoid per-item map clone in `collectRt`.
+  - `services/cleanup/` (`lib.mjs`, `server.mjs`, `cleanup.test.mjs`): linear-time `staleFiles` without stack-overflowing spread; clamp `CLEANUP_IDLE_MINUTES >= 1`.
+  - `services/updater/` (`lib.mjs`, `server.mjs`, `updater.test.mjs`): skip pulling `docker:cli` when already present locally; `splitImage` handles registry ports; `gitHead` rejects `..`; check `logs.status === 200`; include `target` in `preparing`.
+- Why: fixing Lot 1 (backend services) of the global code review.
+- Verified: 211/211 unit tests pass (`node --test prototype/tests/ services/`); live HTTP integration smoke test against booted `services/backup/server.mjs` and `services/requests/server.mjs` processes with mock Jellyfin passed (first auto-backup trigger, concurrent `POST /news/seen`, IP rate-limiting, `POST /settings` 404, malformed URI 400). Not verified: real Docker containers (not restarted yet — needs owner's OK).
+- State: uncommitted; `prototype/version.json` not bumped yet (can bump once Lot 2 is ready or before commit). Restart of `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater`, `kino-keys` will be needed after owner approval.
+- Next: continue with Lot 2 (`prototype/`, `prototype/admin/`, `docker/kino-web.conf`, `android-tv/`) and live browser tests in a separate tab, or commit Lot 1 first if the owner prefers.
+
+### 2026-12-08 · Antigravity · Global code review
+- What: read-only audit of the whole codebase (`services/`, `prototype/`, `prototype/admin/`, `docker/` excluding `.env`, `android-tv/`, `.github/workflows/release.yml`). Recorded prioritized findings in §8 (high: first auto-backup never due, SW caching `*-api/` responses, `downloads.mjs` silent queue failure on delete, `requests/server.mjs` write lock & async races, `kino-web.conf` `X-Forwarded-For` trust & missing `X-Real-IP`, OPFS cancel race, `signOut` cleanup / `pages-downloads` listener leaks, Android TV debug APK & WebView navigation, `kino-updater` `.env` mount; plus medium/low items).
+- Why: owner requested a global code review.
+- Verified: every high/medium finding checked directly against the source files; 207/207 unit tests pass (`node --test prototype/tests/ services/`); `docker/.env` was never read or touched. Not verified: live Docker server state or browser rendering.
+- State: uncommitted (`AGENTS.md` updated only; no code modified).
+- Next: owner decides which findings to fix first (and whether to split fixes between Antigravity and Claude Code).
 
 ### 2026-12-08 · Claude · Shared handover file
 - What: created `AGENTS.md` (this file), plus `CLAUDE.md` and `GEMINI.md` pointing to it.

@@ -188,8 +188,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - What: created `AGENTS.md` (this file), plus `CLAUDE.md` and `GEMINI.md` pointing to it.
 - Why: the owner asked for a handover so Claude Code and Antigravity can work together.
 - Verified: facts checked against the git log, the code and the real server's state.
-- State: committed (« docs: add a shared handover for the agents working on Kino »), not pushed yet.
-- Next: push when the owner says so, so Antigravity gets it with `git pull`.
+- State: committed `95e2bd5` and pushed (no release: version.json unchanged).
+- Next: Antigravity reads this file (`git pull` if it works in another folder) and logs its own actions here.
 
 ### 2026-12-07 · Claude · Stalled requests, asking again, deleted files (v2026.12.07.2, `da2ce8c`)
 - What: « incomplète » state; reopen an incomplete request or an available series (title page, admin

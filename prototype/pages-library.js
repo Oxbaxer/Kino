@@ -15,7 +15,20 @@
   let genresExpanded = false;    // kept while the app is open, like the filters
 
   const decadeOf = (f) => Math.floor(f.year / 10) * 10;
-  const pressed = (group, value) => String(state[group]) === String(value);
+  const pressed = (group, value) => String(state[group] ?? 'all') === String(value);
+
+  const SORT_OPTIONS = [
+    ['year', 'Année'],
+    ['recent', 'Ajouts récents'],
+    ['runtime', 'Durée'],
+    ['title', 'Titre'],
+  ];
+  const QUICK_OPTIONS = [
+    ['all', 'Tous'],
+    ['unseen', 'Non vus'],
+    ['short', 'Moins d’1 h 45'],
+    ['hdr', 'HDR'],
+  ];
 
   function chip(group, value, label, extraClass = '') {
     return `<button class="chip${extraClass}" type="button" data-group="${group}" data-value="${esc(value)}" aria-pressed="${pressed(group, value)}">${esc(label)}</button>`;
@@ -48,14 +61,28 @@
   }
 
   function filterPool(pool) {
-    return pool
+    const quick = state.libQuick || 'all';
+    const sort = state.libSort || 'year';
+    const list = pool
       .filter((f) => state.decade === 'all' || decadeOf(f) === Number(state.decade))
       .filter((f) => state.genre === 'all' || S.genresOf(f).includes(state.genre))
       .filter((f) => state.format === 'all' || f.format === state.format)
-      .sort((a, b) => a.year - b.year);
+      .filter((f) => {
+        if (quick === 'unseen') return !f.watched;
+        if (quick === 'short') return f.runtime > 0 && f.runtime <= 105;
+        if (quick === 'hdr') return Boolean(f.tech?.hdr);
+        return true;
+      });
+    if (sort === 'recent') return list.sort((a, b) => (b.added || 0) - (a.added || 0) || b.year - a.year);
+    if (sort === 'runtime') return list.sort((a, b) => (a.runtime || 9999) - (b.runtime || 9999) || a.title.localeCompare(b.title, 'fr'));
+    if (sort === 'title') return list.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+    return list.sort((a, b) => a.year - b.year);
   }
 
-  function pageHTML(list, decades, genres) {
+  function pageHTML(list, decades, genres, hasHdr) {
+    if (!state.libQuick) state.libQuick = 'all';
+    if (!state.libSort) state.libSort = 'year';
+    const quickChoices = QUICK_OPTIONS.filter(([id]) => id !== 'hdr' || hasHdr);
     return `<div class="page">
       <header class="page-head">
         <div><h1 class="display">Bibliothèque</h1><p class="muted" style="margin:6px 0 0">${list.length} titre${list.length > 1 ? 's' : ''}</p></div>
@@ -63,6 +90,8 @@
       </header>
       <div class="toolbar">
         <div class="chips" role="group" aria-label="Catégorie">${chip('kind', 'all', 'Tout')}${S.KINDS.map((k) => chip('kind', k.id, k.label)).join('')}</div>
+        <div class="chips" role="group" aria-label="Filtre rapide">${quickChoices.map(([id, label]) => chip('libQuick', id, label)).join('')}</div>
+        <div class="chips" role="group" aria-label="Tri">${SORT_OPTIONS.map(([id, label]) => chip('libSort', id, label)).join('')}</div>
         <div class="chips" role="group" aria-label="Décennie">${chip('decade', 'all', 'Toutes')}${decades.map((d) => chip('decade', d, `${d}s`)).join('')}</div>
         <div class="chips" role="group" aria-label="Format">${chip('format', 'all', 'Tous formats')}${['4K', 'BD', 'DVD'].map((f) => chip('format', f, FORMAT_LABEL[f])).join('')}</div>
         ${genreChips(genres)}
@@ -98,7 +127,7 @@
       view.innerHTML = list.length ? `<div class="cover-grid">${list.map(UI.gridItem).join('')}</div>` : '<p class="shelf-empty">Aucun titre ne correspond.</p>';
       return;
     }
-    const key = `library:${state.kind}:${state.decade}:${state.genre}:${state.format}`;
+    const key = `library:${state.kind}:${state.libQuick || 'all'}:${state.libSort || 'year'}:${state.decade}:${state.genre}:${state.format}`;
     mountShelf(view, list, {
       directors: S.dirById, onOpen: openTitle,
       label: 'Bibliothèque', memory: (S.shelfMemory[key] ||= {}), onChange: (f) => S.setAmbient(f.color),
@@ -112,8 +141,10 @@
     if (state.decade !== 'all' && !decades.includes(Number(state.decade))) state.decade = 'all';
     const genres = genresByCount(pool);
     if (state.genre !== 'all' && !genres.includes(state.genre)) state.genre = 'all';
+    const hasHdr = pool.some((f) => Boolean(f.tech?.hdr));
+    if (state.libQuick === 'hdr' && !hasHdr) state.libQuick = 'all';
     const list = filterPool(pool);
-    UI.page('library', pageHTML(list, decades, genres));
+    UI.page('library', pageHTML(list, decades, genres, hasHdr));
     bindToolbar();
     mountView(list);
   }

@@ -102,13 +102,13 @@
         seekBox: q('.player-seek'), elapsed: q('[data-el="elapsed"]'), remaining: q('[data-el="remaining"]'),
         endtime: q('[data-el="endtime"]'), volume: q('[data-el="volume"]'), mute: q('[data-player="mute"]'),
         toggles: [...root.querySelectorAll('[data-player="toggle"]')], main: q('.player-btn--main'),
-        back: q('[data-player="back"]'), tracks: q('[data-player="tracks"]'), fullscreen: q('[data-player="fullscreen"]'),
+        back: q('[data-player="back"]'), tracks: q('[data-player="tracks"]'), chapters: q('[data-player="chapters"]'), fullscreen: q('[data-player="fullscreen"]'),
         quality: q('[data-player="quality"]'), qualityLabel: q('[data-el="quality-label"]'),
-        // panel and cols point at the open panel (tracks or quality); player-input.js reads them on each key.
+        // panel and cols point at the open panel (tracks, quality, chapters or cast); player-input.js reads them on each key.
         transcode: q('.player-transcode'), panel: q('.player-panel'), cols: q('.player-panel-cols'),
         panels: {
-          tracks: q('.player-panel:not(.player-panel--quality)'), quality: q('.player-panel--quality:not(.player-panel--cast)'),
-          cast: q('.player-panel--cast'),
+          tracks: q('.player-panel:not(.player-panel--quality)'), quality: q('.player-panel--quality:not(.player-panel--cast):not(.player-panel--chapters)'),
+          chapters: q('.player-panel--chapters'), cast: q('.player-panel--cast'),
         },
         cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'),
         bottom: q('.player-bottom'), dock: q('.player-dock'), stage: q('.player-stage'), mark: q('.player-mark'),
@@ -225,23 +225,16 @@
   function toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen().catch(noop); else requestFullscreen();
   }
-  function refreshVideoFit(rect) {
+  function refreshVideoFit() {
     const v = p?.localVideo;
     const stage = p?.els?.stage;
-    if (!v || !stage) return;
-    const vw = v.videoWidth;
-    const vh = v.videoHeight;
-    const sw = rect ? rect.width : stage.clientWidth;
-    const sh = rect ? rect.height : stage.clientHeight;
-    if (!vw || !vh || !sw || !sh) return;
-    const scale = Math.min(sw / vw, sh / vh);
-    v.style.width = `${Math.round(vw * scale)}px`;
-    v.style.height = `${Math.round(vh * scale)}px`;
+    if (!v || !stage || !v.videoWidth || !v.videoHeight) return;
+    // CSS container-query sizing in player.css uses --video-ar natively with 0 ms lag on resize / fullscreen exit.
+    stage.style.setProperty('--video-ar', String(v.videoWidth / v.videoHeight));
   }
 
   function onFullscreenChange() {
     p.els.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran');
-    refreshVideoFit();
   }
 
   // ---------- Painting (seek bar, times, volume) ----------
@@ -577,6 +570,7 @@
     p.subActive = effectiveSubtitle();
     setSeekRange();
     paintTracksButton();
+    if (p.els.chapters) p.els.chapters.hidden = (info.chapters || []).length < 2;
   }
 
   // ---------- Subtitles drawn by the browser (WebVTT) ----------
@@ -593,8 +587,16 @@
 
   // ---------- Track panel ----------
 
+  function chapterList() {
+    return (p.info?.chapters || []).map((c, i) => ({
+      name: c.name || `Chapitre ${i + 1}`,
+      startSec: PB.ticksToSeconds(c.startTicks),
+    }));
+  }
+
   function renderPanel() {
     if (p.panelKind === 'cast') { p.els.cols.innerHTML = V.castHelp(); return; }
+    if (p.panelKind === 'chapters') { p.els.cols.innerHTML = V.chaptersColumn(chapterList(), position()); return; }
     const activeSub = subtitleTrack(p.subActive);
     const hasTextSub = Boolean(activeSub && activeSub.isExternal && p.burned !== activeSub.index && !p.video.isRemote);
     p.els.cols.innerHTML = p.panelKind === 'quality' ? V.qualityColumn(T.qualitiesFor(p.info?.sourceWidth, PB.allowedWidth?.() || 0), p.quality) : V.panelColumns({
@@ -603,6 +605,7 @@
       audioLang: audioTrack()?.lang || '',
       hasTextSub,
       subOffset: p.subOffsetSec || 0,
+      subPos: window.KinoSubtitleStyle?.get?.().position || 'bottom',
     });
   }
 
@@ -619,8 +622,8 @@
     else focusOption('audio', p.audioIndex);
   }
 
-  /** The button that opens a panel. @param {'tracks'|'quality'|'cast'} kind */
-  const panelButton = (kind) => ({ quality: p.els.quality, cast: p.els.cast }[kind] || p.els.tracks);
+  /** The button that opens a panel. @param {'tracks'|'quality'|'chapters'|'cast'} kind */
+  const panelButton = (kind) => ({ quality: p.els.quality, chapters: p.els.chapters, cast: p.els.cast }[kind] || p.els.tracks);
 
   /** Opens the track panel, the quality menu or the cast help. @param {'tracks'|'quality'|'cast'} [kind] */
   function openPanel(kind = 'tracks') {
@@ -701,11 +704,52 @@
     announce(index === -1 ? 'Sous-titres désactivés' : `Sous-titres : ${V.subtitleName(subtitleTrack(index))}`);
   }
 
+  function toggleSubtitles() {
+    if (!p?.info?.subtitleTracks?.length) return;
+    if (p.subChoice !== -1) {
+      p.lastSubChoice = p.subChoice;
+      selectSubtitle(-1);
+    } else {
+      const tracks = p.info.subtitleTracks;
+      const pick = (p.lastSubChoice != null && tracks.some((t) => t.index === p.lastSubChoice))
+        ? p.lastSubChoice
+        : (tracks.find((t) => V.isFrench(t.lang) && !V.parseLabel(t.label).forced) || tracks[0])?.index ?? -1;
+      if (pick !== -1) selectSubtitle(pick);
+    }
+    T.rememberFilm(trackKey(), { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
+    if (p.panelOpen && p.panelKind === 'tracks') renderPanel();
+    paintTracksButton();
+  }
+
+  function nudgeSubOffset(delta) {
+    const activeSub = subtitleTrack(p.subActive);
+    if (!activeSub || !activeSub.isExternal || p.burned === activeSub.index || p.video.isRemote) return;
+    p.subOffsetSec = delta === 0 ? 0 : Math.round(((p.subOffsetSec || 0) + delta) * 10) / 10;
+    T.syncSubs?.(p);
+    if (p.panelOpen && p.panelKind === 'tracks') renderPanel();
+    const val = p.subOffsetSec;
+    const label = val === 0 ? '0 s' : `${val > 0 ? '+' : '−'}${Math.abs(val).toLocaleString('fr-FR')} s`;
+    announce(`Décalage sous-titres : ${label}`);
+  }
+
   function selectTrack(option) {
     const index = Number(option.dataset.index);
     const kind = option.dataset.kind;
-    // The quality menu closes once a choice is made, like a drop-down list.
+    // The quality and chapters menus close once a choice is made, like a drop-down list.
     if (kind === 'quality') { selectQuality(index); closePanel(); return; }
+    if (kind === 'chapter') {
+      const ch = chapterList()[index];
+      if (ch) { seekTo(ch.startSec); announce(ch.name); }
+      closePanel();
+      return;
+    }
+    if (kind === 'sub-pos') {
+      const pos = option.dataset.index;
+      window.KinoSubtitleStyle?.set({ position: pos });
+      renderPanel();
+      focusOption('sub-pos', pos);
+      return;
+    }
     if (kind === 'sub-offset') {
       p.subOffsetSec = index === 0 ? 0 : Math.round(((p.subOffsetSec || 0) + index) * 10) / 10;
       T.syncSubs?.(p);
@@ -1151,21 +1195,13 @@
   const INPUT_API = {
     on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
     close: () => close(), leave, openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo,
-    position, duration, restart, retry, selectTrack, playNext, playPrev, castButton, airplayButton,
+    position, duration, restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton,
   };
 
   function bindControls() {
     window.KinoPlayerInput.bind(p, INPUT_API);
     on(document, 'fullscreenchange', onFullscreenChange);
-    on(window, 'resize', () => refreshVideoFit());
-    on(p.localVideo, 'resize', () => refreshVideoFit());
-    if (window.ResizeObserver && p.els.stage) {
-      p.stageObserver = new ResizeObserver((entries) => {
-        const rect = entries[entries.length - 1]?.contentRect;
-        if (rect) refreshVideoFit(rect);
-      });
-      p.stageObserver.observe(p.els.stage);
-    }
+    on(p.localVideo, 'resize', refreshVideoFit);
     on(window, 'pagehide', () => stopReports());
     on(document, 'visibilitychange', () => { if (document.hidden) report(); });
     bindVideo();
@@ -1190,8 +1226,6 @@
     cancelAnimationFrame(ctx.raf);
     ctx.raf = 0;
     destroyHls(ctx);
-    ctx.stageObserver?.disconnect();
-    ctx.stageObserver = null;
     T.removeTrack(ctx);
     ctx.castOff?.();
     ctx.airplayOff?.();
@@ -1354,12 +1388,17 @@
         startMs: Math.round(at * 1000),
         audioLang: audio?.lang || '',
         subLang: sub?.lang || '',
+        subForced: Boolean(sub && V.parseLabel(sub.label).forced),
         subDisabled: !sub,
         expectAudio: info.audioTracks.length > 0,
         selectedAudioIndex: audio?.index ?? -1,
         selectedSubIndex: sub?.index ?? -1,
         audioTracks: info.audioTracks.map((t) => ({ index: t.index, label: t.label, lang: t.lang || '' })),
         allSubtitles: info.subtitleTracks.map((t) => ({ index: t.index, label: V.subtitleName(t), lang: t.lang || '' })),
+        chapters: (info.chapters || []).map((c, i) => ({
+          name: c.name || `Chapitre ${i + 1}`,
+          startMs: Math.round(PB.ticksToSeconds(c.startTicks) * 1000),
+        })),
         qualities: qualityMenu.items,
         selectedQualityMbit: qualityMenu.selectedMbit,
         selectedQualityShort: qualityMenu.selectedShort,
@@ -1530,6 +1569,8 @@
           onStop: () => window.KinoNative?.controlClassicCast?.('stop'),
         });
       }).catch(noop);
+    } else if (ev.type === 'subtitle-pos') {
+      if (ev.position) window.KinoSubtitleStyle?.set({ position: ev.position });
     } else if (ev.type === 'closed') {
       finishNativeSession(posSec, durSec);
     }

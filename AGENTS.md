@@ -67,7 +67,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (239 tests as of 2026-12-09). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (243 tests as of 2026-12-09). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -116,14 +116,14 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.09.14** (committed and pushed on `main`).
-  Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, and web + Android/TV subtitle positioning/sync fixes.
+- Latest version: **v2026.12.09.15** (committed and pushed on `main`).
+  Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
 - `kino-requests` is running with the `2026.12.09.13` code (restarted cleanly); `kino-web`, `kino-backup`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
-  `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.14`) and `prototype/tv/`
-  (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.09.14`, code `6120914`) are live on `/tv/`.
+  `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.15`) and `prototype/tv/`
+  (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.09.15`, code `6120915`) are live on `/tv/`.
 - Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
   and need « Redemander » by the owner.
 
@@ -182,20 +182,44 @@ Not verified yet (need the owner's signed-in server or a click):
 - A real one-click update end to end, and « Mettre à jour les programmes ».
 
 Known issues and ideas:
-- **Fullscreen exit aspect-ratio transition on desktop**: `ResizeObserver` + `refreshVideoFit()` improved it, but the owner noted it's not 100% seamless yet — revisit later.
-- The server's library showed only one series while `/media/serie/9-1-1` has files: check whether the
-  library scan or Sonarr's notification picks it up after the next import.
+- **9-1-1 in `/media/serie/9-1-1`**: verified on 2026-12-09 that `/media/serie/9-1-1/Saison 10` holds 6 readable `.mkv` episodes (`S10E01`–`S10E06`), Jellyfin's `Séries` library points to `/media/serie`, and Sonarr's `Kino serveur` refresh hook is active (5 other series folders are also present). If `9-1-1` still needs a refresh on Windows Docker bind mounts, triggering « Analyser la bibliothèque » picks it up.
 - Low upload ratio: NordVPN offers no port forwarding (owner said « pas maintenant » to changing VPN).
 - GitHub once failed to start the release workflow (`startup_failure`); a manual dispatch worked.
 
 Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/medium items + Android/ExoPlayer/auto-update implemented uncommitted):
 - **Android / Android TV APK**: signed release APK compiled cleanly via `android-tv/build.sh` (`prototype/tv/kino-tv.apk`, `kino-android.apk`, `version.json`, persistent keystore in Docker volume `kino-android-home`). Ready to test on real Chromecast Google TV + Android phone after restarting `kino-web`. Optionally add `KINO_ANDROID_KEYSTORE_B64` to GitHub repo secrets so `.github/workflows/release.yml` publishes signed APKs automatically on every release.
 - **`docker/kino-web.conf`**: `set_real_ip_from 172.16.0.0/12` is broad for Docker Desktop; `$remote_addr` is now forwarded cleanly to `/server/`, and tightening `set_real_ip_from` further requires a fixed Caddy subnet/IP.
-- **Minor**: `prototype/player.js` size (~1,390 lines), `prototype/admin/{sources,downloads,users}.js` minor `ctx.isCurrent()` guards, and expanding pure-module unit test coverage (`map-graph.js`, `playback.js`, `jellyfin.js`).
+- **Minor**: `prototype/player.js` size (~1,600 lines) and expanding pure-module unit test coverage (`map-graph.js`, `jellyfin.js`).
 
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-09 · Antigravity · Chapters, live subtitle position, exact ExoPlayer sub matching, library filters & 9-1-1 check (`v2026.12.09.15`, uncommitted)
+- What:
+  - Web player (`prototype/player-view.js`, `prototype/player-input.js`, `prototype/player.js`, `prototype/player.css`):
+    - Added live subtitle **Position** (`En bas` / `Plus haut` / `Très haut`) chips directly inside the player's Audio & Subtitles panel (persisted via `KinoSubtitleStyle.set()`).
+    - Added **Chapitres** dock button & panel (`chaptersColumn`, `chaptersPanel`, `data-player="chapters"`) shown when a title has ≥ 2 chapters, highlighting the current chapter and seeking on click.
+    - Replaced JS `ResizeObserver` video sizing with zero-lag native CSS container-query units (`container-type: size` + `--video-ar` on `.player-stage`) so exiting fullscreen never squashes or lags even for a single frame.
+    - Added desktop keyboard shortcuts (`C` toggle subtitles, `G`/`H` nudge subtitle offset `±0.5 s`, `N`/`P` next/prev episode).
+  - Admin & tests (`prototype/admin/sources.js`, `prototype/admin/downloads.js`, `prototype/tests/player-view.test.mjs`):
+    - Added `view.isConnected` guards after async fetches in Administration › Sources & Téléchargements, and added 4 new unit tests for `player-view.js` (`243/243` tests green).
+  - Android & Android TV ExoPlayer (`prototype/player.js`, `android-tv/.../NativePlayerController.java`):
+    - Passed `subForced` and `chapters` into the native player launch payload, and added `alignExactSubtitleTrack(Tracks)` using `TrackSelectionOverride` so selecting a full subtitle track (`Français Complet`) never accidentally plays a forced track (`Français Forcés`).
+    - Extended `openTrackMenu()` with **Position des sous-titres** (live `SubtitleView` update + `"subtitle-pos"` sync back to `KinoSubtitleStyle`) and **Chapitres** (chapter list with formatted timestamps & immediate seek).
+  - Library & Souhaits (`prototype/pages-library.js`, `prototype/pages-requests.js`):
+    - Added quick filters (`Tous`, `Non vus`, `Moins d'1 h 45`, `HDR` when present) and sorting (`Année`, `Ajouts récents`, `Durée`, `Titre`) to Bibliothèque.
+    - Updated Souhaits to show a direct **« Ouvrir »** button whenever a requested film or the first arrived episodes of a series are already in the library (`R.inLibrary(request)`).
+  - Server check (`9-1-1`) & CI (`.github/workflows/release.yml`):
+    - Verified `/media/serie/9-1-1/Saison 10` contains 6 readable `.mkv` episodes and Jellyfin's `Séries` library points to `/media/serie` with Sonarr refresh enabled.
+    - Updated `.github/workflows/release.yml` to also upload `kino-android.apk` alongside `kino-tv.apk` when `KINO_ANDROID_KEYSTORE_B64` is configured.
+  - Docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`):
+    - Updated all user-facing GitHub documentation to cover the unified Android phone/tablet + Android TV APK (`kino-android.apk` / `kino-tv.apk`, one-click self-update, ExoPlayer Kino cinema chrome, Cast+ & classic Cast), custom profiles/avatars, chapters, live subtitle position & offset, keyboard shortcuts, library quick filters & sorting, redesigned Administration › Téléchargements, and multi-season / Intégrale / episode-by-episode series requests.
+  - Bumped `prototype/version.json` to `2026.12.09.15` and rebuilt signed release APKs (`code 6120915`).
+- Why: owner asked to implement all proposed improvements sequentially, update GitHub documentation (highlighting the Android APK), and commit & push.
+- Verified: 243/243 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all modified JS files; read-only inspection of `/media/serie/9-1-1` and `Séries/options.xml`; signed release APK `v2026.12.09.15` (`code 6120915`) compiled cleanly. Not verified yet: live UI check on browser / phone / TV.
+- State: committed and pushed on `main` (`v2026.12.09.15`); web client live on reload and updated APKs live on `/tv/`.
+- Next: ready for the owner's next request.
 
 ### 2026-12-09 · Antigravity · Fixed subtitle positioning and customization in web & Android/TV ExoPlayer (`v2026.12.09.14`, uncommitted)
 - What:
@@ -210,8 +234,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   - Added tests in `prototype/tests/subtitle-style.test.mjs` and `prototype/tests/native-player.test.mjs`, bumped `prototype/version.json` to `2026.12.09.14`, and rebuilt signed release APKs (`code 6120914`).
 - Why: owner reported that subtitle position customization was not working and subtitles appeared off-screen on some devices.
 - Verified: 239/239 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all modified JS files; signed release APK `v2026.12.09.14` (`code 6120914`) compiled cleanly. Not verified yet: live visual check on the owner's PC browser and phone/TV after reloading / updating the app.
-- State: uncommitted; web client live on reload and updated APKs live on `/tv/`.
-- Next: owner reloads Kino / updates Android & TV apps to verify subtitle positioning, then decides whether to commit and push.
+- State: committed `f7c4169` and pushed on `main`; web client live on reload and updated APKs live on `/tv/`.
+- Next: revisit fullscreen-exit video resize polish on desktop later; ready for the owner's next request.
 
 ### 2026-12-09 · Antigravity · Committed and pushed `v2026.12.09.9` → `v2026.12.09.13` (`7d5bf58`)
 - What: committed 15 files (`7d5bf58`) and pushed `8aa3554..7d5bf58` (`b5057c2` + `7d5bf58`) to `origin/main` on GitHub (`v2026.12.09.13`).

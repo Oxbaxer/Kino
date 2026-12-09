@@ -122,10 +122,16 @@
       }).join('')).join('');
   }
 
-  function subOffsetRow(offset) {
+  function subControlsRow(offset, pos) {
     const val = Math.round((Number(offset) || 0) * 10) / 10;
     const label = val === 0 ? '0 s' : `${val > 0 ? '+' : '−'}${Math.abs(val).toLocaleString('fr-FR')} s`;
+    const curPos = pos || 'bottom';
+    const posBtn = (id, text) => `<button class="player-option player-option--chip" type="button" role="radio" aria-checked="${curPos === id}" data-kind="sub-pos" data-index="${id}">${esc(text)}</button>`;
     return `<div class="player-sub-offset">
+      <span class="player-option-hint">Position</span>
+      <div class="player-sub-offset-btns">
+        ${posBtn('bottom', 'En bas')}${posBtn('raised', 'Plus haut')}${posBtn('high', 'Très haut')}
+      </div>
       <span class="player-option-hint">Décalage : <strong>${esc(label)}</strong></span>
       <div class="player-sub-offset-btns">
         <button class="player-option player-option--chip" type="button" data-kind="sub-offset" data-index="-0.5">−0,5 s</button>
@@ -137,7 +143,7 @@
 
   /**
    * Inner HTML of the two radiogroups of the track panel.
-   * @param {{audio:Array, subtitles:Array, audioIndex:number, subtitleIndex:number, audioLang:string, hasTextSub?:boolean, subOffset?:number}} t
+   * @param {{audio:Array, subtitles:Array, audioIndex:number, subtitleIndex:number, audioLang:string, hasTextSub?:boolean, subOffset?:number, subPos?:string}} t
    */
   function panelColumns(t) {
     return `<div class="player-panel-group" role="radiogroup" aria-labelledby="pl-audio">
@@ -147,7 +153,22 @@
       <div class="player-panel-group" role="radiogroup" aria-labelledby="pl-subs">
         <p class="player-panel-label" id="pl-subs">Sous-titres</p>
         ${subtitleOptions(t.subtitles, t.subtitleIndex, t.audioLang)}
-        ${t.hasTextSub ? subOffsetRow(t.subOffset) : ''}
+        ${t.hasTextSub ? subControlsRow(t.subOffset, t.subPos) : ''}
+      </div>`;
+  }
+
+  /**
+   * Inner HTML of the chapters menu.
+   * @param {ReadonlyArray<{startSec:number, name:string}>} chapters @param {number} currentSec
+   */
+  function chaptersColumn(chapters, currentSec) {
+    let active = 0;
+    for (let i = 0; i < chapters.length; i += 1) {
+      if (chapters[i].startSec <= currentSec + 1) active = i;
+    }
+    return `<div class="player-panel-group" role="radiogroup" aria-labelledby="pl-chapters">
+        <p class="player-panel-label" id="pl-chapters">Chapitres</p>
+        ${chapters.map((c, i) => option('chapter', i, i === active, c.name || `Chapitre ${i + 1}`, esc(clock(c.startSec)))).join('')}
       </div>`;
   }
 
@@ -243,6 +264,11 @@
       <span class="player-dock-spacer"></span>
       <span class="player-transcode" hidden title="Ce format n'est pas lu directement par cet appareil : le serveur le convertit en temps réel.">Converti par le serveur</span>
       <span class="player-endtime" data-el="endtime"></span>
+      <button class="player-btn player-btn--pill player-btn--chapters" type="button" aria-label="Chapitres"
+        aria-haspopup="dialog" aria-expanded="false" data-player="chapters" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span class="player-btn-label">Chapitres</span>
+      </button>
       <button class="player-btn player-btn--pill player-btn--tracks" type="button" aria-label="Audio et sous-titres" data-player="tracks">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14h4M13 14h4M7 10h10"/></svg>
         <span class="player-btn-label">Audio et sous-titres</span>
@@ -317,6 +343,19 @@
     </div>`;
   }
 
+  /** The chapters menu: same small panel as the quality menu. */
+  function chaptersPanel() {
+    return `<section class="player-panel player-panel--quality player-panel--chapters" role="dialog" aria-label="Chapitres">
+      <div class="player-panel-head">
+        <h3 class="player-panel-title">Chapitres</h3>
+        <button class="player-btn" type="button" aria-label="Fermer" data-player="close-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="player-panel-cols"></div>
+    </section>`;
+  }
+
   /** The quality menu: a small panel that unfolds above its button. */
   function qualityPanel() {
     return `<section class="player-panel player-panel--quality" role="dialog" aria-label="Qualité de l'image">
@@ -368,6 +407,7 @@
       <footer class="player-bottom player-chrome">${seekBar()}${dock()}</footer>
       ${panel()}
       ${qualityPanel()}
+      ${chaptersPanel()}
       ${castPanel()}
       ${endCard(film, director)}
     </div>`;
@@ -408,6 +448,6 @@
 
   window.KinoPlayerView = {
     clock, remaining, spoken, endTime, parseLabel, sameLang, isFrench, forcedTrack,
-    subtitleName, panelColumns, qualityColumn, castHelp, tracksButtonLabel, qualityButtonLabel, template, dialog, errorDialog,
+    subtitleName, panelColumns, qualityColumn, chaptersColumn, castHelp, tracksButtonLabel, qualityButtonLabel, template, dialog, errorDialog,
   };
 })();

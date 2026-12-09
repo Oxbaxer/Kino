@@ -18,7 +18,7 @@
   // Controller functions, set by bind().
   let on; let later; let cancel; let state; let togglePlay; let jump; let showChrome; let hideChrome; let scheduleHide;
   let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusPanelStart; let toggleFullscreen;
-  let leave; let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let playNext; let playPrev;
+  let leave; let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let toggleSubtitles; let nudgeSubOffset; let playNext; let playPrev;
   let castButton; let airplayButton;
 
   // ---------- Keyboard and remote ----------
@@ -55,6 +55,11 @@
     if (k === 'f') { toggleFullscreen(); return true; }
     if (k === 'm') { toggleMute(); showChrome(); return true; }
     if (k === 'a') { openPanel(); return true; }
+    if (k === 'c') { toggleSubtitles(); showChrome(); return true; }
+    if (k === 'g') { nudgeSubOffset(-0.5); return true; }
+    if (k === 'h') { nudgeSubOffset(0.5); return true; }
+    if (k === 'n' && p.next) { playNext(); return true; }
+    if (k === 'p' && p.prev) { playPrev(); return true; }
     return false;
   }
 
@@ -248,6 +253,7 @@
     fullscreen: () => toggleFullscreen(),
     tracks: () => openPanel('tracks'),
     quality: () => openPanel('quality'),
+    chapters: () => openPanel('chapters'),
     cast: () => castButton(),
     airplay: () => airplayButton(),
     'close-panel': () => closePanel(),
@@ -275,7 +281,7 @@
     ({
       on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close, leave,
       openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
-      restart, retry, selectTrack, playNext, playPrev, castButton, airplayButton,
+      restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton,
     } = api);
     const { root, els } = p;
     on(window, 'keydown', onKeyDown, true);

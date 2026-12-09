@@ -81,8 +81,9 @@ jobs:
             export KINO_KEYSTORE=/tmp/kino-release.jks
             gradle --no-daemon -q assembleRelease
             cp app/build/outputs/apk/release/app-release.apk /tmp/kino-tv.apk
+            cp app/build/outputs/apk/release/app-release.apk /tmp/kino-android.apk
             printf '{"versionCode":%s,"versionName":"%s","apk":"/tv/kino-tv.apk"}\n' "$code" "$VERSION" > /tmp/app-version.json
-            gh release upload "v$VERSION" /tmp/kino-tv.apk /tmp/app-version.json --clobber
+            gh release upload "v$VERSION" /tmp/kino-tv.apk /tmp/kino-android.apk /tmp/app-version.json --clobber
             rm -f /tmp/kino-release.jks
           else
             echo "KINO_ANDROID_KEYSTORE_B64 secret not set; verifying debug build only (skipping release APK upload)."

@@ -148,9 +148,9 @@
     try {
       await work();
     } catch (err) {
-      ui().toast(err.message, 'bad');
+      if (view.isConnected) ui().toast(err.message, 'bad');
     }
-    draw(view);
+    if (view.isConnected) draw(view);
   }
 
   async function tryOne(view, id, button) {

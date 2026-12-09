@@ -222,10 +222,13 @@
   // ---------- Souhaits ----------
 
   function itemHTML(request) {
-    const owned = request.status === 'available' ? R.inLibrary(request) : null;
+    const owned = request.status !== 'refused' ? R.inLibrary(request) : null;
     const href = owned ? `#/film/${owned.id}` : `#/decouvrir/${request.kind}/${request.tmdbId}`;
-    const cancel = request.status === 'pending'
-      ? `<button class="btn btn-ghost" type="button" data-req-cancel="${esc(request.id)}" aria-label="Annuler la demande : ${esc(request.title)}">Annuler</button>` : '';
+    const action = request.status === 'pending'
+      ? `<button class="btn btn-ghost" type="button" data-req-cancel="${esc(request.id)}" aria-label="Annuler la demande : ${esc(request.title)}">Annuler</button>`
+      : owned
+        ? `<a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} Ouvrir</a>`
+        : '';
     return `<li class="req-item">
       <a class="req-item-cover" href="${esc(href)}" tabindex="-1" aria-hidden="true">${posterHTML(request.poster, request.title, 'req-item-poster')}</a>
       <div class="req-item-main">
@@ -233,7 +236,7 @@
         <p class="small muted">${[KIND_LABEL[request.kind], request.year, seasonsLabel(request)].filter(Boolean).map((x) => esc(String(x))).join(' · ')}</p>
         <p class="req-state">${statusHTML(request)}</p>
       </div>
-      ${cancel}
+      ${action}
     </li>`;
   }
 

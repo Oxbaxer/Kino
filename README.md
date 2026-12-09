@@ -30,7 +30,7 @@ Lisez-la dans l'ordre et faites chaque étape l'une après l'autre. Ne sautez ri
     choisir ce que Kino propose)
 11. [La vie de tous les jours](#la-vie-de-tous-les-jours) (allumer, éteindre, ajouter des films, sauvegarder, mettre à jour)
 12. [Options](#options) (notes IMDb, carte graphique, demandes de films,
-    [application pour la télé](#lapplication-pour-la-télé-android-tv-google-tv),
+    [application Android et Android TV (APK)](#lapplication-android-et-android-tv-apk),
     [accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis))
 13. [En cas de problème](#en-cas-de-problème)
 14. [Le projet Kino](#le-projet-kino)
@@ -658,43 +658,59 @@ sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`**, puis **Indexers** 
   « Manga » pour l'animation japonaise. Kino crée lui-même les dossiers et les médiathèques, et y range les titres
   qui correspondent.
 
-### L'application pour la télé (Android TV, Google TV)
+### L'application Android et Android TV (APK)
 
-Sur une télé Android TV ou Google TV (Sony, Philips, TCL, Chromecast avec Google TV, Nvidia Shield…), Kino
-peut avoir sa propre application, avec son icône sur l'écran d'accueil, qui se pilote entièrement à la
-télécommande. Elle n'est pas sur le Play Store : on la fabrique une fois sur l'ordinateur de Kino, puis on
-l'installe sur la télé.
+Kino dispose d'une **application Android unique** pour **téléphones et tablettes Android** ainsi que pour les **télés
+Android TV / Google TV** (Sony, Philips, TCL, Chromecast avec Google TV, Nvidia Shield…). Elle s'adapte
+automatiquement à l'écran (interface tactile sur téléphone/tablette, plein écran piloté à la télécommande sur TV) et
+intègre :
 
-**1. Fabriquer l'application** (une seule fois, puis après chaque mise à jour de Kino). Dans PowerShell, dans le
-dossier de Kino, copiez-collez :
+- **Le lecteur natif ExoPlayer** habillé au style cinéma Kino : lecture fluide matérielle des fichiers MKV, 4K, HDR,
+  audio natif, navigation par chapitres, sous-titres personnalisés (style, taille, position) et synchronisation 24p sur
+  TV.
+- **La diffusion sur la télé (depuis un téléphone)** : **Cast+** (envoi direct vers l'application Kino TV en qualité
+  originale 4K/HDR/MKV avec télécommande) et **Cast classique** (Chromecast sur le réseau Wi-Fi).
+- **La mise à jour en un clic dans l'application** : dès qu'une nouvelle version de l'APK est prête sur votre serveur,
+  l'application vous propose un bouton **Mettre à jour** (ou via **Profil › Réglages › Application Android & TV**).
+
+Elle n'est pas sur le Play Store : on la fabrique une fois sur l'ordinateur de Kino, puis on l'installe.
+
+**1. Fabriquer l'application (APK).** Dans PowerShell, dans le dossier de Kino, copiez-collez :
 
 ```powershell
 docker run --rm -v "${PWD}:/repo" -v kino-android-sdk:/sdk -v kino-android-home:/root/.android -v kino-gradle-cache:/home/gradle/.gradle -w /repo/android-tv gradle:8.10.2-jdk17 sh build.sh
 ```
 
-La première fois, cela télécharge environ 1 Go d'outils officiels (Google et Docker) et prend une dizaine de
-minutes ; les fois suivantes, une minute. À la fin, la ligne **Kino: done** s'affiche : l'application est
-prête, et Kino la propose lui-même au téléchargement à l'adresse **`http://192.168.1.20:8080/tv/kino-tv.apk`**
-(avec **votre** adresse, voir l'étape 7).
+La première fois, cela télécharge environ 1 Go d'outils officiels (Google et Docker) et prend une dizaine de minutes ;
+les fois suivantes, moins d'une minute. À la fin, la ligne **Kino: done** s'affiche : l'APK signé est prêt et servi
+par votre serveur Kino à deux adresses identiques :
 
-**2. L'installer sur la télé.**
+- Sur **téléphone / tablette Android** : **`http://192.168.1.20:8080/tv/kino-android.apk`**
+- Sur **Android TV / Google TV** : **`http://192.168.1.20:8080/tv/kino-tv.apk`**
 
-1. Sur la télé, ouvrez le **Play Store** et installez l'application gratuite **Downloader** (de AFTVnews).
-2. Autorisez-la à installer des applications : **Paramètres** › **Applications** › **Sécurité et restrictions**
-   › **Sources inconnues** › activez **Downloader**. *(Le chemin varie un peu selon les télés : cherchez
-   « Sources inconnues » ou « Installer des applis inconnues ».)*
-3. Ouvrez **Downloader**, tapez l'adresse `http://192.168.1.20:8080/tv/kino-tv.apk` (la vôtre), validez, puis
-   choisissez **Installer**. Une fois installée, Downloader propose de supprimer le fichier : acceptez.
+*(Remplacez `192.168.1.20:8080` par **votre** adresse Kino, voir l'étape 7.)*
 
-**3. L'utiliser.** Ouvrez **Kino** depuis l'écran d'accueil de la télé. La première fois, tapez l'adresse de votre
-serveur, la même que dans le navigateur, par exemple `192.168.1.20:8080`, puis **Se connecter**, et
-connectez-vous avec votre compte Kino.
+**2. L'installer.**
 
-- **Flèches** : se déplacer ; **OK** : ouvrir, lancer le film ; **Retour** : fermer, revenir en arrière (sur la
-  page d'accueil, Retour quitte Kino) ; touches **lecture / pause** de la télécommande : pendant le film.
-- Pour changer d'adresse de serveur : bouton **Menu** (ou **Paramètres**) de la télécommande.
-- Pour mettre l'application à jour : refaites l'étape 1 puis l'étape 2 ; vos réglages sont gardés. L'essentiel
-  de Kino (pages, lecteur) se met déjà à jour tout seul avec le serveur, sans réinstaller l'application.
+- **Sur téléphone ou tablette Android :** ouvrez `http://192.168.1.20:8080/tv/kino-android.apk` dans Chrome sur votre
+  téléphone, téléchargez le fichier puis appuyez dessus pour l'installer (autorisez Chrome à installer des
+  applications si Android le demande).
+- **Sur Android TV / Google TV :**
+  1. Sur la télé, ouvrez le **Play Store** et installez l'application gratuite **Downloader** (de AFTVnews).
+  2. Autorisez-la à installer des applications : **Paramètres** › **Applications** › **Sécurité et restrictions**
+     › **Sources inconnues** › activez **Downloader**. *(Le chemin varie un peu selon les télés : cherchez
+     « Sources inconnues » ou « Installer des applis inconnues ».)*
+  3. Ouvrez **Downloader**, tapez `http://192.168.1.20:8080/tv/kino-tv.apk` (votre adresse), validez, puis choisissez
+     **Installer**. Une fois installée, Downloader propose de supprimer le fichier : acceptez.
+
+**3. L'utiliser et la mettre à jour.** Ouvrez **Kino** depuis l'écran d'accueil. La première fois, tapez l'adresse de
+votre serveur (par exemple `192.168.1.20:8080` ou votre adresse `https://…`), puis connectez-vous avec votre compte
+Kino.
+
+- **Sur la télé :** **Flèches** pour se déplacer ; **OK** pour ouvrir/lancer ; **Retour** pour revenir en arrière ;
+  touches **lecture / pause** pendant le film ; bouton **Menu** (ou **Paramètres**) pour changer l'adresse du serveur.
+- **Mise à jour :** pour les versions suivantes, l'application vérifie automatiquement si un nouvel APK est disponible
+  sur votre serveur et vous propose **Mettre à jour** en un clic (vos réglages et votre compte sont conservés).
 
 ### Accès depuis l'extérieur (famille et amis)
 

@@ -16,10 +16,12 @@ import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -84,8 +86,13 @@ final class NativePlayerController {
     private JSONArray serverAudioTracks = new JSONArray();
     private JSONArray serverSubTracks = new JSONArray();
     private JSONArray serverQualities = new JSONArray();
+    private JSONArray serverChapters = new JSONArray();
     private int selectedAudioIndex = -1;
     private int selectedSubIndex = -1;
+    private boolean wantedSubForced = false;
+    private boolean wantedSubDisabled = false;
+    private String wantedSubLang = "";
+    private boolean subTrackAligned = false;
     private double selectedQualityMbit = 0.0;
     private String selectedQualityShort = "Auto";
 
@@ -205,6 +212,10 @@ final class NativePlayerController {
         String audioLang = payload.optString("audioLang", "");
         String subLang = payload.optString("subLang", "");
         boolean subDisabled = payload.optBoolean("subDisabled", false);
+        wantedSubForced = payload.optBoolean("subForced", false);
+        wantedSubDisabled = subDisabled;
+        wantedSubLang = subLang;
+        subTrackAligned = false;
         boolean hasNext = payload.optBoolean("hasNext", false);
         boolean hasPrev = payload.optBoolean("hasPrev", false);
         boolean expectAudio = payload.optBoolean("expectAudio", true);
@@ -218,6 +229,7 @@ final class NativePlayerController {
         serverAudioTracks = payload.optJSONArray("audioTracks") != null ? payload.optJSONArray("audioTracks") : new JSONArray();
         serverSubTracks = payload.optJSONArray("allSubtitles") != null ? payload.optJSONArray("allSubtitles") : new JSONArray();
         serverQualities = payload.optJSONArray("qualities") != null ? payload.optJSONArray("qualities") : new JSONArray();
+        serverChapters = payload.optJSONArray("chapters") != null ? payload.optJSONArray("chapters") : new JSONArray();
         selectedAudioIndex = payload.optInt("selectedAudioIndex", -1);
         selectedSubIndex = payload.optInt("selectedSubIndex", -1);
         selectedQualityMbit = payload.optDouble("selectedQualityMbit", 0.0);
@@ -310,6 +322,7 @@ final class NativePlayerController {
                 } else if (hasSupportedAudio) {
                     audioChecked = true;
                 }
+                alignExactSubtitleTrack(tracks);
             }
 
             @Override
@@ -386,7 +399,7 @@ final class NativePlayerController {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         boolean showQuality = serverQualities.length() > 1;
-        boolean showTracks = serverAudioTracks.length() > 1 || serverSubTracks.length() > 0;
+        boolean showTracks = serverAudioTracks.length() > 1 || serverSubTracks.length() > 0 || serverChapters.length() >= 2;
 
         chrome = new KinoPlayerChrome(
                 activity,
@@ -554,21 +567,74 @@ final class NativePlayerController {
         emit("switch-quality", extra);
     }
 
+    /** Ensures full vs forced French/same-language subtitle tracks are matched accurately in ExoPlayer. */
+    private void alignExactSubtitleTrack(Tracks tracks) {
+        if (subTrackAligned || wantedSubDisabled || player == null || tracks == null) return;
+        Tracks.Group bestGroup = null;
+        int bestTrackIdx = -1;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSupported(i)) continue;
+                Format f = g.getTrackFormat(i);
+                String lang = f.language != null ? f.language.toLowerCase(java.util.Locale.ROOT) : "";
+                String wanted = wantedSubLang.toLowerCase(java.util.Locale.ROOT);
+                boolean langOk = wanted.isEmpty() || lang.equals(wanted)
+                        || (wanted.startsWith("fr") && lang.startsWith("fr"));
+                if (!langOk) continue;
+                boolean isForced = (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0
+                        || (f.label != null && f.label.toLowerCase(java.util.Locale.ROOT).contains("forc"));
+                if (isForced == wantedSubForced) {
+                    bestGroup = g;
+                    bestTrackIdx = i;
+                    break;
+                }
+            }
+            if (bestGroup != null) break;
+        }
+        if (bestGroup != null) {
+            subTrackAligned = true;
+            player.setTrackSelectionParameters(
+                    player.getTrackSelectionParameters().buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                            .addOverride(new TrackSelectionOverride(bestGroup.getMediaTrackGroup(), bestTrackIdx))
+                            .build());
+        }
+    }
+
     private void openTrackMenu() {
         if (chrome == null) return;
         if (player != null) player.pause();
-        if (serverSubTracks.length() == 0) { openAudioPicker(); return; }
-        if (serverAudioTracks.length() <= 1) { openSubtitlePicker(); return; }
-        String[] choices = new String[]{
-                activity.getString(R.string.player_audio_title),
-                activity.getString(R.string.player_subtitles_title)
-        };
-        chrome.showPicker("Kino", activity.getString(R.string.player_tracks), choices, -1,
+        List<String> labels = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        if (serverAudioTracks.length() > 1) {
+            labels.add(activity.getString(R.string.player_audio_title));
+            ids.add("audio");
+        }
+        if (serverSubTracks.length() > 0) {
+            labels.add(activity.getString(R.string.player_subtitles_title));
+            ids.add("subs");
+            labels.add("Position des sous-titres");
+            ids.add("sub-pos");
+        }
+        if (serverChapters.length() >= 2) {
+            labels.add("Chapitres (" + serverChapters.length() + ")");
+            ids.add("chapters");
+        }
+        if (ids.isEmpty()) {
+            if (player != null) player.play();
+            return;
+        }
+        if (ids.size() == 1) {
+            dispatchTrackMenu(ids.get(0));
+            return;
+        }
+        chrome.showPicker("Kino", activity.getString(R.string.player_tracks), labels.toArray(new String[0]), -1,
                 new KinoPlayerChrome.PickerCallback() {
                     @Override
                     public void onSelect(int which) {
-                        if (which == 0) openAudioPicker();
-                        else openSubtitlePicker();
+                        if (which >= 0 && which < ids.size()) dispatchTrackMenu(ids.get(which));
+                        else if (player != null) player.play();
                     }
 
                     @Override
@@ -576,6 +642,89 @@ final class NativePlayerController {
                         if (player != null) player.play();
                     }
                 });
+    }
+
+    private void dispatchTrackMenu(String id) {
+        if ("audio".equals(id)) openAudioPicker();
+        else if ("subs".equals(id)) openSubtitlePicker();
+        else if ("sub-pos".equals(id)) openSubtitlePositionPicker();
+        else if ("chapters".equals(id)) openChaptersPicker();
+        else if (player != null) player.play();
+    }
+
+    private void openSubtitlePositionPicker() {
+        if (chrome == null) return;
+        String[] keys = new String[]{"bottom", "raised", "high"};
+        String[] labels = new String[]{"En bas", "Plus haut", "Très haut"};
+        String cur = subtitleStyleObj != null ? subtitleStyleObj.optString("position", "bottom") : "bottom";
+        int checked = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(cur)) checked = i;
+        chrome.showPicker("Sous-titres", "Position des sous-titres", labels, checked,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (which >= 0 && which < keys.length) {
+                            try {
+                                if (subtitleStyleObj == null) subtitleStyleObj = new JSONObject();
+                                subtitleStyleObj.put("position", keys[which]);
+                            } catch (Exception ignored) { /* ignore */ }
+                            if (playerView != null) applySubtitleStyle(playerView.getSubtitleView());
+                            JSONObject extra = new JSONObject();
+                            try { extra.put("position", keys[which]); } catch (Exception ignored) { /* ignore */ }
+                            emit("subtitle-pos", extra);
+                        }
+                        if (player != null) player.play();
+                    }
+
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
+    }
+
+    private void openChaptersPicker() {
+        if (chrome == null || serverChapters.length() < 2) {
+            if (player != null) player.play();
+            return;
+        }
+        int n = serverChapters.length();
+        String[] labels = new String[n];
+        long[] starts = new long[n];
+        long pos = player != null ? Math.max(0L, player.getCurrentPosition()) : lastKnownPosMs;
+        int active = 0;
+        for (int i = 0; i < n; i++) {
+            JSONObject c = serverChapters.optJSONObject(i);
+            String name = c != null ? c.optString("name", "Chapitre " + (i + 1)) : ("Chapitre " + (i + 1));
+            long ms = c != null ? Math.max(0L, c.optLong("startMs", 0L)) : 0L;
+            starts[i] = ms;
+            if (ms <= pos + 1_000L) active = i;
+            labels[i] = name + "  ·  " + formatChapterClock(ms);
+        }
+        chrome.showPicker("Navigation", "Chapitres", labels, active,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (player != null && which >= 0 && which < starts.length) {
+                            player.seekTo(starts[which]);
+                            player.play();
+                        }
+                    }
+
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
+    }
+
+    private static String formatChapterClock(long ms) {
+        long sec = Math.max(0L, ms / 1000L);
+        long h = sec / 3600L;
+        long m = (sec % 3600L) / 60L;
+        long s = sec % 60L;
+        if (h > 0) return String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, s);
+        return String.format(java.util.Locale.ROOT, "%d:%02d", m, s);
     }
 
     private void openAudioPicker() {

@@ -21,28 +21,39 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
 - **Les Sagas** : les films d'une même série réunis dans l'ordre.
 - **La Carte des liens** : un dessin qui relie les films par leurs acteurs et leurs réalisateurs, pour découvrir de
   proche en proche (avec sa version en liste).
+- **La bibliothèque filtrable et triable** : parcourez par catégorie, décennie, genre ou format, avec des filtres
+  rapides (**Non vus**, **Moins d'1 h 45**, **HDR**) et un tri par **Année**, **Ajouts récents**, **Durée** ou
+  **Titre**.
 - **Ce soir** : un film proposé selon l'humeur et le temps qu'on a, quand on ne sait pas quoi regarder.
 
 ### Regarder
 
-- **Un lecteur pensé pour le cinéma** : reprise là où vous vous étiez arrêté, choix de la langue et des sous-titres
-  (style réglable), épisode précédent et suivant pour les séries, avec un décompte à la fin d'un épisode.
+- **Un lecteur pensé pour le cinéma** : reprise là où vous vous étiez arrêté, navigation par **chapitres**, choix de
+  la langue et des sous-titres avec **style, taille, police, fond, position (En bas / Plus haut / Très haut) et
+  décalage (±0,5 s) réglables en direct**, épisode précédent et suivant pour les séries avec décompte en fin
+  d'épisode, et raccourcis clavier (`C` sous-titres, `G`/`H` décalage, `N`/`P` épisode suivant/précédent).
 - **La meilleure image possible** : 4K et HDR quand l'appareil sait les lire, conversion automatique quand il ne sait
   pas ; le menu Qualité dit ce que donne « Auto » (par exemple « Auto · 4K ») et permet de réduire la qualité sur une
   connexion faible.
 - **Séance commune** : regarder le même film en même temps que des proches, chacun chez soi, la pause et l'avance
   partagées.
-- **Diffuser sur la télé** : envoyer le film vers un Chromecast ou une télé compatible, et piloter depuis le
-  téléphone.
+- **Diffuser sur la télé (Cast+ et Cast classique)** : envoyez le film en **Cast+** directement vers l'application
+  Kino TV en qualité originale (4K, HDR, MKV) avec télécommande depuis le téléphone, ou en **Cast classique** vers
+  n'importe quel Chromecast du réseau Wi-Fi.
 - **Télécharger pour plus tard** : garder un film sur le téléphone ou l'ordinateur pour le regarder sans connexion
   (dans le train, en avion).
 - **Partout** : à la maison et, si le propriétaire l'a activé, depuis l'extérieur, avec une adresse sécurisée
-  (HTTPS). Kino s'installe comme une application sur le téléphone et l'ordinateur.
+  (HTTPS).
 
-### Sur la télé
+### Sur Android, Android TV et Google TV
 
-- **L'application Android TV / Google TV**, qui ouvre Kino en plein écran.
-- **Tout se fait à la télécommande** : les flèches déplacent le repère, OK ouvre, Retour revient.
+- **Une application dédiée (APK) pour téléphones, tablettes et télés Android / Google TV** : une seule application qui
+  s'adapte automatiquement à l'écran (tactile sur téléphone/tablette, télécommande en plein écran sur TV) et intègre
+  **ExoPlayer** habillé au style cinéma Kino (lecture fluide 4K, HDR, MKV, audio natif, chapitres, sous-titres
+  personnalisés et synchronisation 24p sur TV).
+- **Mise à jour en un clic dans l'application** : dès qu'une nouvelle version est publiée sur votre serveur, un bouton
+  **Mettre à jour** télécharge et installe la mise à jour directement sans rien désinstaller.
+- **Tout se fait à la télécommande sur la télé** : les flèches déplacent le repère, OK ouvre, Retour revient.
 - **Le mode léger** pour les petites box et les télés peu puissantes.
 - **L'écran de veille** : les affiches de la collection défilent quand personne ne touche à rien.
 
@@ -50,11 +61,14 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
 
 - **Le Journal** : les films que vous avez vus, avec la date et votre note ; il se remplit tout seul quand vous
   finissez un film, et vous suit sur tous vos appareils.
-- **Souhaits et demandes** : notez les films que vous aimeriez voir ; s'ils ne sont pas dans la collection, demandez-
-  les au propriétaire. Un bandeau « Nouveau » vous prévient quand ils arrivent.
+- **Souhaits et demandes** : notez les films et séries que vous aimeriez voir ; s'ils ne sont pas dans la collection,
+  demandez-les au propriétaire. Un bandeau « Nouveau » vous prévient quand ils arrivent, avec un bouton **Ouvrir**
+  direct dès que le film ou les premiers épisodes sont disponibles.
 
 ### À votre goût
 
+- **Profil et avatar personnalisé** : choisissez parmi 12 avatars cinéphiles Kino ou importez votre propre photo avec
+  recadrage interactif (les métadonnées personnelles de l'image sont effacées automatiquement).
 - **Quatre ambiances** : Palais (salle de cinéma classique), Console, Cabine (la cabine de projection) et
   Programme (le programme papier).
 - **Accessible** : utilisable au clavier et à la télécommande, contrastes soignés, animations réduites si l'appareil
@@ -85,14 +99,19 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
 
 ### Demandes et téléchargements (module facultatif)
 
-- **Demandes** : les membres demandent un film ou une série ; vous approuvez d'un clic, et Kino s'occupe du reste
-  (recherche, téléchargement, rangement au bon endroit, ajout à la collection).
+- **Demandes (films et séries multi-saisons)** : les membres demandent un film ou une série ; vous choisissez la
+  source proposée ou validez en un clic, et Kino s'occupe du reste (recherche, téléchargement, rangement au bon
+  endroit, ajout à la collection). Pour les séries : barre de pilules par saison avec les épisodes déjà sur disque,
+  bouton **« Tout rechercher »** espacé automatiquement pour éviter les blocages des sites, détection intelligente des
+  **packs multi-saisons / Intégrales** (avec exclusion saison par saison et zéro doublon), et mode **« Choisir épisode
+  par épisode »** pour les saisons en cours.
 - **Qualité voulue** : 720p, 1080p ou « 4K, sinon 1080p », et la taille maximale d'un film.
 - **Catégories** : ranger les arrivées dans des dossiers à part (mangas, documentaires…).
 - **Sources** : ajouter, essayer, désactiver ou retirer les sites de téléchargement, sans ouvrir d'autre programme.
-- **Téléchargements** : ce qui arrive, la progression, le temps restant ; mettre en pause, reprendre, retirer ; pour
-  chaque fichier, depuis quand il est partagé, ce qui a été envoyé et le ratio ; et combien de temps un film terminé
-  reste partagé.
+- **Téléchargements** : tableau de bord en direct (vitesse réception/envoi, espace disque libre, état VPN et bouton
+  **« Débit réduit (soirée) »**), filtres (*Tout*, *En cours*, *Bloqués*, *Partagés*), recherche, tri, regroupement
+  automatique des épisodes par série, actions globales (*Tout en pause*, *Tout reprendre*, *Arrêter les partages*),
+  actions unitaires (*Prioritaire*, *Relancer*, *Changer de source*, *Retirer*), et durée de partage configurable.
 - **Toujours à travers le VPN** : les téléchargements n'ont aucun accès à Internet si le VPN est coupé.
 
 ### Entretien

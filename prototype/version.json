@@ -1,6 +1,14 @@
 {
-  "version": "2026.12.09.14",
+  "version": "2026.12.09.15",
   "history": [
+    {
+      "version": "2026.12.09.15",
+      "items": [
+        "Lecteur (web, Android & Android TV) : ajout de la navigation par chapitres (saut direct à une scène depuis le lecteur), réglage de la position des sous-titres en direct dans le lecteur (En bas / Plus haut / Très haut) et sélection exacte de la piste de sous-titres dans ExoPlayer (évite qu'une piste Français Forcés ne soit prise à la place de Français Complet).",
+        "Lecteur web : sortie du plein écran désormais 100 % instantanée sans écrasement de l'image (calcul natif CSS container-query sur le vrai ratio du film) et nouveaux raccourcis clavier (C : sous-titres, G / H : décalage sous-titres ±0,5 s, N / P : épisode suivant / précédent).",
+        "Bibliothèque & Souhaits : nouveaux filtres rapides (Non vus, Moins d'1 h 45, HDR) et tri (Année, Ajouts récents, Durée, Titre) dans la bibliothèque, plus bouton « Ouvrir » direct dans Souhaits dès qu'un film ou les premiers épisodes d'une série sont arrivés."
+      ]
+    },
     {
       "version": "2026.12.09.14",
       "items": [

@@ -91,9 +91,10 @@ html.player-open body::after { visibility: hidden; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .46 0 0 0 0 .42 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* The picture */
+/* The picture: container-type: size lets .player-video keep its exact aspect ratio natively on Frame 0 (zero JS lag on fullscreen exit). */
 .player-stage {
   position: absolute; inset: 0; z-index: 1;
+  container-type: size;
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; overflow: hidden;
 }
@@ -102,7 +103,10 @@ html.player-open body::after { visibility: hidden; }
   transition: opacity 400ms var(--pl-ease-out);
 }
 .player-video {
-  position: relative; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+  position: relative; display: block; flex: none;
+  width: min(100cqw, calc(100cqh * var(--video-ar, 1.7777778)));
+  height: min(100cqh, calc(100cqw / var(--video-ar, 1.7777778)));
+  max-width: 100%; max-height: 100%;
   object-fit: contain; object-position: center; background: transparent;
   transition: opacity 400ms var(--pl-ease-out);
 }
@@ -227,6 +231,9 @@ html.player-open body::after { visibility: hidden; }
 .player-option--chip {
   flex: 1; justify-content: center; min-height: 36px; padding: 4px 8px;
   border: 1px solid rgb(var(--pl-fg-rgb) / .22); border-radius: 6px; font-size: var(--pl-small);
+}
+.player-option--chip[aria-checked='true'] {
+  background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-accent-fg);
 }
 
 /* ---------- Buttons ---------- */

@@ -330,6 +330,7 @@
 
   async function refresh(view) {
     const out = await R.downloads.list();
+    if (!view.isConnected) return;
     state.items = out.items || [];
     state.vpn = out.vpn;
     state.speedMode = out.speedMode ?? state.speedMode;

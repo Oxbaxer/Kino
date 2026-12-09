@@ -43,6 +43,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -69,6 +70,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout rootContainer;
     private WebView web;
     private NativePlayerController nativePlayer;
+    private CastManager castManager;
     private UpdateManager updater;
     private JSONObject deviceCaps;
     private Insets currentInsets = Insets.NONE;
@@ -96,6 +98,7 @@ public class MainActivity extends AppCompatActivity {
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         updater = new UpdateManager(this);
+        castManager = new CastManager(this, tvMode);
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(getColor(R.color.velvet));
         setContentView(rootContainer);
@@ -117,7 +120,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        nativePlayer = new NativePlayerController(this, new NativePlayerController.Listener() {
+        nativePlayer = new NativePlayerController(this, tvMode, new NativePlayerController.Listener() {
             @Override
             public void onEvent(JSONObject event) {
                 dispatchNativeEvent(event);
@@ -146,8 +149,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void handleBackNavigation() {
         if (nativePlayer != null && nativePlayer.isOpen()) {
-            lastPlayerClosedAtMs = SystemClock.uptimeMillis();
-            nativePlayer.close();
+            nativePlayer.handleBack();
             return;
         }
         if (SystemClock.uptimeMillis() - lastPlayerClosedAtMs < BACK_GUARD_AFTER_PLAYER_MS) return;
@@ -403,6 +405,50 @@ public class MainActivity extends AppCompatActivity {
                 showSetup(null, prefs.getString(KEY_URL, null));
             });
         }
+
+        @JavascriptInterface
+        public boolean isClassicCastAvailable() {
+            return castManager != null && castManager.isAvailable();
+        }
+
+        @JavascriptInterface
+        public String getCastDevices() {
+            return castManager != null ? castManager.getDevicesJson() : "[]";
+        }
+
+        @JavascriptInterface
+        public void showCastChoices(String jsonArray) {
+            runOnUiThread(() -> {
+                try {
+                    if (nativePlayer != null && nativePlayer.isOpen()) {
+                        nativePlayer.showCastChoices(new JSONArray(jsonArray));
+                    }
+                } catch (Exception ignored) { /* ignore */ }
+            });
+        }
+
+        @JavascriptInterface
+        public void startClassicCast(String jsonMedia) {
+            runOnUiThread(() -> {
+                try {
+                    if (castManager != null) castManager.startCast(new JSONObject(jsonMedia));
+                } catch (Exception ignored) { /* ignore */ }
+            });
+        }
+
+        @JavascriptInterface
+        public void controlClassicCast(String command) {
+            runOnUiThread(() -> {
+                if (castManager != null) castManager.control(command);
+            });
+        }
+
+        @JavascriptInterface
+        public void controlPlayer(String command, long seekMs) {
+            runOnUiThread(() -> {
+                if (nativePlayer != null && nativePlayer.isOpen()) nativePlayer.control(command, seekMs);
+            });
+        }
     }
 
     private void attachNativePlayer(JSONObject payload) {
@@ -477,6 +523,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         if (nativePlayer != null && nativePlayer.isOpen()) nativePlayer.pause();
+        if (castManager != null) castManager.onPause();
         if (web != null) { web.evaluateJavascript(JS_PAUSE, null); web.onPause(); }
         super.onPause();
     }
@@ -485,6 +532,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        if (castManager != null) castManager.onResume();
         if (updater != null) updater.onResume();
     }
 

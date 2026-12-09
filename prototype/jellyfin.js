@@ -63,8 +63,14 @@
   }
   const current = () => session;
 
+  function deviceName() {
+    if (window.KinoNative?.isTv?.()) return 'Kino TV';
+    if (window.KinoNative?.isNativePlayerAvailable?.()) return 'Kino Android';
+    return 'Navigateur';
+  }
+
   function authHeader(token) {
-    const parts = [`Client="${CLIENT}"`, 'Device="Navigateur"', `DeviceId="${deviceId()}"`, `Version="${VERSION}"`];
+    const parts = [`Client="${CLIENT}"`, `Device="${deviceName()}"`, `DeviceId="${deviceId()}"`, `Version="${VERSION}"`];
     if (token) parts.push(`Token="${token}"`);
     return `MediaBrowser ${parts.join(', ')}`;
   }
@@ -119,6 +125,7 @@
     }
     session = {
       url, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || 'Kino',
+      avatarTag: auth.User?.PrimaryImageTag || '',
       ...rights(auth.User.Policy),
     };
     writeJSON(SESSION_KEY, session);
@@ -144,9 +151,45 @@
   async function refreshMe() {
     if (!session) return null;
     const me = await request('/Users/Me');
-    session = { ...session, userName: me?.Name || session.userName, ...rights(me?.Policy) };
+    session = {
+      ...session,
+      userName: me?.Name || session.userName,
+      avatarTag: me?.PrimaryImageTag || '',
+      ...rights(me?.Policy),
+    };
     writeJSON(SESSION_KEY, session);
     return session;
+  }
+
+  /** Primary avatar URL for the signed-in user, or '' when none is set on the server. */
+  function userAvatarUrl(userId = session?.userId, tag = session?.avatarTag) {
+    if (!session || !userId || !tag) return '';
+    return `${session.url}/UserImage?userId=${encodeURIComponent(userId)}&tag=${encodeURIComponent(tag)}&maxWidth=256&quality=90`;
+  }
+
+  /** Uploads a metadata-stripped base64 image (image/jpeg or image/png) as the signed-in user's avatar. */
+  async function uploadUserAvatar(base64Data, contentType = 'image/jpeg') {
+    if (!session) throw new ServerError('Non connecté au serveur.', 'auth');
+    let res;
+    try {
+      res = await fetch(`${session.url}/UserImage?userId=${encodeURIComponent(session.userId)}`, {
+        method: 'POST',
+        headers: { Authorization: authHeader(session.token), 'Content-Type': contentType },
+        body: base64Data,
+      });
+    } catch {
+      throw new ServerError('Impossible de joindre le serveur pour enregistrer l’avatar.', 'network');
+    }
+    if (!res.ok) throw new ServerError(`Le serveur a refusé l’avatar (${res.status}).`, 'server');
+    await refreshMe().catch(() => {});
+  }
+
+  /** Removes the signed-in user's primary image on the server. */
+  async function deleteUserAvatar() {
+    if (!session) return;
+    await request(`/UserImage?userId=${encodeURIComponent(session.userId)}`, { method: 'DELETE' });
+    session = { ...session, avatarTag: '' };
+    writeJSON(SESSION_KEY, session);
   }
 
   /** Authorization header of the current session, for callers that build their own requests (admin). */
@@ -377,6 +420,7 @@
 
   window.KinoServer = {
     loadSession, current, normalizeUrl, signIn, signOut, refreshMe, authorization, loadLibrary, loadPerson, webUrl, blurhashColor,
+    userAvatarUrl, uploadUserAvatar, deleteUserAvatar,
     api, deviceId, requestAt,
   };
 })();

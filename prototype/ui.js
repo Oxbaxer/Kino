@@ -38,6 +38,13 @@
     return `<img class="brand-logo brand-logo--${size}" src="brand/kino-logo.png" alt="${alt}" width="555" height="200" decoding="async">`;
   }
 
+  function avatarButton(p, active) {
+    const imgUrl = window.KinoAvatars?.avatarUrl?.(p) || '';
+    const cls = `avatar${p.server ? ' avatar--server' : ''}${imgUrl ? ' avatar--image' : ''}`;
+    const inner = imgUrl ? `<img class="avatar-img" src="${esc(imgUrl)}" alt="" decoding="async">` : esc(p.name[0]);
+    return `<a class="${cls}" href="#/settings" style="background:${p.color}" aria-label="Profil et réglages (${esc(p.name)})"${active === 'settings' ? ' aria-current="page"' : ''}>${inner}</a>`;
+  }
+
   function topbar(active) {
     const p = S.profile();
     // A page the owner switched off (features.js) leaves the menu.
@@ -53,8 +60,7 @@
         ${downloadsLink(active)}
         ${S.isServer() && window.KinoServer.current()?.isAdmin
           ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
-        <a class="icon-btn" href="#/settings" aria-label="Réglages"${active === 'settings' ? ' aria-current="page"' : ''}>${ICONS.gear}</a>
-        <button class="avatar${p.server ? ' avatar--server' : ''}" type="button" data-action="profiles" style="background:${p.color}" aria-label="Profil ${esc(p.name)} : changer de profil">${esc(p.name[0])}</button>
+        ${avatarButton(p, active)}
       </div>
     </header>`;
   }

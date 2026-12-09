@@ -70,3 +70,38 @@ test('nativeQualities formats choices for 4K, respects admin maxWidth, and falls
   assert.equal(hd720.selectedMbit, 0);
   assert.equal(hd720.selectedShort, 'Auto');
 });
+
+test('nativeTheme returns Kino player dark-room palette for every theme and defaults to palais', () => {
+  assert.deepEqual(T.nativeTheme('palais'), { id: 'palais', accent: '#c9a24a', shade: '#100408' });
+  assert.deepEqual(T.nativeTheme('programme'), { id: 'programme', accent: '#9aa8db', shade: '#08090e' });
+  assert.deepEqual(T.nativeTheme('console'), { id: 'console', accent: '#f0a830', shade: '#04081a' });
+  assert.deepEqual(T.nativeTheme('cabine'), { id: 'cabine', accent: '#e04f3e', shade: '#0a0908' });
+  assert.deepEqual(T.nativeTheme('unknown'), { id: 'palais', accent: '#c9a24a', shade: '#100408' });
+});
+
+test('nativeEyebrow formats series episodes (object or number) without [object Object] and formats films cleanly', () => {
+  // Series episode from series.js toPlayable (episode is an object, original already formatted)
+  assert.equal(
+    T.nativeEyebrow({ title: 'Pilote', original: '9-1-1 · S1 É1', episode: { id: 'e1', season: 1, number: 1 } }),
+    '9-1-1 · S1 É1',
+  );
+  // Series episode with object episode and no original
+  assert.equal(
+    T.nativeEyebrow({ title: 'Épisode 5', seriesTitle: '9-1-1', episode: { id: 'e5', season: 2, number: 5 } }),
+    '9-1-1 · S2 · É5',
+  );
+  // Series episode from Cast+ with numeric season & episode
+  assert.equal(
+    T.nativeEyebrow({ title: 'Épisode 4', seriesTitle: 'Bluey', season: 1, episode: 4 }),
+    'Bluey · S1 · É4',
+  );
+  // Regular movie
+  assert.equal(
+    T.nativeEyebrow({ title: 'Le Phare', original: 'The Lighthouse', year: 2019 }),
+    'The Lighthouse · 2019',
+  );
+  assert.equal(
+    T.nativeEyebrow({ title: 'Dune', original: 'Dune', year: 2021 }),
+    '2021',
+  );
+});

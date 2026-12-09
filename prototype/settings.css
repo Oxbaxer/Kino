@@ -29,3 +29,52 @@
   .settings-nav-btn { width: 100%; text-align: left; white-space: normal; border-color: transparent; background: none; border-radius: 8px; }
   .settings-nav-btn[aria-current='true'] { color: var(--accent); background: var(--surface); border-color: var(--line); }
 }
+
+/* Profile & avatar picker (avatars.js) */
+.avatar-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.avatar-preview {
+  width: 84px; height: 84px; border-radius: 50%; overflow: hidden; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-size: 38px; color: #fff;
+  box-shadow: 0 0 0 2px var(--line);
+}
+.avatar-hero-info { flex: 1; min-width: min(240px, 100%); }
+.avatar-name { margin: 0 0 10px; font-size: 18px; }
+.avatar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.avatar-note { margin: 10px 0 0; }
+.avatar-status { margin: 8px 0 0; color: var(--accent); font-weight: 600; }
+.avatar-status--err { color: #e87c6f; }
+.avatar-gallery {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 12px; max-width: 560px;
+}
+.avatar-pick {
+  aspect-ratio: 1; padding: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
+  border: 2px solid var(--line); background: var(--surface);
+  transition: transform .18s var(--ease), border-color .18s;
+}
+.avatar-pick:hover { border-color: var(--fg); transform: scale(1.05); }
+.avatar-pick[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.avatar-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Interactive circular avatar cropper dialog */
+.dlg-crop { width: min(400px, calc(100vw - 32px)); }
+.avatar-crop-body { gap: 14px; }
+.avatar-crop-stage {
+  position: relative; width: min(260px, 100%); aspect-ratio: 1; margin: 4px auto;
+  border-radius: 12px; overflow: hidden; background: #141210;
+  border: 1px solid var(--line); user-select: none;
+}
+.avatar-crop-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.avatar-crop-canvas:active { cursor: grabbing; }
+.avatar-crop-mask {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at center, transparent 48.5%, rgba(0, 0, 0, .58) 49.2%);
+}
+.avatar-crop-mask::after {
+  content: ''; position: absolute; inset: 1.5%; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.avatar-crop-zoom {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
+}
+.avatar-crop-zoom input[type='range'] { width: 100%; accent-color: var(--accent); cursor: pointer; }

@@ -11,14 +11,17 @@
   const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ICON_LEFT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M6 1L1 6l5 5M1 6h22"/></svg>';
   const ICON_RIGHT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M18 1l5 5-5 5M23 6H1"/></svg>';
-  const SPRING = 5.2;          // settle speed of the shelf
-  const SPRING_DRAG = 18;      // while the user drags
+  const SPRING = 6.2;          // settle speed of the shelf
+  const SPRING_DRAG = 28;      // while the user drags (wheel/mouse)
   const DRAG_START = 5;        // px before a press becomes a drag
   const WHEEL_SNAP_MS = 160;   // snap to a title after the wheel stops
   const MIN_LOOP = 4;          // fewer titles than this: no infinite loop
-  const SPRING_LIGHT = 14;     // light mode: a short glide, fewer frames to draw
+  const SPRING_LIGHT = 8.5;    // light mode: silky glide without dragging on
   const SETTLE = 1e-4;         // distance at which the shelf snaps to its target
-  const SETTLE_LIGHT = 0.01;   // light mode: snap sooner (a hundredth of a spine, invisible)
+  const SETTLE_LIGHT = 0.002;  // light mode: smooth settle without visible snap
+  const FLICK_MIN_VEL = 1.2;   // slots/s below which a drag just snaps to the nearest box
+  const FLICK_GAIN = 0.28;     // momentum projection factor (seconds)
+  const FLICK_MAX_STEPS = 12;  // cap on how far a single swipe can fly
 
   // Light mode (light-mode.js): read at each frame so a change in the settings applies at once.
   const isLight = () => document.documentElement.dataset.light === 'on';
@@ -105,6 +108,18 @@
   }
 
   /**
+   * Projects a touch swipe release forward using the finger's velocity (slots/sec), capped cleanly
+   * so quick flicks glide naturally while slow drags snap to the nearest title (pure, tested).
+   */
+  function flickTarget(position, velocity, { maxSteps = FLICK_MAX_STEPS } = {}) {
+    const pos = Number(position) || 0;
+    const vel = Number(velocity) || 0;
+    if (Math.abs(vel) < FLICK_MIN_VEL) return Math.round(pos);
+    const delta = Math.max(-maxSteps, Math.min(maxSteps, vel * FLICK_GAIN));
+    return Math.round(pos + delta);
+  }
+
+  /**
    * Mounts a shelf in `el`.
    * @param {HTMLElement} el
    * @param {Array<object>} items titles, in shelf order
@@ -160,9 +175,12 @@
     const stage = el.querySelector('.shelf-stage');
     const lift = new Float32Array(N);
     const capMask = el.querySelector('.cap-mask');
-    // Built boxes: box number -> { v, tape, sp, cv }; boxes that left the window wait in `spare`.
+    // Built boxes: box number -> { v, itemIndex, tape, spShadeEl, cvShadeEl, z, vis, spShade, cvShade }
     const slots = new Map();
     const spare = [];
+    let lastCenter = Number.NaN;
+    let activePairs = [];
+    let hasLifts = false;
 
     floor.style.cssText = mode === 'arc'
       ? `top:${height / 2 + m.H * 0.4}px;width:min(96vw,${m.H * 3.6}px);height:${m.H * 0.28}px`
@@ -180,18 +198,20 @@
 
     // ---- Caption: lines slide through a mask in the direction of travel ----
     function swapCaption(item, dir) {
+      const old = [...capMask.children].filter((c) => !c.dataset.leaving);
       const node = document.createElement('div');
       node.className = 'cap-item';
       node.innerHTML = (opts.caption || defaultCaption)(item);
+      if (REDUCE || isLight() || active === -1 || dragging) {
+        capMask.replaceChildren(node);
+        return;
+      }
       capMask.appendChild(node);
-      const old = [...capMask.children].filter((c) => c !== node && !c.dataset.leaving);
-      if (REDUCE || isLight() || active === -1) { old.forEach((c) => c.remove()); return; }
-      const timing = { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+      const timing = { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
       node.animate([{ transform: `translateY(${dir * 105}%)` }, { transform: 'translateY(0)' }], timing);
       old.forEach((c) => {
         c.dataset.leaving = '1';
-        const from = getComputedStyle(c).transform;
-        c.animate([{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: `translateY(${-dir * 105}%)` }], timing)
+        c.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-dir * 105}%)` }], timing)
           .onfinish = () => c.remove();
       });
     }
@@ -211,11 +231,18 @@
       const calm = REDUCE || light;
       const k = REDUCE ? 1000 : dragging ? SPRING_DRAG : light ? SPRING_LIGHT : SPRING;
       let moving = false;
-      if (Math.abs(T - s) < (light ? SETTLE_LIGHT : SETTLE)) s = T;
-      else { s += (T - s) * approach(k, dt); moving = true; }
+      if (dragging) {
+        if (s !== T) { s = T; moving = true; }
+      } else if (Math.abs(T - s) < (light ? SETTLE_LIGHT : SETTLE)) {
+        if (s !== T) { s = T; moving = true; }
+      } else {
+        s += (T - s) * approach(k, dt);
+        moving = true;
+      }
       if (loop && (s > 2 * N || s < -N)) {           // keep numbers small; shifting by N changes nothing visible
         const shift = Math.floor(s / N) * N;
         s -= shift; T -= shift;
+        lastCenter = Number.NaN;
       }
 
       const now = activeItem();
@@ -226,40 +253,58 @@
         if (opts.onChange) opts.onChange(now);
       }
 
-      // Tilt the open cover towards the pointer
+      // Tilt the open cover towards the pointer (desktop mouse only)
       const settled = Math.abs(T - s) < 0.3;
       let tx = 0;
       let ty = 0;
-      if (pointer) {
+      if (pointer && !calm) {
         const onCover = settled && Math.abs(pointer.x) < 0.55 * m.d && Math.abs(pointer.y) < 0.55 * m.H;
         ty = onCover ? (pointer.x / (0.55 * m.d)) * 9 : (pointer.x / m.W) * 5;
         tx = onCover ? -(pointer.y / (m.H / 2)) * 6 : 0;
       }
-      if (calm) { tx = 0; ty = 0; }
       const kt = approach(7, dt);
       if (Math.abs(tx - tiltX) > 0.01 || Math.abs(ty - tiltY) > 0.01) {
         tiltX += (tx - tiltX) * kt; tiltY += (ty - tiltY) * kt; moving = true;
       }
 
-      const kl = calm ? 1 : approach(12, dt);
-      for (let v = 0; v < N; v++) {
-        const target = v === hover && Math.abs(rel(v)) > 0.5 ? 1 : 0;
-        if (Math.abs(target - lift[v]) > 0.002) { lift[v] += (target - lift[v]) * kl; moving = true; }
+      if (!calm && (hover >= 0 || hasLifts)) {
+        const kl = approach(12, dt);
+        let anyLift = false;
+        for (let i = 0; i < activePairs.length; i++) {
+          const v = activePairs[i][0];
+          const target = v === hover && Math.abs(rel(v)) > 0.5 ? 1 : 0;
+          if (Math.abs(target - lift[v]) > 0.002) {
+            lift[v] += (target - lift[v]) * kl;
+            moving = true;
+            anyLift = true;
+          } else {
+            lift[v] = target;
+            if (target > 0) anyLift = true;
+          }
+        }
+        hasLifts = anyLift;
       }
 
       if (!moving && !dirty) return false;
       dirty = false;
       layout();
-      return true;
+      return moving;
     }
 
     // ---- Building boxes (only those near the centre exist) ----
     function makeSlot() {
       const tape = document.createElement('div');
       tape.setAttribute('aria-hidden', 'true');
-      const slot = { v: -1, tape, sp: null, cv: null };
-      tape.addEventListener('pointerenter', () => { hover = slot.v; startLoop(); });
-      tape.addEventListener('pointerleave', () => { if (hover === slot.v) hover = -1; startLoop(); });
+      const slot = { v: -1, itemIndex: -1, tape, spShadeEl: null, cvShadeEl: null, z: -99999, vis: true, spShade: -1, cvShade: -1 };
+      tape.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse' || REDUCE || isLight()) return;
+        hover = slot.v;
+        hasLifts = true;
+        startLoop();
+      });
+      tape.addEventListener('pointerleave', () => {
+        if (hover === slot.v) { hover = -1; startLoop(); }
+      });
       tape.addEventListener('click', () => {
         if (suppressClick) return;
         const r = rel(slot.v);
@@ -271,74 +316,102 @@
     }
 
     function fill(slot, v) {
-      const it = items[v % n];
-      const d = opts.directors[it.dir];
+      const idx = v % n;
       slot.v = v;
-      slot.tape.className = `tape${it.owned ? '' : ' is-missing'}`;
       slot.tape.dataset.v = String(v);
-      slot.tape.innerHTML = `<div class="face sp">${spineHTML(it, d)}</div><div class="face cv">${coverHTML(it, d)}</div>`;
-      slot.sp = slot.tape.firstElementChild;
-      slot.cv = slot.tape.lastElementChild;
+      if (slot.itemIndex === idx) return; // Same film recycled: keep existing DOM & decoded image!
+      const it = items[idx];
+      const d = opts.directors[it.dir];
+      slot.itemIndex = idx;
+      slot.tape.className = `tape${it.owned ? '' : ' is-missing'}`;
+      slot.tape.innerHTML = `<div class="face sp">${spineHTML(it, d)}<div class="face-shade"></div></div>`
+        + `<div class="face cv">${coverHTML(it, d)}<div class="face-shade"></div></div>`;
+      slot.spShadeEl = slot.tape.firstElementChild.lastElementChild;
+      slot.cvShadeEl = slot.tape.lastElementChild.lastElementChild;
+      slot.spShade = -1;
+      slot.cvShade = -1;
     }
 
     function slotFor(v) {
       let slot = slots.get(v);
       if (slot) return slot;
-      const i = spare.findIndex((x) => x.v === v);   // the same box came back: nothing to rebuild
+      const idx = v % n;
+      let i = spare.findIndex((x) => x.v === v);
+      if (i < 0) i = spare.findIndex((x) => x.itemIndex === idx);
       slot = i >= 0 ? spare.splice(i, 1)[0] : spare.pop() || makeSlot();
-      if (slot.v !== v) fill(slot, v);
-      slot.tape.style.display = '';
+      fill(slot, v);
       slots.set(v, slot);
       return slot;
     }
 
     function syncSlots() {
+      const center = Math.round(s);
+      if (center === lastCenter && activePairs.length) return activePairs;
+      lastCenter = center;
       const want = visibleSlots(s, perSide, N, loop);
       const keep = new Set(want);
       for (const [v, slot] of slots) {
         if (keep.has(v)) continue;
         slots.delete(v);
-        slot.tape.style.display = 'none';
+        if (slot.vis) { slot.tape.style.visibility = 'hidden'; slot.vis = false; }
         spare.push(slot);
       }
-      return want.map((v) => [v, slotFor(v)]);
+      activePairs = want.map((v) => [v, slotFor(v)]);
+      return activePairs;
     }
 
     function layout() {
-      for (const [v, slot] of syncSlots()) {
+      const pairs = syncSlots();
+      for (let i = 0; i < pairs.length; i++) {
+        const v = pairs[i][0];
+        const slot = pairs[i][1];
         const r = rel(v);
         const o = smoothstep(Math.max(0, 1 - Math.abs(r)));
         const u = r * (m.ws + m.gap) + (m.d - m.ws + 1.6 * m.gap) * gapStep(r);
-        const { tape, sp, cv } = slot;
+        const { tape } = slot;
         let transform;
         let z;
+        let zInt;
         let spShade;
         let cvShade;
         if (arc) {
-          if (Math.abs(u) > m.U * 1.95) { tape.style.visibility = 'hidden'; continue; }
+          if (Math.abs(u) > m.U * 1.95) {
+            if (slot.vis) { tape.style.visibility = 'hidden'; slot.vis = false; }
+            continue;
+          }
           const sc = arc.scale(u);
           const kk = 1 / sc;
           z = m.P * (1 - kk) + o * m.H * 0.1;
           const x = arc.screenX(u) * kk;
           const y = (m.H * 0.5 * (1 - sc) * 0.42 + o * m.H * 0.012 - lift[v] * m.H * 0.05) * kk;
           const ry = Math.sign(u) * Math.min(1, Math.abs(u) / m.U) * 26 * (1 - o) - 90 * o + tiltY * o;
-          transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${tiltX * o}deg) rotateY(${ry}deg)`;
+          transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px) rotateX(${(tiltX * o).toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
           spShade = Math.min(0.6, o * 0.55 + (1 - sc) * 0.32);
           cvShade = (1 - o) * 0.82;
-          tape.style.zIndex = String(Math.round(3000 + z));
+          zInt = Math.round(3000 + z);
         } else {
-          if (Math.abs(u) > m.W / 2 + 1.5 * m.d) { tape.style.visibility = 'hidden'; continue; }
+          if (Math.abs(u) > m.W / 2 + 1.5 * m.d) {
+            if (slot.vis) { tape.style.visibility = 'hidden'; slot.vis = false; }
+            continue;
+          }
           z = o * 0.2 * m.H;
           const y = -o * 0.025 * m.H - lift[v] * 0.045 * m.H;
-          transform = `translate3d(${u}px,${y}px,${z}px) rotateZ(${-4.5 * o}deg) rotateX(${tiltX * o}deg) rotateY(${-90 * o + tiltY * o}deg)`;
+          transform = `translate3d(${u.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px) rotateZ(${(-4.5 * o).toFixed(2)}deg) rotateX(${(tiltX * o).toFixed(2)}deg) rotateY(${(-90 * o + tiltY * o).toFixed(2)}deg)`;
           spShade = o * 0.55;
           cvShade = (1 - o) * 0.5;
-          tape.style.zIndex = String(Math.round(100 - Math.abs(r) * 4));
+          zInt = Math.round(100 - Math.abs(r) * 4);
         }
-        tape.style.visibility = '';
+        if (!slot.vis) { tape.style.visibility = ''; slot.vis = true; }
+        if (slot.z !== zInt) { tape.style.zIndex = String(zInt); slot.z = zInt; }
         tape.style.transform = transform;
-        sp.style.setProperty('--shade', spShade.toFixed(3));
-        cv.style.setProperty('--shade', cvShade.toFixed(3));
+        if (Math.abs(slot.spShade - spShade) >= 0.015) {
+          slot.spShade = spShade;
+          slot.spShadeEl.style.opacity = spShade < 0.01 ? '0' : spShade.toFixed(2);
+        }
+        if (Math.abs(slot.cvShade - cvShade) >= 0.015) {
+          slot.cvShade = cvShade;
+          slot.cvShadeEl.style.opacity = cvShade < 0.01 ? '0' : cvShade.toFixed(2);
+        }
       }
     }
 
@@ -386,8 +459,12 @@
       if (e.button !== 0) return;
       const x0 = e.clientX;
       const y0 = e.clientY;
-      const t0 = T;
+      const t0 = s;
+      const stepPx = m.ws + m.gap;
       let vertical = false;
+      let lastX = x0;
+      let lastTs = performance.now();
+      let vel = 0; // smoothed slots/sec
       const move = (ev) => {
         if (vertical) return;
         const dx = ev.clientX - x0;
@@ -396,7 +473,17 @@
           if (Math.abs(dy) > DRAG_START && Math.abs(dy) > Math.abs(dx)) { vertical = true; return; }
           if (Math.abs(dx) > DRAG_START) dragging = true;
         }
-        if (dragging) setTarget(t0 - dx / (m.ws + m.gap));
+        if (dragging) {
+          const nowTs = performance.now();
+          const dtSec = (nowTs - lastTs) / 1000;
+          if (dtSec > 0.002) {
+            const instVel = -(ev.clientX - lastX) / stepPx / dtSec;
+            vel = vel * 0.65 + instVel * 0.35;
+            lastX = ev.clientX;
+            lastTs = nowTs;
+          }
+          setTarget(t0 - dx / stepPx);
+        }
       };
       const up = () => {
         window.removeEventListener('pointermove', move);
@@ -406,7 +493,10 @@
         dragging = false;
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 0);
-        setTarget(Math.round(T));
+        // Decay stale velocity if finger paused before lifting.
+        const idleMs = performance.now() - lastTs;
+        const releaseVel = idleMs > 90 ? 0 : vel;
+        setTarget(flickTarget(T, releaseVel));
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
@@ -430,5 +520,5 @@
     return { focus: () => viewport.focus(), goTo, viewport };
   }
 
-  window.KinoShelf = { mountShelf, visibleSlots };
+  window.KinoShelf = { mountShelf, visibleSlots, flickTarget };
 })();

@@ -21,10 +21,13 @@
       ${UI.logo('big')}
       <h1 class="display">Qui regarde ?</h1>
       <div class="profile-list">
-        ${S.PROFILES.map((p) => `<button class="profile-btn" type="button" data-profile="${p.id}">
-          <span class="profile-face" style="background:${p.color}" aria-hidden="true">${esc(p.name[0])}${p.kids ? '<span class="profile-tag">TP</span>' : ''}</span>
+        ${S.PROFILES.map((p) => {
+          const img = window.KinoAvatars?.localUrl?.(p.id) || '';
+          return `<button class="profile-btn" type="button" data-profile="${p.id}">
+          <span class="profile-face${img ? ' avatar--image' : ''}" style="background:${p.color}" aria-hidden="true">${img ? `<img class="avatar-img" src="${esc(img)}" alt="" decoding="async">` : esc(p.name[0])}${p.kids ? '<span class="profile-tag">TP</span>' : ''}</span>
           <span class="profile-name">${esc(p.name)}</span>
-        </button>`).join('')}
+        </button>`;
+        }).join('')}
       </div>
       <p class="muted">Le profil Enfants n'affiche que les titres tous publics.</p>
       <p class="demo-note">Ces profils et ces titres sont une démonstration.
@@ -344,12 +347,13 @@
         <span class="small">${esc(t.desc)}</span>
       </button>`).join('');
     UI.page('settings', `<div class="page settings">
-      <header class="page-head"><h1 class="display">Réglages</h1></header>
+      <header class="page-head"><h1 class="display">Profil et réglages</h1></header>
       <div class="settings-search"><input id="settings-search" type="search" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off"></div>
       <div class="settings-layout">
       <nav id="settings-nav" class="settings-nav" aria-label="Sections des réglages"></nav>
       <div id="settings-content" class="settings-content">
       <p id="settings-empty" class="muted" role="status" hidden>Aucun réglage ne correspond.</p>
+      <div id="settings-profile-slot"></div>
       <section class="section" aria-labelledby="home-set">
         <div class="section-head"><h2 id="home-set">Écran d'accueil</h2></div>
         <p class="muted">Choisis les catégories affichées et leur ordre. La première étagère s'affiche en grand, en arc.</p>
@@ -388,6 +392,7 @@
       </div>
     </div>`);
     S.setAmbient(null);
+    window.KinoAvatars?.mountSettings(document.getElementById('settings-profile-slot'));
     mountSettingsExtras(document.getElementById('settings-extras'));
     mountSettingsNav();
     if (!window.KinoNative?.isNativePlayerAvailable?.() && S.isServer()) {

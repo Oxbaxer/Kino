@@ -1297,12 +1297,21 @@
       }
       const session = window.KinoServer?.current?.();
       const qualityMenu = T.nativeQualities(info.sourceWidth, PB.allowedWidth?.() || 0, quality);
+      const director = S.dirById?.[film.dir]?.name || '';
+      const eyebrow = T.nativeEyebrow(film);
+      const byline = film.episode
+        ? (film.year ? String(film.year) : '')
+        : (director ? `Un film de ${director}` : '');
+      const theme = T.nativeTheme(document.documentElement?.dataset?.kinoTheme);
       nativeState = { film, info, next, prev, opener, profile, started: false, startAt: at, audioIndex: audio?.index ?? -1, subIndex: sub?.index ?? -1, quality };
       const payload = {
         url: info.url,
         mimeType: info.mimeType || '',
         title: film.title || '',
-        subtitle: film.episode ? `${film.seriesTitle || ''} · S${film.season || 1} É${film.episode}` : String(film.year || ''),
+        subtitle: eyebrow,
+        eyebrow,
+        byline,
+        theme,
         startMs: Math.round(at * 1000),
         audioLang: audio?.lang || '',
         subLang: sub?.lang || '',
@@ -1387,6 +1396,101 @@
       const nextEp = nativeState.next;
       finishNativeSession(durSec || posSec, durSec, { ended: true, stay: Boolean(nextEp?.open) });
       nextEp?.open?.();
+    } else if (ev.type === 'open-cast') {
+      const CP = window.KinoCastPlus;
+      Promise.resolve(CP?.listTargets ? CP.listTargets() : []).then((plusTargets) => {
+        if (!nativeState) return;
+        let classic = [];
+        try { classic = JSON.parse(window.KinoNative?.getCastDevices?.() || '[]'); } catch { classic = []; }
+        const choices = [];
+        if (plusTargets.length) {
+          plusTargets.forEach((t) => {
+            choices.push({
+              kind: 'cast-plus',
+              id: t.sessionId,
+              name: t.name,
+              label: `Cast+ · ${t.name} (qualité originale)`,
+            });
+          });
+        } else {
+          choices.push({
+            kind: 'info',
+            id: '',
+            name: '',
+            label: 'Cast+ · Ouvre Kino sur ta TV pour diffuser en qualité originale',
+          });
+        }
+        if (classic.length) {
+          classic.forEach((c) => {
+            choices.push({
+              kind: 'cast-classic',
+              id: c.id,
+              name: c.name,
+              label: `Cast classique · ${c.name}`,
+            });
+          });
+        } else if (window.KinoNative?.isClassicCastAvailable?.()) {
+          choices.push({
+            kind: 'info',
+            id: '',
+            name: '',
+            label: 'Cast classique · Aucun Chromecast détecté sur ce Wi-Fi',
+          });
+        }
+        window.KinoNative?.showCastChoices?.(JSON.stringify(choices));
+      });
+    } else if (ev.type === 'cast-plus') {
+      const { film, audioIndex, subIndex } = nativeState;
+      const sessionId = String(ev.id || '');
+      const targetName = String(ev.name || 'Kino TV');
+      if (!sessionId || !window.KinoCastPlus) return;
+      finishNativeSession(posSec, durSec);
+      window.KinoNative?.stop?.();
+      window.KinoCastPlus.sendPlay(sessionId, {
+        itemId: film.id,
+        startTicks: posTicks,
+        audioIndex: audioIndex >= 0 ? audioIndex : undefined,
+        subtitleIndex: subIndex,
+      }).then(() => {
+        window.KinoCastPlus.showRemoteBar({
+          targetName: `Cast+ · ${targetName}`,
+          title: film.title || 'Lecture',
+          image: film.poster || '',
+          onToggle: (pause) => window.KinoCastPlus.sendCommand(sessionId, pause ? 'Pause' : 'Unpause').catch(noop),
+          onStop: () => window.KinoCastPlus.sendCommand(sessionId, 'Stop').catch(noop),
+        });
+      }).catch(noop);
+    } else if (ev.type === 'cast-classic') {
+      const { film, audioIndex, subIndex } = nativeState;
+      const routeId = String(ev.id || '');
+      const targetName = String(ev.name || 'Chromecast');
+      if (!routeId || !window.KinoNative?.startClassicCast) return;
+      finishNativeSession(posSec, durSec);
+      window.KinoNative.stop();
+      PB.getPlaybackInfo(film.id, {
+        startTicks: posTicks,
+        audioIndex: audioIndex >= 0 ? audioIndex : undefined,
+        subtitleIndex: subIndex,
+        profile: 'cast',
+      }).then((info) => {
+        const media = {
+          routeId,
+          url: info.url,
+          mimeType: info.mimeType || 'video/mp4',
+          title: film.title || '',
+          subtitle: T.nativeEyebrow(film),
+          image: film.poster || '',
+          startMs: Math.round(posSec * 1000),
+        };
+        window.KinoNative.startClassicCast(JSON.stringify(media));
+        window.KinoCastPlus?.showRemoteBar?.({
+          targetName: `Cast · ${targetName}`,
+          title: film.title || 'Lecture',
+          image: film.poster || '',
+          onToggle: (pause) => window.KinoNative?.controlClassicCast?.(pause ? 'pause' : 'play'),
+          onStop: () => window.KinoNative?.controlClassicCast?.('stop'),
+        });
+      }).catch(noop);
     } else if (ev.type === 'closed') {
       finishNativeSession(posSec, durSec);
     }

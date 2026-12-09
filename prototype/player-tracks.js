@@ -62,6 +62,40 @@
   }
 
   /**
+   * Player-only dark-room colour tokens matching docs/design/player-visual.md (always dark,
+   * tinted by the active Kino theme so the Android/TV ExoPlayer matches the web player).
+   */
+  const NATIVE_THEMES = Object.freeze({
+    palais: Object.freeze({ id: 'palais', accent: '#c9a24a', shade: '#100408' }),
+    programme: Object.freeze({ id: 'programme', accent: '#9aa8db', shade: '#08090e' }),
+    console: Object.freeze({ id: 'console', accent: '#f0a830', shade: '#04081a' }),
+    cabine: Object.freeze({ id: 'cabine', accent: '#e04f3e', shade: '#0a0908' }),
+  });
+
+  function nativeTheme(themeId) {
+    return NATIVE_THEMES[String(themeId || '').toLowerCase()] || NATIVE_THEMES.palais;
+  }
+
+  /**
+   * Formats the top-left eyebrow line for the native ExoPlayer & Cast title card.
+   * Handles both series.js episodes (`film.episode` is an object `{ season, number }`)
+   * and Cast+ episodes (`film.episode` is a number), as well as regular movies.
+   */
+  function nativeEyebrow(film) {
+    if (!film) return '';
+    if (film.episode) {
+      if (film.original) return String(film.original);
+      const ep = film.episode;
+      const isObj = typeof ep === 'object';
+      const epNum = isObj ? ep.number : ep;
+      const season = (isObj ? ep.season : film.season) ?? 1;
+      const code = epNum != null ? `S${season} · É${epNum}` : '';
+      return [film.seriesTitle || '', code].filter(Boolean).join(' · ');
+    }
+    return [film.original && film.original !== film.title ? film.original : '', film.year || ''].filter(Boolean).join(' · ');
+  }
+
+  /**
    * Formats the quality choices for the Android / Android TV native player dialog, and resolves
    * which option is active (falling back to Auto when the remembered choice is above this film).
    * @param {number} sourceWidth @param {number} [maxWidth] @param {number} [selectedMbit]
@@ -179,6 +213,6 @@
   }
 
   window.KinoPlayerTracks = {
-    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, nativeTheme, nativeEyebrow, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
   };
 })();

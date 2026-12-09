@@ -3,23 +3,15 @@ package app.kino.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.Insets;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -47,12 +39,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Native Media3 ExoPlayer overlay for both Android TV (D-pad remote) and Android phones/tablets (touch).
+ * Native Media3 ExoPlayer controller wrapped in Kino's custom cinema chrome (KinoPlayerChrome).
  * - Decodes MKV / MP4 / HLS with hardware acceleration and seamless 24p frame-rate matching.
  * - Detects undecodable audio tracks on the first frame (emitting "no-audio" so Kino automatically
  *   switches to an AAC audio stream instead of playing silent video).
- * - Offers a clean French "Pistes" picker for all Jellyfin audio & subtitle tracks (both Direct Play
- *   and server-remuxed HLS streams).
+ * - Renders Kino's dark-room cinema overlay and custom Qualité / Pistes sheets for touch & TV D-pad.
  */
 @SuppressLint("UnsafeOptInUsageError")
 final class NativePlayerController {
@@ -63,18 +54,21 @@ final class NativePlayerController {
     }
 
     private static final long PROGRESS_EVERY_MS = 5_000L;
+    private static final long UI_TICK_MS = 500L;
     private static final long SEEK_STEP_MS = 10_000L;
+    private static final int DEFAULT_ACCENT = Color.rgb(201, 162, 74);  // Palais brass #c9a24a
+    private static final int DEFAULT_SHADE = Color.rgb(16, 4, 8);       // Palais velvet #100408
 
     private final Activity activity;
+    private final boolean tvMode;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private FrameLayout overlay;
     private PlayerView playerView;
+    private KinoPlayerChrome chrome;
     private ExoPlayer player;
     private Player.Listener playerListener;
-    private LinearLayout topBar;
-    private AlertDialog activeDialog;
     private Insets safeInsets = Insets.NONE;
     private boolean open;
     private int sessionSeq;
@@ -84,7 +78,6 @@ final class NativePlayerController {
     private long lastKnownPosMs;
     private long lastKnownDurMs;
 
-    // Server track & quality lists passed by player.js for the "Qualité" and "Pistes" switchers.
     private JSONArray serverAudioTracks = new JSONArray();
     private JSONArray serverSubTracks = new JSONArray();
     private JSONArray serverQualities = new JSONArray();
@@ -103,8 +96,20 @@ final class NativePlayerController {
         }
     };
 
-    NativePlayerController(Activity activity, Listener listener) {
+    private final Runnable uiTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!open || player == null || chrome == null) return;
+            updateSnapshot();
+            long buf = Math.max(0L, player.getBufferedPosition());
+            chrome.updateProgress(lastKnownPosMs, lastKnownDurMs, buf);
+            main.postDelayed(this, UI_TICK_MS);
+        }
+    };
+
+    NativePlayerController(Activity activity, boolean tvMode, Listener listener) {
         this.activity = activity;
+        this.tvMode = tvMode;
         this.listener = listener;
     }
 
@@ -118,7 +123,15 @@ final class NativePlayerController {
 
     void setSafeInsets(Insets insets) {
         safeInsets = insets != null ? insets : Insets.NONE;
-        applyTopBarPadding();
+        if (chrome != null) chrome.setSafeInsets(safeInsets);
+    }
+
+    /** Closes an open Qualité/Pistes sheet first; otherwise exits playback cleanly. */
+    boolean handleBack() {
+        if (!open) return false;
+        if (chrome != null && chrome.dismissSheet(true)) return true;
+        close();
+        return true;
     }
 
     void open(JSONObject payload, String userAgent) {
@@ -134,13 +147,18 @@ final class NativePlayerController {
         String url = payload.optString("url", "");
         String mimeType = payload.optString("mimeType", "");
         String title = payload.optString("title", "");
-        String subtitle = payload.optString("subtitle", "");
+        String eyebrow = payload.optString("eyebrow", payload.optString("subtitle", ""));
+        String byline = payload.optString("byline", "");
         String audioLang = payload.optString("audioLang", "");
         String subLang = payload.optString("subLang", "");
         boolean subDisabled = payload.optBoolean("subDisabled", false);
         boolean hasNext = payload.optBoolean("hasNext", false);
         boolean hasPrev = payload.optBoolean("hasPrev", false);
         boolean expectAudio = payload.optBoolean("expectAudio", true);
+
+        JSONObject themeObj = payload.optJSONObject("theme");
+        int accent = KinoPlayerChrome.parseColorOr(themeObj != null ? themeObj.optString("accent", "") : "", DEFAULT_ACCENT);
+        int shade = KinoPlayerChrome.parseColorOr(themeObj != null ? themeObj.optString("shade", "") : "", DEFAULT_SHADE);
 
         serverAudioTracks = payload.optJSONArray("audioTracks") != null ? payload.optJSONArray("audioTracks") : new JSONArray();
         serverSubTracks = payload.optJSONArray("allSubtitles") != null ? payload.optJSONArray("allSubtitles") : new JSONArray();
@@ -232,8 +250,6 @@ final class NativePlayerController {
                 boolean hasAnyAudio = tracks.containsType(C.TRACK_TYPE_AUDIO);
                 boolean hasSupportedAudio = tracks.isTypeSupported(C.TRACK_TYPE_AUDIO);
                 if (hasAnyAudio && !hasSupportedAudio) {
-                    // The file carries audio (e.g. EAC3/AC3/DTS/TrueHD) that this device cannot decode:
-                    // ask Kino to switch immediately to an AAC audio stream instead of playing silent video.
                     audioChecked = true;
                     closeFromPlayerCallback("no-audio", null);
                 } else if (hasSupportedAudio) {
@@ -245,8 +261,10 @@ final class NativePlayerController {
             public void onPlaybackStateChanged(int playbackState) {
                 if (!open) return;
                 updateSnapshot();
+                if (chrome != null) {
+                    chrome.setBuffering(playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE);
+                }
                 if (playbackState == Player.STATE_READY && !startedEmitted) {
-                    // Double-check audio tracks once media metadata is ready.
                     if (expectAudio && !audioChecked && player != null) {
                         Tracks t = player.getCurrentTracks();
                         if (t.containsType(C.TRACK_TYPE_AUDIO) && !t.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
@@ -267,7 +285,9 @@ final class NativePlayerController {
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                if (!open || !startedEmitted) return;
+                if (!open) return;
+                if (chrome != null) chrome.setPlaying(isPlaying);
+                if (!startedEmitted) return;
                 updateSnapshot();
                 emit(isPlaying ? "playing" : "pause", null);
             }
@@ -285,24 +305,23 @@ final class NativePlayerController {
         };
         player.addListener(playerListener);
 
-        buildUi(title, subtitle, hasPrev, hasNext);
+        buildUi(eyebrow, title, byline, hasPrev, hasNext, accent, shade);
         playerView.setPlayer(player);
         player.setMediaItem(itemBuilder.build(), lastKnownPosMs);
         player.prepare();
         player.setPlayWhenReady(true);
+        main.removeCallbacks(uiTick);
+        main.post(uiTick);
     }
 
-    private void buildUi(String title, String subtitle, boolean hasPrev, boolean hasNext) {
+    private void buildUi(String eyebrow, String title, String byline, boolean hasPrev, boolean hasNext, int accent, int shade) {
         overlay = new FrameLayout(activity);
         overlay.setBackgroundColor(Color.BLACK);
         overlay.setKeepScreenOn(true);
 
         playerView = new PlayerView(activity);
         playerView.setBackgroundColor(Color.BLACK);
-        playerView.setUseController(true);
-        playerView.setControllerShowTimeoutMs(3500);
-        playerView.setControllerHideOnTouch(true);
-        playerView.setShowSubtitleButton(true);
+        playerView.setUseController(false); // Custom Kino cinema chrome replaces default Android UI.
         playerView.setKeepScreenOn(true);
 
         SubtitleView subView = playerView.getSubtitleView();
@@ -311,8 +330,8 @@ final class NativePlayerController {
                     Color.WHITE,
                     Color.TRANSPARENT,
                     Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                    Color.argb(220, 0, 0, 0),
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    Color.argb(230, 0, 0, 0),
                     null));
             subView.setApplyEmbeddedStyles(true);
         }
@@ -320,97 +339,136 @@ final class NativePlayerController {
         overlay.addView(playerView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Top overlay bar (Back button, title, Tracks switcher, optional episode buttons) synced with controls.
-        topBar = new LinearLayout(activity);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        applyTopBarPadding();
-        topBar.setBackground(new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(220, 0, 0, 0), Color.TRANSPARENT}));
+        boolean showQuality = serverQualities.length() > 1;
+        boolean showTracks = serverAudioTracks.length() > 1 || serverSubTracks.length() > 0;
 
-        Button backBtn = pillButton("‹ " + activity.getString(R.string.player_back));
-        backBtn.setOnClickListener(v -> close());
-        topBar.addView(backBtn);
+        chrome = new KinoPlayerChrome(
+                activity,
+                new KinoPlayerChrome.Actions() {
+                    @Override
+                    public void onBack() { close(); }
 
-        LinearLayout titles = new LinearLayout(activity);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleParams.leftMargin = dp(12);
-        titleParams.rightMargin = dp(12);
+                    @Override
+                    public void onTogglePlay() {
+                        if (player == null) return;
+                        if (player.isPlaying()) player.pause(); else player.play();
+                    }
 
-        TextView titleView = new TextView(activity);
-        titleView.setText(title);
-        titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        titleView.setSingleLine(true);
-        titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titles.addView(titleView);
+                    @Override
+                    public void onSeekBy(long deltaMs) {
+                        if (player == null) return;
+                        long target = Math.max(0L, player.getCurrentPosition() + deltaMs);
+                        if (lastKnownDurMs > 0) target = Math.min(target, lastKnownDurMs);
+                        player.seekTo(target);
+                        if (chrome != null) chrome.updateProgress(target, lastKnownDurMs, player.getBufferedPosition());
+                    }
 
-        if (!subtitle.isEmpty()) {
-            TextView subTitleView = new TextView(activity);
-            subTitleView.setText(subtitle);
-            subTitleView.setTextColor(Color.argb(190, 242, 237, 228));
-            subTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            subTitleView.setSingleLine(true);
-            subTitleView.setEllipsize(TextUtils.TruncateAt.END);
-            titles.addView(subTitleView);
+                    @Override
+                    public void onSeekTo(long positionMs) {
+                        if (player == null) return;
+                        player.seekTo(Math.max(0L, positionMs));
+                    }
+
+                    @Override
+                    public void onOpenQuality() { openQualityPicker(); }
+
+                    @Override
+                    public void onOpenTracks() { openTrackMenu(); }
+
+                    @Override
+                    public void onOpenCast() {
+                        if (player != null) player.pause();
+                        updateSnapshot();
+                        emit("open-cast", null);
+                    }
+
+                    @Override
+                    public void onPrevEpisode() { jumpEpisode("prev"); }
+
+                    @Override
+                    public void onNextEpisode() { jumpEpisode("next"); }
+
+                    @Override
+                    public void onChromeVisibilityChanged(boolean visible, int bottomLiftPx) {
+                        if (playerView == null) return;
+                        SubtitleView sv = playerView.getSubtitleView();
+                        if (sv != null) sv.setPadding(sv.getPaddingLeft(), sv.getPaddingTop(), sv.getPaddingRight(), bottomLiftPx);
+                    }
+                },
+                eyebrow,
+                title,
+                byline,
+                selectedQualityShort,
+                showQuality,
+                showTracks,
+                hasPrev,
+                hasNext,
+                accent,
+                shade,
+                tvMode
+        );
+        chrome.setSafeInsets(safeInsets);
+        overlay.addView(chrome.getView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Shows the unified Cast+ (Kino TV) & Cast classique (Chromecast) picker sheet. */
+    void showCastChoices(JSONArray choices) {
+        if (!open || chrome == null || choices == null || choices.length() == 0) {
+            if (player != null) player.play();
+            return;
         }
-        topBar.addView(titles, titleParams);
-
-        if (serverQualities.length() > 1) {
-            String qText = activity.getString(R.string.player_quality);
-            if (!selectedQualityShort.isEmpty()) qText = qText + " · " + selectedQualityShort;
-            Button qualityBtn = pillButton(qText);
-            qualityBtn.setOnClickListener(v -> openQualityPicker());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
-            topBar.addView(qualityBtn, lp);
+        int n = choices.length();
+        String[] labels = new String[n];
+        for (int i = 0; i < n; i++) {
+            JSONObject c = choices.optJSONObject(i);
+            labels[i] = c != null ? c.optString("label", "") : "";
         }
+        chrome.showPicker("Cast+ & Cast classique", activity.getString(R.string.player_cast_title), labels, -1,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        JSONObject picked = choices.optJSONObject(which);
+                        String kind = picked != null ? picked.optString("kind", "") : "";
+                        if (!"cast-plus".equals(kind) && !"cast-classic".equals(kind)) {
+                            if (player != null) player.play();
+                            return;
+                        }
+                        updateSnapshot();
+                        JSONObject extra = new JSONObject();
+                        try {
+                            extra.put("id", picked.optString("id", ""));
+                            extra.put("name", picked.optString("name", ""));
+                        } catch (Exception ignored) { /* ignore */ }
+                        emit(kind, extra);
+                    }
 
-        if (serverAudioTracks.length() > 1 || serverSubTracks.length() > 0) {
-            Button tracksBtn = pillButton(activity.getString(R.string.player_tracks));
-            tracksBtn.setOnClickListener(v -> openTrackMenu());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
-            topBar.addView(tracksBtn, lp);
-        }
-
-        if (hasPrev) {
-            Button prevBtn = pillButton("⏮");
-            prevBtn.setContentDescription("Épisode précédent");
-            prevBtn.setOnClickListener(v -> jumpEpisode("prev"));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
-            topBar.addView(prevBtn, lp);
-        }
-        if (hasNext) {
-            Button nextBtn = pillButton("Suivant ⏭");
-            nextBtn.setOnClickListener(v -> jumpEpisode("next"));
-            topBar.addView(nextBtn);
-        }
-
-        overlay.addView(topBar, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
-
-        final LinearLayout bar = topBar;
-        playerView.setControllerVisibilityListener(
-                (PlayerView.ControllerVisibilityListener) visibility -> {
-                    if (open && bar != null) bar.setVisibility(visibility);
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
                 });
     }
 
-    private void applyTopBarPadding() {
-        if (topBar == null) return;
-        int left = Math.max(dp(16), safeInsets.left + dp(8));
-        int right = Math.max(dp(16), safeInsets.right + dp(8));
-        int top = Math.max(dp(12), safeInsets.top + dp(6));
-        topBar.setPadding(left, top, right, dp(22));
+    /** Applies a remote Cast+ command received on Kino TV (Pause, Unpause, PlayPause, Seek, Stop). */
+    void control(String command, long seekMs) {
+        if (!open || player == null || command == null) return;
+        if ("Pause".equalsIgnoreCase(command)) {
+            player.pause();
+        } else if ("Unpause".equalsIgnoreCase(command) || "Play".equalsIgnoreCase(command)) {
+            player.play();
+        } else if ("PlayPause".equalsIgnoreCase(command)) {
+            if (player.isPlaying()) player.pause(); else player.play();
+        } else if ("Seek".equalsIgnoreCase(command)) {
+            player.seekTo(Math.max(0L, seekMs));
+        } else if ("Stop".equalsIgnoreCase(command)) {
+            close();
+        }
     }
 
     private void openQualityPicker() {
         int n = serverQualities.length();
-        if (n <= 1) return;
+        if (n <= 1 || chrome == null) return;
         if (player != null) player.pause();
         String[] labels = new String[n];
         double[] mbits = new double[n];
@@ -421,22 +479,24 @@ final class NativePlayerController {
             mbits[i] = q != null ? q.optDouble("mbit", 0.0) : 0.0;
             if (Math.abs(mbits[i] - selectedQualityMbit) < 0.01) checked = i;
         }
-        dismissActiveDialog();
-        activeDialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.player_quality_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    double picked = mbits[which];
-                    if (Math.abs(picked - selectedQualityMbit) >= 0.01) {
-                        selectedQualityMbit = picked;
-                        requestQualityReload();
-                    } else if (player != null) {
-                        player.play();
+        chrome.showPicker("Kino", activity.getString(R.string.player_quality_title), labels, checked,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        double picked = mbits[which];
+                        if (Math.abs(picked - selectedQualityMbit) >= 0.01) {
+                            selectedQualityMbit = picked;
+                            requestQualityReload();
+                        } else if (player != null) {
+                            player.play();
+                        }
                     }
-                })
-                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
-                .setOnCancelListener(d -> { if (player != null) player.play(); })
-                .show();
+
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
     }
 
     private void requestQualityReload() {
@@ -450,27 +510,32 @@ final class NativePlayerController {
     }
 
     private void openTrackMenu() {
+        if (chrome == null) return;
         if (player != null) player.pause();
+        if (serverSubTracks.length() == 0) { openAudioPicker(); return; }
+        if (serverAudioTracks.length() <= 1) { openSubtitlePicker(); return; }
         String[] choices = new String[]{
                 activity.getString(R.string.player_audio_title),
                 activity.getString(R.string.player_subtitles_title)
         };
-        if (serverSubTracks.length() == 0) { openAudioPicker(); return; }
-        if (serverAudioTracks.length() <= 1) { openSubtitlePicker(); return; }
-        dismissActiveDialog();
-        activeDialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.player_tracks)
-                .setItems(choices, (d, which) -> {
-                    if (which == 0) openAudioPicker();
-                    else openSubtitlePicker();
-                })
-                .setOnCancelListener(d -> { if (player != null) player.play(); })
-                .show();
+        chrome.showPicker("Kino", activity.getString(R.string.player_tracks), choices, -1,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (which == 0) openAudioPicker();
+                        else openSubtitlePicker();
+                    }
+
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
     }
 
     private void openAudioPicker() {
         int n = serverAudioTracks.length();
-        if (n == 0) { if (player != null) player.play(); return; }
+        if (n == 0 || chrome == null) { if (player != null) player.play(); return; }
         String[] labels = new String[n];
         int[] indices = new int[n];
         int checked = 0;
@@ -480,25 +545,28 @@ final class NativePlayerController {
             indices[i] = t != null ? t.optInt("index", -1) : -1;
             if (indices[i] == selectedAudioIndex) checked = i;
         }
-        dismissActiveDialog();
-        activeDialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.player_audio_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    int picked = indices[which];
-                    if (picked != selectedAudioIndex && picked >= 0) {
-                        selectedAudioIndex = picked;
-                        requestTrackReload();
-                    } else if (player != null) {
-                        player.play();
+        chrome.showPicker("Audio", activity.getString(R.string.player_audio_title), labels, checked,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        int picked = indices[which];
+                        if (picked != selectedAudioIndex && picked >= 0) {
+                            selectedAudioIndex = picked;
+                            requestTrackReload();
+                        } else if (player != null) {
+                            player.play();
+                        }
                     }
-                })
-                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
-                .setOnCancelListener(d -> { if (player != null) player.play(); })
-                .show();
+
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
     }
 
     private void openSubtitlePicker() {
+        if (chrome == null) return;
         int n = serverSubTracks.length();
         String[] labels = new String[n + 1];
         int[] indices = new int[n + 1];
@@ -511,29 +579,24 @@ final class NativePlayerController {
             indices[i + 1] = t != null ? t.optInt("index", -1) : -1;
             if (indices[i + 1] == selectedSubIndex) checked = i + 1;
         }
-        dismissActiveDialog();
-        activeDialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.player_subtitles_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    int picked = indices[which];
-                    if (picked != selectedSubIndex) {
-                        selectedSubIndex = picked;
-                        requestTrackReload();
-                    } else if (player != null) {
-                        player.play();
+        chrome.showPicker("Sous-titres", activity.getString(R.string.player_subtitles_title), labels, checked,
+                new KinoPlayerChrome.PickerCallback() {
+                    @Override
+                    public void onSelect(int which) {
+                        int picked = indices[which];
+                        if (picked != selectedSubIndex) {
+                            selectedSubIndex = picked;
+                            requestTrackReload();
+                        } else if (player != null) {
+                            player.play();
+                        }
                     }
-                })
-                .setNegativeButton(R.string.player_cancel, (d, w) -> { if (player != null) player.play(); })
-                .setOnCancelListener(d -> { if (player != null) player.play(); })
-                .show();
-    }
 
-    private void dismissActiveDialog() {
-        if (activeDialog != null) {
-            try { activeDialog.dismiss(); } catch (Exception ignored) { /* ignore */ }
-            activeDialog = null;
-        }
+                    @Override
+                    public void onCancel() {
+                        if (player != null) player.play();
+                    }
+                });
     }
 
     private void requestTrackReload() {
@@ -547,25 +610,6 @@ final class NativePlayerController {
         emit("switch-tracks", extra);
     }
 
-    private Button pillButton(String label) {
-        Button b = new Button(activity);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(160, 28, 8, 12));
-        bg.setStroke(dp(1), Color.argb(160, 201, 162, 74));
-        bg.setCornerRadius(dp(20));
-        b.setBackground(bg);
-        int h = dp(14);
-        int v = dp(6);
-        b.setPadding(h, v, h, v);
-        b.setMinimumHeight(dp(40));
-        b.setMinimumWidth(0);
-        return b;
-    }
-
     private void jumpEpisode(String direction) {
         updateSnapshot();
         emit(direction, null);
@@ -576,58 +620,65 @@ final class NativePlayerController {
     }
 
     boolean handleKeyEvent(KeyEvent event) {
-        if (!open || player == null || playerView == null) return false;
+        if (!open || player == null || chrome == null) return false;
         int code = event.getKeyCode();
-        // Back is handled centrally by MainActivity's OnBackPressedCallback (covers gesture + button + TV remote).
         if (code == KeyEvent.KEYCODE_BACK) return false;
+        if (chrome.isSheetOpen()) return false; // Let normal D-pad focus navigate the picker sheet.
+
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             if (up) {
                 if (player.isPlaying()) player.pause(); else player.play();
-                playerView.showController();
+                chrome.showControls();
             }
             return true;
         }
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY) {
-            if (up) { player.play(); playerView.showController(); }
+            if (up) { player.play(); chrome.showControls(); }
             return true;
         }
         if (code == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-            if (up) { player.pause(); playerView.showController(); }
+            if (up) { player.pause(); chrome.showControls(); }
             return true;
         }
         if (code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
-            if (up) { player.seekForward(); playerView.showController(); }
+            if (up) { player.seekForward(); chrome.showSeekRipple(1); }
             return true;
         }
         if (code == KeyEvent.KEYCODE_MEDIA_REWIND) {
-            if (up) { player.seekBack(); playerView.showController(); }
+            if (up) { player.seekBack(); chrome.showSeekRipple(-1); }
             return true;
         }
-        // When controls are hidden on TV, left/right seek 10s directly and OK wakes controls.
-        if (!playerView.isControllerFullyVisible()) {
+        // When controls are hidden on TV, left/right seek 10 s directly with ripple, OK/up/down wake chrome.
+        if (!chrome.isChromeVisible()) {
             if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (up) { player.seekForward(); playerView.showController(); }
+                if (up) { player.seekForward(); chrome.showSeekRipple(1); }
                 return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-                if (up) { player.seekBack(); playerView.showController(); }
+                if (up) { player.seekBack(); chrome.showSeekRipple(-1); }
                 return true;
             }
-            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-                if (up) playerView.showController();
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (up) {
+                    chrome.showControls();
+                    chrome.focusPrimaryControl();
+                }
                 return true;
             }
+        } else if (up) {
+            chrome.showControls(); // Reset auto-hide timer on any remote interaction.
         }
-        return playerView.dispatchKeyEvent(event);
+        return false;
     }
 
-    /** Tears down asynchronously when triggered from inside ExoPlayer's own callback. */
     private void closeFromPlayerCallback(String eventType, JSONObject extra) {
         if (!open) return;
         final int seq = sessionSeq;
         updateSnapshot();
         main.removeCallbacks(progressTick);
+        main.removeCallbacks(uiTick);
         open = false;
         emit(eventType, extra);
         main.post(() -> {
@@ -641,30 +692,30 @@ final class NativePlayerController {
         if (!open) return;
         updateSnapshot();
         View oldOverlay = closeInternal(true);
-        // Post view removal so we never detach views synchronously inside backBtn's onClick dispatch.
         main.post(() -> listener.onClosed(oldOverlay));
     }
 
     private View closeInternal(boolean emitClosed) {
         main.removeCallbacks(progressTick);
+        main.removeCallbacks(uiTick);
         boolean wasOpen = open;
         open = false;
-        dismissActiveDialog();
 
         if (player != null) {
             try { updateSnapshot(); } catch (Exception ignored) { /* ignore */ }
             if (emitClosed && wasOpen) emit("closed", null);
         }
 
-        // Clear ControllerVisibilityListener and detach PlayerView BEFORE releasing ExoPlayer
-        // and BEFORE the overlay is removed from the window (onDetachedFromWindow hides controls).
+        KinoPlayerChrome oldChrome = chrome;
+        chrome = null;
+        if (oldChrome != null) {
+            try { oldChrome.destroy(); } catch (Exception ignored) { /* ignore */ }
+        }
+
         PlayerView pv = playerView;
         playerView = null;
         if (pv != null) {
-            try {
-                pv.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) null);
-                pv.setPlayer(null);
-            } catch (Exception ignored) { /* ignore */ }
+            try { pv.setPlayer(null); } catch (Exception ignored) { /* ignore */ }
         }
 
         ExoPlayer exo = player;
@@ -681,7 +732,6 @@ final class NativePlayerController {
 
         View oldOverlay = overlay;
         overlay = null;
-        topBar = null;
         return oldOverlay;
     }
 
@@ -702,10 +752,5 @@ final class NativePlayerController {
             ev.put("paused", player == null || !player.isPlaying());
         } catch (Exception ignored) { /* ignore */ }
         listener.onEvent(ev);
-    }
-
-    private int dp(int value) {
-        return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, value, activity.getResources().getDisplayMetrics());
     }
 }

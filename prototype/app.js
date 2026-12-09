@@ -27,6 +27,7 @@
       ]);
       S.setLibrary(library);
       state.source = 'server';
+      window.KinoCastPlus?.startReceiver?.();
       forgetShelfPositions();
       const name = location.hash.replace(/^#\/?/, '').split('/')[0];
       if (!name || name === 'profiles' || name === 'connect') S.go('#/home'); else route();
@@ -53,6 +54,7 @@
   }
 
   async function signOut() {
+    window.KinoCastPlus?.stopReceiver?.();
     window.KinoRequests?.forget?.();
     window.KinoTogether?.reset?.();
     window.KinoDownloads?.clearPosterCache?.();

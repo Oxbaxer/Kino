@@ -1,6 +1,63 @@
 {
-  "version": "2026.12.08.4",
+  "version": "2026.12.09.8",
   "history": [
+    {
+      "version": "2026.12.09.8",
+      "items": [
+        "Fluidité du carrousel 3D : suppression des recalculs de styles à chaque image (ombrage GPU pur en opacité, cache des boîtes et z-index sans allocations inutiles, suppression du reflow synchrone sur le titre) et ajout d'un suivi 1:1 au doigt avec inertie naturelle au lâcher."
+      ]
+    },
+    {
+      "version": "2026.12.09.7",
+      "items": [
+        "Lecteur Android & TV : correction du sur-titre d'épisode de série qui affichait « É[object Object] » au lieu du nom de la série et du numéro de saison / épisode."
+      ]
+    },
+    {
+      "version": "2026.12.09.6",
+      "items": [
+        "Bouton « Diffuser » dans le lecteur Android avec les deux modes : Cast+ (envoi direct vers l'application Kino TV en qualité originale 4K/HDR/MKV avec télécommande Pause/Stop) et Cast classique (Chromecast sur le réseau Wi-Fi)."
+      ]
+    },
+    {
+      "version": "2026.12.09.5",
+      "items": [
+        "Lecteur Android & TV : les boutons épisode précédent et suivant ont maintenant exactement le même format rond et symétrique."
+      ]
+    },
+    {
+      "version": "2026.12.09.4",
+      "items": [
+        "Avatars Kino intégrés : correction du centrage une fois l'avatar sélectionné (export PNG 256×256 exactement carré au lieu d'un recadrage 300×150 sur WebView)."
+      ]
+    },
+    {
+      "version": "2026.12.09.3",
+      "items": [
+        "Avatars de profil : recadrage et centrage soigné des 12 avatars cinéma intégrés dans leur médaillon circulaire.",
+        "Import d'avatar : fenêtre interactive « Cadrer ton avatar » pour déplacer et zoomer ton image (souris, molette ou doigt) avant suppression des métadonnées et enregistrement."
+      ]
+    },
+    {
+      "version": "2026.12.09.2",
+      "items": [
+        "Barre du haut simplifiée : suppression du bouton Réglages en doublon (le bouton Profil ouvre désormais directement « Profil et réglages »).",
+        "Avatars de profil : tu peux choisir parmi 12 avatars cinéma intégrés ou importer ta propre image (automatiquement recadrée en carré et vidée de toutes ses métadonnées EXIF/GPS/appareil avant enregistrement)."
+      ]
+    },
+    {
+      "version": "2026.12.09.1",
+      "items": [
+        "Lecteur Android & TV : nouvel habillage cinéma Kino par-dessus ExoPlayer (couleurs du thème actif, carton titre serif avec réalisateur, barre de progression couleur d'accent, « Fin à HH h MM », double-tap ±10 s, bobine 35 mm au chargement et panneaux sombres Qualité / Pistes)."
+      ]
+    },
+    {
+      "version": "2026.12.09",
+      "items": [
+        "Affichage sur téléphone : suppression du léger défilement horizontal (toute la page reste bien calée sur la largeur de l'écran).",
+        "Carrousel d'étagère : le bloc de titre et les flèches gardent désormais une hauteur fixe et ne sautent plus de haut en bas entre un titre court et un titre long."
+      ]
+    },
     {
       "version": "2026.12.08.4",
       "items": [

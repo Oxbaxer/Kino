@@ -64,7 +64,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (219 tests as of 2026-12-08). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (230 tests as of 2026-12-09). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -112,14 +112,15 @@ _Nothing claimed._
 
 ## 5. Current state
 
-As of **2026-12-08**:
-- Latest release: **v2026.12.08.4** (smooth scrolling on home & library pages: virtualized 3D shelves, idle RAF stop, automatic light mode in Kino Android/TV WebViews, GPU layer containment and `content-visibility: auto` on Grid cards).
+As of **2026-12-09**:
+- Latest version: **v2026.12.09.8** (committed locally, not yet pushed; latest pushed GitHub release is **v2026.12.08.4**).
+  Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, and 3D carousel smoothness/momentum optimization.
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
 - `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
-  `kino-keys` are running with the `2026.12.08` services code; `prototype/` and `prototype/tv/`
-  (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.08.3`, code `6120803`) are live on `/tv/`.
+  `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.8`) and `prototype/tv/`
+  (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.09.6`, code `6120906`) are live on `/tv/`.
 - Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
   and need « Redemander » by the owner.
 
@@ -191,6 +192,110 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-09 · Antigravity · Optimize 3D carousel smoothness and touch momentum (`v2026.12.09.8`, uncommitted)
+- What:
+  - Eliminated 6 main-thread bottlenecks in `prototype/shelf.js` and `prototype/styles.css`:
+    1. Replaced per-frame CSS custom property writes (`--shade` on `.face`, which has `container-type: inline-size` and triggered full subtree style recalculations on 60–90 faces every frame) with dedicated `.face-shade` overlays using GPU-composited `opacity`, updated only when changed by `>= 0.015`.
+    2. Cached `lastCenter` and `activePairs` so `syncSlots()` runs only when the centered index changes (0 per-frame allocations on ~95% of frames), recycled `spare` slots by `itemIndex` (`v % n`) using `visibility: hidden` instead of `display: none` to keep GPU textures warm, and cached `zIndex`/`visibility` writes.
+    3. Made hover lift O(1) (skipped completely when idle or in light mode instead of looping `0..N` every frame).
+    4. Removed the synchronous `getComputedStyle(c).transform` forced reflow inside `swapCaption()`.
+    5. Added 1:1 finger tracking during touch drag (`s = T` directly), smoothed swipe velocity tracking, and pure `flickTarget(position, velocity)` momentum projection on release (tested in `prototype/tests/shelf-perf.test.mjs`), with a silkier `SPRING_LIGHT = 8.5`.
+  - Bumped `prototype/version.json` to `2026.12.09.8`.
+- Why: owner reported the 3D carousel still lacked smoothness and suspected code optimization rather than phone hardware limits.
+- Verified: 230/230 unit tests pass (`node --test prototype/tests/ services/`); verified in a separate browser tab at `390×844` mobile viewport on `#/library` (29 `.tape` / 58 `.face-shade` elements, 0 broken covers, fast horizontal swipe glided across multiple titles with momentum, arrow navigation & film page opening worked cleanly, 0 console errors). Not verified yet: real touch feel on owner's Android phone and Chromecast Google TV after reloading Kino.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no APK rebuild or container restart needed).
+- Next: owner reloads Kino on phone to test the optimized carousel smoothness, then decides whether to commit and push `2026.12.09` → `2026.12.09.8`.
+
+### 2026-12-09 · Antigravity · Fix `É[object Object]` episode label in native ExoPlayer (`v2026.12.09.7`, uncommitted)
+- What:
+  - Added pure `nativeEyebrow(film)` helper in `prototype/player-tracks.js` (tested in `prototype/tests/native-player.test.mjs`) handling both `series.js` `toPlayable` episodes (where `film.episode` is an object `{ id, season, number }` and `film.original` is already formatted as `"<Series> · S1 É1"`) and Cast+ episodes (where `film.episode` is a number), as well as regular movies.
+  - Replaced both raw `` `S${film.season || 1} · É${film.episode}` `` template strings in `prototype/player.js` (`launchNative` and `cast-classic`) with `T.nativeEyebrow(film)`.
+  - Bumped `prototype/version.json` to `2026.12.09.7`.
+- Why: owner reported that during series episode playback, the top-left season/episode reminder showed `É[object Object]` instead of the real episode number.
+- Verified: 229/229 unit tests pass (`node --test prototype/tests/ services/`), including tests covering object episodes (with/without `original`), numeric episodes, and movies. Not verified yet: live series playback check on owner's Android phone / Chromecast Google TV after reloading Kino.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no APK rebuild or container restart needed).
+- Next: owner reloads Kino and plays a series episode to verify the eyebrow displays cleanly, then decides whether to commit and push `2026.12.09` → `2026.12.09.7`.
+
+### 2026-12-09 · Antigravity · Unified Cast menu: Cast+ (Kino TV) & Cast classique (Google Cast) (`v2026.12.09.6`, uncommitted)
+- What:
+  - Created `prototype/cast-plus.js` (loaded in `prototype/index.html`, tested in `prototype/tests/cast-plus.test.mjs`) implementing **Cast+**: announces `SupportsMediaControl: true` + WebSocket receiver on signed-in Kino clients (especially Kino TV) to accept remote `Play` and `Playstate` (`Pause`, `Unpause`, `PlayPause`, `Seek`, `Stop`) commands, discovers controllable Jellyfin sessions with Kino TV sorted first, sends full-quality ExoPlayer playback to Kino TV, and displays a `KinoPlayerMini` remote-control bar (`Pause`/`Play`/`Stop`).
+  - Updated `prototype/jellyfin.js` and `prototype/playback.js` so native Android TV reports `Device="Kino TV"` and Android phone reports `Device="Kino Android"` in Jellyfin's `MediaBrowser` header, and wired `KinoCastPlus.startReceiver()` / `stopReceiver()` in `prototype/app.js`.
+  - Added native **Cast classique** (Google Cast Framework `21.5.0` + `androidx.mediarouter:1.7.0`) in `android-tv/`: `CastOptionsProvider.java`, `CastManager.java` (gracefully inactive on TVs or devices without Play Services), manifest metadata, and `NativeBridge` methods in `MainActivity.java`.
+  - Added the **« Diffuser »** pill button in `KinoPlayerChrome.java` (on phones) opening a unified dark Kino picker sheet (**« Diffuser sur un écran »**) listing both **Cast+ · Kino TV** and **Cast classique · <Chromecast>**, wired end-to-end through `NativePlayerController.java` and `prototype/player.js`.
+  - Bumped `prototype/version.json` to `2026.12.09.6` and rebuilt signed release APK (`v2026.12.09.6`, `code 6120906`) into `prototype/tv/` (live immediately via bind mount).
+- Why: owner asked why there was no Cast button in the Android player and asked for both « Cast classique » and « Cast+ (vers KinoTV) ».
+- Verified: 228/228 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.09.6`, `code 6120906`); live probe on `/tv/version.json` and `/tv/kino-tv.apk` confirmed. Not verified yet: live Cast+ (phone → Kino TV) and Cast classique (phone → Chromecast) tests on owner's physical devices after updating both phone and Chromecast Google TV to `2026.12.09.6`.
+- State: uncommitted (together with `2026.12.09` → `2026.12.09.5`; live immediately on local server via bind mount, no container restart needed).
+- Next: owner updates both phone and Chromecast Google TV to `2026.12.09.6` in 1 click to test Cast+ and Cast classique, then decides whether to commit and push all `2026.12.09` → `2026.12.09.6` changes.
+
+### 2026-12-09 · Antigravity · Symmetrical Previous / Next episode buttons in native ExoPlayer (`v2026.12.09.5`, uncommitted)
+- What:
+  - Unified the Previous (`⏮︎`) and Next (`⏭︎`) episode buttons in `android-tv/app/src/main/java/app/kino/tv/KinoPlayerChrome.java` so both use the exact same symmetrical round `46 dp` ghost button style (`roundButton(..., dp(46), false)`, `10 dp` horizontal spacing, text-presentation selector `\uFE0E` to prevent Android colored emoji fallback), matching the web player (`prototype/player-view.js`).
+  - Bumped `prototype/version.json` to `2026.12.09.5` and rebuilt signed release APK (`v2026.12.09.5`, `code 6120905`) into `prototype/tv/` (live immediately via bind mount).
+- Why: owner noticed the Previous and Next episode buttons during playback did not have the same format (round icon vs. text pill).
+- Verified: 225/225 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.09.5`, `code 6120905`); live probe on `/tv/version.json` and `/tv/kino-tv.apk` confirmed. Not verified yet: visual check during series episode playback on owner's Android phone and Chromecast Google TV after 1-click update to `2026.12.09.5`.
+- State: uncommitted (together with `2026.12.09` → `2026.12.09.4`; live immediately on local server via bind mount, no container restart needed).
+- Next: owner updates to `2026.12.09.5` in 1 click on phone/Chromecast and decides whether to commit and push all `2026.12.09` → `2026.12.09.5` changes.
+
+### 2026-12-09 · Antigravity · Fix off-center built-in SVG avatar rasterization (`v2026.12.09.4`, uncommitted)
+- What:
+  - Added explicit `width="256" height="256"` attributes to `svgWrap()` in `prototype/avatars.js` (previously omitted, causing Chromium/Android WebView to load inline SVGs at default `300×150` intrinsic size and crop them off-center when rasterizing for `/UserImage` upload).
+  - Added dedicated `renderPresetPng(presetId)` drawing the full square SVG 1:1 onto a `256×256` canvas and stripping PNG metadata via `stripImageMetadata()`.
+  - Added regression assertion in `prototype/tests/avatars.test.mjs` verifying every preset SVG declares `width="256" height="256"`, and bumped `prototype/version.json` to `2026.12.09.4`.
+- Why: owner reported that selecting a built-in Kino avatar on their phone rendered it completely off-center once saved.
+- Verified: 225/225 unit tests pass (`node --test prototype/tests/ services/`); verified in a separate browser tab at `390×844` mobile viewport (selected « Bobine 35 mm », verified served `/server/UserImage` PNG is exactly `256×256` square and visually centered in both `.topbar .avatar` and `.avatar-preview`, 0 console errors). Not verified yet: re-selecting a built-in avatar on owner's physical phone against the live Jellyfin server.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no container restart or APK rebuild needed).
+- Next: owner reloads Kino on phone and re-clicks their chosen Kino avatar to replace the old off-center PNG, then decides whether to commit and push `2026.12.09` → `2026.12.09.4`.
+
+### 2026-12-09 · Antigravity · Re-frame default avatars and add interactive circular cropper (`v2026.12.09.3`, uncommitted)
+- What:
+  - Re-centered and re-framed all 12 built-in cinephile SVG avatars in `prototype/avatars.js` inside a safe circular medallion zone (subtle inner accent ring + centered artwork within safe radius so no corners or elements clip near the circular edge).
+  - Added pure `computeCropRect({ imgW, imgH, zoom, offsetX, offsetY })` helper (unit-tested in `prototype/tests/avatars.test.mjs`) and an interactive « Cadrer ton avatar » modal dialog (`openCropDialog`, styled in `prototype/settings.css`) with mouse/touch pan, `1×`–`3×` zoom slider + wheel zoom, circular preview guide, and WYSIWYG export through `stripImageMetadata()`.
+  - Bumped `prototype/version.json` to `2026.12.09.3`.
+- Why: owner noted the framing of the default avatars wasn't clean enough and wanted users to crop/position imported images themselves.
+- Verified: 225/225 unit tests pass (`node --test prototype/tests/ services/`); verified in a separate browser tab on `#/settings` (all 12 re-framed avatars visually verified, uploaded a sample `320×200` PNG, opened « Cadrer ton avatar », zoomed to `1,8×` and dragged horizontally, saved cleanly with « Avatar enregistré (métadonnées supprimées). », `.topbar .avatar` updated immediately, 0 console errors). Not verified yet: touch panning on owner's physical phone and persistence on the live Jellyfin server.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no container restart or APK rebuild needed).
+- Next: owner reloads Kino to test the re-framed avatars and interactive cropper, then decides whether to commit and push `2026.12.09` → `2026.12.09.3`.
+
+### 2026-12-09 · Antigravity · Single top-right Profile button and custom avatar picker (`v2026.12.09.2`, uncommitted)
+- What:
+  - Removed the duplicate gear Settings button from `.top-actions` in `prototype/ui.js`, keeping only the single Profile avatar button (`a.avatar[href="#/settings"]`) with `aria-current="page"` ring and live avatar image display.
+  - Created `prototype/avatars.js` (loaded in `prototype/index.html`, tested in `prototype/tests/avatars.test.mjs`) with 12 built-in cinephile SVG avatars (`PRESETS`), pure binary metadata stripping (`stripImageMetadata` for JPEG `APP1`–`APP15`/`COM` and PNG ancillary chunks), browser canvas square-crop & re-encode (`sanitizeImageFile`), local caching, and the « Mon profil » section mounted at the top of `#/settings` (`prototype/pages.js`, `prototype/settings.css`, `prototype/styles.css`).
+  - Added Jellyfin 10.11 user image support in `prototype/jellyfin.js` (`avatarTag` on session/refresh, `userAvatarUrl`, `uploadUserAvatar` via `POST /UserImage`, `deleteUserAvatar` via `DELETE /UserImage`) so avatars sync across devices.
+  - Bumped `prototype/version.json` to `2026.12.09.2`.
+- Why: owner noticed the top-right Settings and Profile buttons did the exact same thing, asked to keep only Profile, and asked to let users pick an avatar from a built-in list or import their own metadata-stripped image.
+- Verified: 224/224 unit tests pass (`node --test prototype/tests/ services/`, including JPEG/PNG EXIF/GPS/tEXt metadata stripping tests); verified in a separate browser tab against the simulated server (no duplicate gear button, 1 Profile avatar button opening « Profil et réglages » with « Mon profil » first, 12 built-in avatars, selecting « Bobine 35 mm » updated `.topbar .avatar` immediately and synced via `/server/UserImage`, reset returned to initial, 0 console errors). Not verified yet: real image upload & persistence on the owner's live Jellyfin server.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no container restart or APK rebuild needed).
+- Next: owner reloads Kino to try the simplified top bar and avatar picker, then decides whether to commit and push `2026.12.09` → `2026.12.09.2`.
+
+### 2026-12-09 · Antigravity · Custom Kino cinema overlay for native ExoPlayer (`v2026.12.09.1`, uncommitted)
+- What:
+  - Added `nativeTheme(themeId)` in `prototype/player-tracks.js` (tested in `prototype/tests/native-player.test.mjs`) mapping Kino's 4 themes (`palais`, `programme`, `console`, `cabine`) to their dark-room player palette (`accent` + `shade`) from `docs/design/player-visual.md`, and enriched `launchNative()` in `prototype/player.js` with `eyebrow`, `byline` (« Un film de … »), and `theme`.
+  - Created `android-tv/app/src/main/java/app/kino/tv/KinoPlayerChrome.java` replacing Media3's default Android controller (`playerView.setUseController(false)`): multi-stop eased top/bottom scrims tinted by the active theme, cinema title card (tracked uppercase accent eyebrow, serif ivory title, italic director byline), Kino Retour / Qualité / Pistes pills, custom accent seek bar with elapsed/remaining clocks and live « Fin à HH h MM » readout, minimalist round dock (`−10`, ringed `▶/❚❚`, `+10`, `⏮`/`Suivant ⏭`), touch double-tap `±10 s` seek ripples, rotating 35 mm film reel loader, subtitle lift when controls are shown, and custom dark Kino picker sheets (touch + TV D-pad).
+  - Updated `NativePlayerController.java`, `MainActivity.java`, and `strings.xml` so Back closes open Qualité/Pistes sheets before exiting playback, while preserving the crash-proof teardown order.
+  - Bumped `prototype/version.json` to `2026.12.09.1` and rebuilt signed release APK (`v2026.12.09.1`, `code 6120901`) into `prototype/tv/` (live immediately via bind mount).
+- Why: owner found ExoPlayer's default Android UI too generic and wanted Kino's custom cinema visual style back while keeping ExoPlayer's smooth hardware playback.
+- Verified: 220/220 unit tests pass (`node --test prototype/tests/ services/`); Gradle `assembleRelease` exited 0 (`v2026.12.09.1`, `code 6120901`); live probe on `/tv/version.json` and `/tv/kino-tv.apk` confirmed. Not verified yet: live visual & interaction check on owner's Android phone and Chromecast Google TV after 1-click self-update to `2026.12.09.1`.
+- State: uncommitted (together with `v2026.12.09` mobile layout fixes; live immediately on local server via bind mount, no container restart needed).
+- Next: owner updates the app in 1 click to `2026.12.09.1` on phone/Chromecast to try the new Kino player look, then decides whether to commit and push.
+
+### 2026-12-09 · Antigravity · Fix mobile horizontal overflow and carousel caption jumping (`v2026.12.09`, uncommitted)
+- What:
+  - Fixed slight horizontal scrolling on mobile in `prototype/styles.css`: added `overflow-x: clip` to `html` and `.hero`, lowered `.hero-word` minimum size (`clamp(88px, 24vw, 400px)`), guarded `.resume-list` and `.dir-grid` with `minmax(min(..., 100%), 1fr)`, added `max-width: 100%` to `.chips`, and changed `.shelf-caption` width to `min(100%, 760px)` with horizontal padding.
+  - Stopped `.shelf-caption` from jumping vertically when cycling between short and long titles: gave `.cap-mask` a fixed height (`clamp(148px, 14vw, 174px)` on `.shelf--arc`, `clamp(128px, 11vw, 146px)` on `.shelf--straight`) with `align-items: center`, centered `.cap-item` cleanly (preserving Palais marquee bulb halo alignment), clamped `.cap-title` to 2 lines (`-webkit-line-clamp: 2`), and truncated `.cap-orig` / `.cap-meta` to 1 clean ellipsis line.
+  - Bumped `prototype/version.json` to `2026.12.09`.
+- Why: owner reported on mobile that the page could scroll slightly horizontally and that the carousel title block jumped up and down depending on title length.
+- Verified: 219/219 unit tests pass (`node --test prototype/tests/ services/`); verified in a separate browser tab at `390×844` mobile viewport on `#/home` and `#/library` (`html`/`body`/`#app`/`.topbar`/`.hero` all fit viewport width with 0 horizontal scroll after `wheel(200, 0)`; `.shelf-caption` kept exact `y` and `height` across alternating short and long titles; visual screenshot inspected; 0 console errors). Not verified yet: live visual check on owner's physical Android phone.
+- State: uncommitted (live immediately on local server via `prototype/` bind mount; no container restart or APK rebuild needed).
+- Next: owner reloads Kino on their phone to check both fixes, then decides whether to commit and push `v2026.12.09`.
+
+### 2026-12-08 · Antigravity · Committed, pushed, and released v2026.12.08.4 (`8aa3554`)
+- What: committed and pushed the home & library smooth-scrolling optimizations (`8aa3554`) to `origin/main`; GitHub Actions `Release` run `48165521138` published tag/release `v2026.12.08.4` (`tag` ✓ 6s) and passed `android-apk` (`✓ 1m4s`).
+- Why: owner asked to commit and push (`commit et push`).
+- Verified: 219/219 unit tests pass; `git push origin main` (`4f83311..8aa3554`); `gh run watch 48165521138 --exit-status` exited 0 with both jobs green. Not verified yet: real scrolling feel on owner's Android phone, Chromecast Google TV, and desktop browser.
+- State: pushed and released `v2026.12.08.4` (`AGENTS.md` log updated locally).
+- Next: owner checks scroll smoothness on their devices and chooses the next improvement.
 
 ### 2026-12-08 · Antigravity · Smooth scrolling on home & library pages (`v2026.12.08.4`)
 - What:

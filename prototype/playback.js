@@ -68,8 +68,14 @@
     return s;
   }
 
+  function deviceName() {
+    if (window.KinoNative?.isTv?.()) return 'Kino TV';
+    if (window.KinoNative?.isNativePlayerAvailable?.()) return 'Kino Android';
+    return 'Navigateur';
+  }
+
   function authHeader(token) {
-    return `MediaBrowser Client="${CLIENT}", Device="Navigateur", DeviceId="${deviceId()}", Version="${VERSION}", Token="${token}"`;
+    return `MediaBrowser Client="${CLIENT}", Device="${deviceName()}", DeviceId="${deviceId()}", Version="${VERSION}", Token="${token}"`;
   }
 
   async function request(path, { method = 'GET', body, keepalive = false } = {}) {

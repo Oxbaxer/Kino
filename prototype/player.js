@@ -225,8 +225,23 @@
   function toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen().catch(noop); else requestFullscreen();
   }
+  function refreshVideoFit(rect) {
+    const v = p?.localVideo;
+    const stage = p?.els?.stage;
+    if (!v || !stage) return;
+    const vw = v.videoWidth;
+    const vh = v.videoHeight;
+    const sw = rect ? rect.width : stage.clientWidth;
+    const sh = rect ? rect.height : stage.clientHeight;
+    if (!vw || !vh || !sw || !sh) return;
+    const scale = Math.min(sw / vw, sh / vh);
+    v.style.width = `${Math.round(vw * scale)}px`;
+    v.style.height = `${Math.round(vh * scale)}px`;
+  }
+
   function onFullscreenChange() {
     p.els.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran');
+    refreshVideoFit();
   }
 
   // ---------- Painting (seek bar, times, volume) ----------
@@ -454,6 +469,7 @@
     if (p.pendingSeek != null && !p.hls) p.video.currentTime = p.pendingSeek;
     if (!p.hls) p.pendingSeek = null;
     setSeekRange();
+    refreshVideoFit();
     applyTextSubtitle();
     if (p.group && !p.groupReady) {
       // A shared session opens paused: the group starts everyone at the same instant.
@@ -579,10 +595,14 @@
 
   function renderPanel() {
     if (p.panelKind === 'cast') { p.els.cols.innerHTML = V.castHelp(); return; }
+    const activeSub = subtitleTrack(p.subActive);
+    const hasTextSub = Boolean(activeSub && activeSub.isExternal && p.burned !== activeSub.index && !p.video.isRemote);
     p.els.cols.innerHTML = p.panelKind === 'quality' ? V.qualityColumn(T.qualitiesFor(p.info?.sourceWidth, PB.allowedWidth?.() || 0), p.quality) : V.panelColumns({
       audio: p.info?.audioTracks || [], subtitles: p.info?.subtitleTracks || [],
       audioIndex: p.audioIndex, subtitleIndex: p.subChoice,
       audioLang: audioTrack()?.lang || '',
+      hasTextSub,
+      subOffset: p.subOffsetSec || 0,
     });
   }
 
@@ -686,6 +706,13 @@
     const kind = option.dataset.kind;
     // The quality menu closes once a choice is made, like a drop-down list.
     if (kind === 'quality') { selectQuality(index); closePanel(); return; }
+    if (kind === 'sub-offset') {
+      p.subOffsetSec = index === 0 ? 0 : Math.round(((p.subOffsetSec || 0) + index) * 10) / 10;
+      T.syncSubs?.(p);
+      renderPanel();
+      focusOption('sub-offset', index);
+      return;
+    }
     if (kind === 'audio') selectAudio(index); else selectSubtitle(index);
     T.rememberFilm(trackKey(), { audio: p.audioIndex, subtitle: p.subChoice, active: p.subActive }, audioTrack()?.lang);
     renderPanel();
@@ -1130,6 +1157,15 @@
   function bindControls() {
     window.KinoPlayerInput.bind(p, INPUT_API);
     on(document, 'fullscreenchange', onFullscreenChange);
+    on(window, 'resize', () => refreshVideoFit());
+    on(p.localVideo, 'resize', () => refreshVideoFit());
+    if (window.ResizeObserver && p.els.stage) {
+      p.stageObserver = new ResizeObserver((entries) => {
+        const rect = entries[entries.length - 1]?.contentRect;
+        if (rect) refreshVideoFit(rect);
+      });
+      p.stageObserver.observe(p.els.stage);
+    }
     on(window, 'pagehide', () => stopReports());
     on(document, 'visibilitychange', () => { if (document.hidden) report(); });
     bindVideo();
@@ -1154,6 +1190,8 @@
     cancelAnimationFrame(ctx.raf);
     ctx.raf = 0;
     destroyHls(ctx);
+    ctx.stageObserver?.disconnect();
+    ctx.stageObserver = null;
     T.removeTrack(ctx);
     ctx.castOff?.();
     ctx.airplayOff?.();
@@ -1312,6 +1350,7 @@
         eyebrow,
         byline,
         theme,
+        subtitleStyle: window.KinoSubtitleStyle ? window.KinoSubtitleStyle.get() : null,
         startMs: Math.round(at * 1000),
         audioLang: audio?.lang || '',
         subLang: sub?.lang || '',

@@ -3,6 +3,7 @@ package app.kino.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -70,6 +71,8 @@ final class NativePlayerController {
     private ExoPlayer player;
     private Player.Listener playerListener;
     private Insets safeInsets = Insets.NONE;
+    private int currentBottomLiftPx = 0;
+    private JSONObject subtitleStyleObj;
     private boolean open;
     private int sessionSeq;
     private boolean startedEmitted;
@@ -124,6 +127,56 @@ final class NativePlayerController {
     void setSafeInsets(Insets insets) {
         safeInsets = insets != null ? insets : Insets.NONE;
         if (chrome != null) chrome.setSafeInsets(safeInsets);
+        applySubtitlePadding();
+    }
+
+    private void applySubtitlePadding() {
+        if (playerView == null) return;
+        SubtitleView sv = playerView.getSubtitleView();
+        if (sv == null) return;
+        int minH = Math.round(16f * activity.getResources().getDisplayMetrics().density);
+        int padL = Math.max(minH, safeInsets.left);
+        int padR = Math.max(minH, safeInsets.right);
+        int padT = Math.max(0, safeInsets.top);
+        int padB = Math.max(safeInsets.bottom, currentBottomLiftPx);
+        sv.setPadding(padL, padT, padR, padB);
+    }
+
+    private void applySubtitleStyle(SubtitleView subView) {
+        if (subView == null) return;
+        JSONObject st = subtitleStyleObj;
+        String colorKey = st != null ? st.optString("color", "white") : "white";
+        String edgeKey = st != null ? st.optString("edge", "outline") : "outline";
+        String bgKey = st != null ? st.optString("bg", "none") : "none";
+        String sizeKey = st != null ? st.optString("size", "m") : "m";
+        String fontKey = st != null ? st.optString("font", "standard") : "standard";
+        String posKey = st != null ? st.optString("position", "bottom") : "bottom";
+
+        int fg = "yellow".equals(colorKey) ? Color.rgb(255, 216, 74) : Color.WHITE;
+        int bg = "strong".equals(bgKey) ? Color.argb(204, 0, 0, 0)
+                : "light".equals(bgKey) ? Color.argb(115, 0, 0, 0)
+                : Color.TRANSPARENT;
+        int edgeType = "shadow".equals(edgeKey)
+                ? CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                : CaptionStyleCompat.EDGE_TYPE_OUTLINE;
+        Typeface typeface = "serif".equals(fontKey) ? Typeface.SERIF : Typeface.SANS_SERIF;
+
+        float scale = 1.0f;
+        if ("s".equals(sizeKey)) scale = 0.8f;
+        else if ("l".equals(sizeKey)) scale = 1.25f;
+        else if ("xl".equals(sizeKey)) scale = 1.5f;
+
+        float bottomFraction = 0.08f;
+        if ("raised".equals(posKey)) bottomFraction = 0.18f;
+        else if ("high".equals(posKey)) bottomFraction = 0.28f;
+
+        subView.setStyle(new CaptionStyleCompat(fg, bg, Color.TRANSPARENT, edgeType, Color.argb(230, 0, 0, 0), typeface));
+        subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale);
+        subView.setBottomPaddingFraction(bottomFraction);
+        // Ignore embedded ASS/VTT coordinates & sizes so subtitles respect Kino's settings and never render off-screen.
+        subView.setApplyEmbeddedStyles(false);
+        subView.setApplyEmbeddedFontSizes(false);
+        applySubtitlePadding();
     }
 
     /** Closes an open Qualité/Pistes sheet first; otherwise exits playback cleanly. */
@@ -159,6 +212,8 @@ final class NativePlayerController {
         JSONObject themeObj = payload.optJSONObject("theme");
         int accent = KinoPlayerChrome.parseColorOr(themeObj != null ? themeObj.optString("accent", "") : "", DEFAULT_ACCENT);
         int shade = KinoPlayerChrome.parseColorOr(themeObj != null ? themeObj.optString("shade", "") : "", DEFAULT_SHADE);
+        subtitleStyleObj = payload.optJSONObject("subtitleStyle");
+        currentBottomLiftPx = 0;
 
         serverAudioTracks = payload.optJSONArray("audioTracks") != null ? payload.optJSONArray("audioTracks") : new JSONArray();
         serverSubTracks = payload.optJSONArray("allSubtitles") != null ? payload.optJSONArray("allSubtitles") : new JSONArray();
@@ -325,16 +380,7 @@ final class NativePlayerController {
         playerView.setKeepScreenOn(true);
 
         SubtitleView subView = playerView.getSubtitleView();
-        if (subView != null) {
-            subView.setStyle(new CaptionStyleCompat(
-                    Color.WHITE,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                    Color.argb(230, 0, 0, 0),
-                    null));
-            subView.setApplyEmbeddedStyles(true);
-        }
+        applySubtitleStyle(subView);
 
         overlay.addView(playerView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -390,9 +436,8 @@ final class NativePlayerController {
 
                     @Override
                     public void onChromeVisibilityChanged(boolean visible, int bottomLiftPx) {
-                        if (playerView == null) return;
-                        SubtitleView sv = playerView.getSubtitleView();
-                        if (sv != null) sv.setPadding(sv.getPaddingLeft(), sv.getPaddingTop(), sv.getPaddingRight(), bottomLiftPx);
+                        currentBottomLiftPx = visible ? Math.max(0, bottomLiftPx) : 0;
+                        applySubtitlePadding();
                     }
                 },
                 eyebrow,

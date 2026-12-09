@@ -27,7 +27,7 @@
     lexend: { family: "'Lexend', var(--font-ui)", weight: 500, remote: true },
     serif: { family: "'Newsreader', Georgia, serif", weight: 600, remote: false },
   };
-  const LIFTS = { bottom: 0, raised: 1 };
+  const LIFTS = { bottom: 0, raised: 1, high: 2 };
 
   const PRESETS = [
     { id: 'classic', label: 'Classique', look: { color: 'white', edge: 'outline', bg: 'none' } },
@@ -113,7 +113,7 @@
     { id: 'bg', label: 'Fond derrière le texte', hint: '',
       options: [['none', 'Aucun'], ['light', 'Léger'], ['strong', 'Fort']].map(([value, label]) => ({ value, label })) },
     { id: 'position', label: 'Position', hint: 'Plus haut si ta télé coupe le bas de l’image ou si le film a déjà du texte incrusté.',
-      options: [['bottom', 'En bas'], ['raised', 'Plus haut']].map(([value, label]) => ({ value, label })) },
+      options: [['bottom', 'En bas'], ['raised', 'Plus haut'], ['high', 'Très haut']].map(([value, label]) => ({ value, label })) },
   ];
 
   function presetOf(value) {
@@ -141,7 +141,7 @@
   function sectionHtml(value) {
     return `<section class="section subset" aria-labelledby="subs-set">
         <div class="section-head"><h2 id="subs-set">Sous-titres</h2></div>
-        <p class="muted">Choisis l’aspect des sous-titres dans le lecteur de Kino. Le réglage vaut pour ce navigateur.</p>
+        <p class="muted">Choisis l’aspect et la position des sous-titres dans le lecteur de Kino (web, téléphone et TV).</p>
         <div class="subset-layout">
           <div class="subset-preview" aria-hidden="true">
             <div class="subset-preview-subs">

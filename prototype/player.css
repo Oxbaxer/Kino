@@ -92,14 +92,18 @@ html.player-open body::after { visibility: hidden; }
 }
 
 /* The picture */
-.player-stage { position: absolute; inset: 0; z-index: 1; }
+.player-stage {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; overflow: hidden;
+}
 .player-stage::before {
   content: ''; position: absolute; inset: 0; background: #000;
   transition: opacity 400ms var(--pl-ease-out);
 }
 .player-video {
-  position: relative; display: block; width: 100%; height: 100%;
-  object-fit: contain; background: transparent;
+  position: relative; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+  object-fit: contain; object-position: center; background: transparent;
   transition: opacity 400ms var(--pl-ease-out);
 }
 .player[data-state='opening'] .player-stage::before,
@@ -155,9 +159,12 @@ html.player-open body::after { visibility: hidden; }
 /* ---------- Subtitles ---------- */
 
 .player-subs {
-  position: absolute; z-index: 5; left: var(--pl-pad-x); right: var(--pl-pad-x);
-  /* --sub-lift (0 or 1, set by subtitle-style.js) raises the lines for overscan / burnt-in text. */
-  bottom: calc(var(--pl-pad-y) + 5vh + var(--sub-lift, 0) * 10vh + env(safe-area-inset-bottom));
+  position: absolute; z-index: 5;
+  left: calc(var(--pl-pad-x) + env(safe-area-inset-left));
+  right: calc(var(--pl-pad-x) + env(safe-area-inset-right));
+  /* --sub-lift (0, 1 or 2, set by subtitle-style.js) raises the lines safely inside the viewport. */
+  bottom: min(calc(max(20px, var(--pl-pad-y)) + 4vh + var(--sub-lift, 0) * 9vh + env(safe-area-inset-bottom)), 42vh);
+  max-height: 45%; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; gap: .1em;
   text-align: center; pointer-events: none;
   transition: transform 240ms var(--pl-ease);
@@ -165,9 +172,9 @@ html.player-open body::after { visibility: hidden; }
 .player[data-chrome='shown'] .player-subs { transform: translate3d(0, calc(-1 * var(--pl-lift)), 0); }
 /* Appearance comes from subtitle-style.js (--sub-*); the fallbacks are Kino's default look. */
 .player-cue {
-  margin: 0; max-width: 34em;
+  margin: 0; max-width: min(34em, 100%); overflow-wrap: break-word;
   font-family: var(--sub-font, var(--font-ui)); font-weight: var(--sub-weight, 500);
-  font-size: calc(clamp(18px, 4.4vh, 64px) * var(--sub-scale, 1)); line-height: 1.22;
+  font-size: calc(clamp(16px, 4.4vh, 64px) * var(--sub-scale, 1)); line-height: 1.22;
   color: var(--sub-color, #fff); text-wrap: balance;
   background: var(--sub-bg, transparent); padding: var(--sub-pad, 0); border-radius: .14em;
   text-shadow: var(--sub-shadow, 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
@@ -212,6 +219,15 @@ html.player-open body::after { visibility: hidden; }
 .subset-chips .chip[aria-checked='true']:focus-visible { outline-color: var(--accent-fg); }
 .subset-hint { max-width: 52ch; }
 .subset-reset { align-self: flex-start; margin-top: 4px; }
+.player-sub-offset {
+  display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid rgb(var(--pl-fg-rgb) / .14);
+}
+.player-sub-offset-btns { display: flex; gap: 6px; }
+.player-option--chip {
+  flex: 1; justify-content: center; min-height: 36px; padding: 4px 8px;
+  border: 1px solid rgb(var(--pl-fg-rgb) / .22); border-radius: 6px; font-size: var(--pl-small);
+}
 
 /* ---------- Buttons ---------- */
 

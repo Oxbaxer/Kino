@@ -170,31 +170,138 @@
     return def ? def.index : -1;
   }
 
-  // ---------- WebVTT through a <track> ----------
+  // ---------- WebVTT parsed directly and rendered into .player-subs ----------
 
-  /** Removes the subtitle <track> of a player context, and cancels a pending one. */
-  function removeTrack(ctx) {
-    ctx.trackToken += 1;
-    if (ctx.trackEl) ctx.trackEl.remove();
-    if (ctx.blobUrl) URL.revokeObjectURL(ctx.blobUrl);
-    ctx.trackEl = null;
-    ctx.blobUrl = null;
-    ctx.trackFor = null;
-  }
+  const VTT_TIME = /(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})/;
 
-  function showing(video, el) {
-    [...video.textTracks].forEach((t) => { if (t !== el.track) t.mode = 'disabled'; });
-    el.track.mode = 'showing';
+  function toSeconds(h, m, s, ms) {
+    return (Number(h) || 0) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000;
   }
 
   /**
-   * Shows an external subtitle track (mode 'showing'). The file is fetched into a blob so the
-   * video element does not need CORS on the stream itself. Rejects only if this track is still wanted.
+   * Cleans a WebVTT cue's text into safe HTML lines: strips ASS override tags ({\an8}…),
+   * escapes arbitrary HTML, and preserves only <i>, <b>, <u> formatting.
+   */
+  function formatCueLines(raw) {
+    const cleaned = String(raw || '')
+      .replace(/\{\\[^}]*\}/g, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<script\b[^>]*>|<\/script>/gi, '')
+      .replace(/<(?!\/?(?:i|b|u)\b)(?:\/?[a-z][a-z0-9._-]*(?:\s[^>\n]*)?|\d{2}:\d{2}[^>\n]*)>/gi, '');
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safe = esc(cleaned).replace(/&lt;(\/?)(i|b|u)&gt;/gi, (_, slash, tag) => `<${slash}${tag.toLowerCase()}>`);
+    return safe.split('\n').map((l) => l.trim()).filter(Boolean);
+  }
+
+  /** Parses WebVTT text into sorted cues: [{ start, end, lines }]. */
+  function parseVtt(text) {
+    const body = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const cues = [];
+    for (const block of body.split(/\n{2,}/)) {
+      const rawLines = block.split('\n');
+      const timeIdx = rawLines.findIndex((l) => VTT_TIME.test(l));
+      if (timeIdx === -1) continue;
+      const m = VTT_TIME.exec(rawLines[timeIdx]);
+      const start = toSeconds(m[1], m[2], m[3], m[4]);
+      const end = toSeconds(m[5], m[6], m[7], m[8]);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+      const lines = formatCueLines(rawLines.slice(timeIdx + 1).join('\n'));
+      if (lines.length) cues.push({ start, end, lines });
+    }
+    return cues.sort((a, b) => a.start - b.start);
+  }
+
+  /** All cues active at `time` (seconds). */
+  function cuesAt(cues, time) {
+    if (!Array.isArray(cues) || !cues.length || !Number.isFinite(time)) return [];
+    const active = [];
+    for (let i = 0; i < cues.length; i += 1) {
+      const c = cues[i];
+      if (c.start > time) break;
+      if (time < c.end) active.push(c);
+    }
+    return active;
+  }
+
+  function subsBoxOf(ctx) {
+    if (ctx.subsEl) return ctx.subsEl;
+    const found = ctx.root?.querySelector?.('.player-subs') || ctx.video?.closest?.('.player')?.querySelector?.('.player-subs') || null;
+    if (found) ctx.subsEl = found;
+    return found;
+  }
+
+  function renderSubsAt(ctx) {
+    const box = subsBoxOf(ctx);
+    if (!box || !ctx.video) return;
+    if (ctx.video.webkitDisplayingFullscreen) {
+      if (ctx.lastSubHtml !== '') { box.innerHTML = ''; ctx.lastSubHtml = ''; }
+      return;
+    }
+    const t = (ctx.video.currentTime || 0) + (ctx.subOffsetSec || 0);
+    const lines = cuesAt(ctx.subCues, t).flatMap((c) => c.lines);
+    const html = lines.map((line) => `<p class="player-cue">${line}</p>`).join('');
+    if (html === ctx.lastSubHtml) return;
+    ctx.lastSubHtml = html;
+    box.innerHTML = html;
+  }
+
+  function disableNativeTracks(video) {
+    if (!video?.textTracks) return;
+    [...video.textTracks].forEach((t) => { t.mode = 'disabled'; });
+  }
+
+  /** Removes the subtitle track / renderer of a player context, and cancels a pending fetch. */
+  function removeTrack(ctx) {
+    ctx.trackToken += 1;
+    if (ctx.subTimer) { clearInterval(ctx.subTimer); ctx.subTimer = null; }
+    if (ctx.video && ctx.onSubSync) {
+      ctx.video.removeEventListener('timeupdate', ctx.onSubSync);
+      ctx.video.removeEventListener('seeked', ctx.onSubSync);
+      ctx.video.removeEventListener('playing', ctx.onSubPlay);
+      ctx.video.removeEventListener('pause', ctx.onSubPause);
+      ctx.video.removeEventListener('webkitbeginfullscreen', ctx.onFsSubStart);
+      ctx.video.removeEventListener('webkitendfullscreen', ctx.onFsSubEnd);
+    }
+    if (ctx.trackEl) ctx.trackEl.remove();
+    if (ctx.blobUrl) URL.revokeObjectURL(ctx.blobUrl);
+    const box = subsBoxOf(ctx);
+    if (box) box.innerHTML = '';
+    ctx.trackEl = null;
+    ctx.blobUrl = null;
+    ctx.trackFor = null;
+    ctx.subCues = null;
+    ctx.subRawText = null;
+    ctx.lastSubHtml = '';
+    ctx.onSubSync = null;
+    ctx.onSubPlay = null;
+    ctx.onSubPause = null;
+    ctx.onFsSubStart = null;
+    ctx.onFsSubEnd = null;
+  }
+
+  /** Lazily attaches a native <track> only if iOS Safari enters native video fullscreen. */
+  function ensureNativeFallback(ctx, track) {
+    if (ctx.trackEl || !ctx.subRawText || !ctx.video) return;
+    ctx.blobUrl = URL.createObjectURL(new Blob([ctx.subRawText], { type: 'text/vtt' }));
+    const el = document.createElement('track');
+    Object.assign(el, { kind: 'subtitles', label: V.subtitleName(track), srclang: track.lang || 'und', src: ctx.blobUrl, default: true });
+    ctx.video.appendChild(el);
+    ctx.trackEl = el;
+  }
+
+  /**
+   * Shows an external WebVTT subtitle track by parsing it directly and syncing .player-subs
+   * against video.currentTime (no flaky browser <track mode="hidden"> / cuechange quirks).
    * @param {object} ctx player context @param {{index:number, vttUrl:string, lang:string, label:string}} track
    * @returns {Promise<void>}
    */
   function showVtt(ctx, track) {
-    if (ctx.trackFor === track.index && ctx.trackEl) { showing(ctx.video, ctx.trackEl); return Promise.resolve(); }
+    if (ctx.trackFor === track.index && ctx.subCues) {
+      disableNativeTracks(ctx.video);
+      renderSubsAt(ctx);
+      return Promise.resolve();
+    }
     removeTrack(ctx);
     ctx.trackFor = track.index;
     const token = ctx.trackToken;
@@ -202,17 +309,44 @@
       .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
       .then((text) => {
         if (token !== ctx.trackToken) return;
-        ctx.blobUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
-        const el = document.createElement('track');
-        Object.assign(el, { kind: 'subtitles', label: V.subtitleName(track), srclang: track.lang || 'und', src: ctx.blobUrl, default: true });
-        el.addEventListener('load', () => showing(ctx.video, el), { once: true });
-        ctx.video.appendChild(el);
-        ctx.trackEl = el;
-        showing(ctx.video, el);
+        ctx.subRawText = text;
+        ctx.subCues = parseVtt(text);
+        ctx.lastSubHtml = null;
+        disableNativeTracks(ctx.video);
+
+        const sync = () => renderSubsAt(ctx);
+        const startLoop = () => {
+          sync();
+          if (!ctx.subTimer) ctx.subTimer = setInterval(sync, 100);
+        };
+        const stopLoop = () => {
+          if (ctx.subTimer) { clearInterval(ctx.subTimer); ctx.subTimer = null; }
+          sync();
+        };
+        ctx.onSubSync = sync;
+        ctx.onSubPlay = startLoop;
+        ctx.onSubPause = stopLoop;
+        ctx.onFsSubStart = () => {
+          ensureNativeFallback(ctx, track);
+          if (ctx.trackEl?.track) ctx.trackEl.track.mode = 'showing';
+          sync();
+        };
+        ctx.onFsSubEnd = () => {
+          disableNativeTracks(ctx.video);
+          sync();
+        };
+        ctx.video.addEventListener('timeupdate', sync);
+        ctx.video.addEventListener('seeked', sync);
+        ctx.video.addEventListener('playing', startLoop);
+        ctx.video.addEventListener('pause', stopLoop);
+        ctx.video.addEventListener('webkitbeginfullscreen', ctx.onFsSubStart);
+        ctx.video.addEventListener('webkitendfullscreen', ctx.onFsSubEnd);
+        if (!ctx.video.paused) startLoop();
+        else sync();
       }, (e) => { if (token === ctx.trackToken) throw e; });
   }
 
   window.KinoPlayerTracks = {
-    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, nativeTheme, nativeEyebrow, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, nativeTheme, nativeEyebrow, formatCueLines, parseVtt, cuesAt, syncSubs: renderSubsAt, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
   };
 })();

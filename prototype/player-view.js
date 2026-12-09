@@ -122,9 +122,22 @@
       }).join('')).join('');
   }
 
+  function subOffsetRow(offset) {
+    const val = Math.round((Number(offset) || 0) * 10) / 10;
+    const label = val === 0 ? '0 s' : `${val > 0 ? '+' : '−'}${Math.abs(val).toLocaleString('fr-FR')} s`;
+    return `<div class="player-sub-offset">
+      <span class="player-option-hint">Décalage : <strong>${esc(label)}</strong></span>
+      <div class="player-sub-offset-btns">
+        <button class="player-option player-option--chip" type="button" data-kind="sub-offset" data-index="-0.5">−0,5 s</button>
+        <button class="player-option player-option--chip" type="button" data-kind="sub-offset" data-index="0">0 s</button>
+        <button class="player-option player-option--chip" type="button" data-kind="sub-offset" data-index="0.5">+0,5 s</button>
+      </div>
+    </div>`;
+  }
+
   /**
    * Inner HTML of the two radiogroups of the track panel.
-   * @param {{audio:Array, subtitles:Array, audioIndex:number, subtitleIndex:number, audioLang:string}} t
+   * @param {{audio:Array, subtitles:Array, audioIndex:number, subtitleIndex:number, audioLang:string, hasTextSub?:boolean, subOffset?:number}} t
    */
   function panelColumns(t) {
     return `<div class="player-panel-group" role="radiogroup" aria-labelledby="pl-audio">
@@ -134,6 +147,7 @@
       <div class="player-panel-group" role="radiogroup" aria-labelledby="pl-subs">
         <p class="player-panel-label" id="pl-subs">Sous-titres</p>
         ${subtitleOptions(t.subtitles, t.subtitleIndex, t.audioLang)}
+        ${t.hasTextSub ? subOffsetRow(t.subOffset) : ''}
       </div>`;
   }
 
@@ -338,6 +352,7 @@
         data-phase="launch" data-launch="cover" data-chrome="shown" data-state="opening">
       <div class="player-veil" aria-hidden="true"></div>
       <div class="player-stage"><video class="player-video" playsinline preload="auto"></video>${castNote(film)}</div>
+      <div class="player-subs" aria-hidden="true" data-el="subs"></div>
       <div class="player-lamp" aria-hidden="true"></div>
       <div class="player-launch-cover" aria-hidden="true"></div>
       <div class="player-scrim player-scrim--top player-chrome" aria-hidden="true"></div>

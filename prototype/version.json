@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.09.13",
+  "version": "2026.12.09.14",
   "history": [
+    {
+      "version": "2026.12.09.14",
+      "items": [
+        "Sous-titres (lecteur web, Android et Android TV) : correction complète du positionnement et de la personnalisation (Style, Taille, Police, Fond et Position : En bas / Plus haut / Très haut). Le lecteur web affiche désormais les sous-titres dans sa propre couche toujours centrée dans l'écran, et l'application Android / Android TV applique les réglages Kino à ExoPlayer tout en bloquant les coordonnées embarquées qui poussaient les sous-titres hors de l'écran."
+      ]
+    },
     {
       "version": "2026.12.09.13",
       "items": [

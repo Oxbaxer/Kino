@@ -328,6 +328,11 @@
     };
   }
 
+  /** Always requests subtitles from position 0 so VTT timestamps match video.currentTime on resume/seek. */
+  function normalizeVttUrl(url) {
+    return String(url || '').replace(/(\/Subtitles\/\d+\/)\d+(\/Stream\.)/i, '$10$2');
+  }
+
   function subtitleTrack(stream) {
     const codec = (stream.Codec || '').toLowerCase();
     const isImage = stream.IsTextSubtitleStream === false || IMAGE_SUBTITLES.includes(codec);
@@ -338,7 +343,7 @@
     const isExternal = stream.DeliveryMethod === 'External' && !!stream.DeliveryUrl;
     return {
       index: stream.Index, label, lang: stream.Language || '',
-      isExternal, vttUrl: isExternal ? absoluteUrl(stream.DeliveryUrl) : null,
+      isExternal, vttUrl: isExternal ? absoluteUrl(normalizeVttUrl(stream.DeliveryUrl)) : null,
       isDefault: !!stream.IsDefault, needsBurnIn: isImage || stream.DeliveryMethod === 'Encode',
     };
   }
@@ -503,7 +508,7 @@
   window.KinoPlayback = {
     getPlaybackInfo, reportStart, reportProgress, reportStopped, stopTranscode,
     needsHlsLibrary, loadHlsLibrary, ticksToSeconds, secondsToTicks, ServerError, allowedWidth,
-    nativeProfile, authHeader,
+    nativeProfile, authHeader, normalizeVttUrl,
     // For downloads.js: a server address carrying the token (same server only), and this device's id.
     absoluteUrl, deviceId,
   };

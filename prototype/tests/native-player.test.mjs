@@ -105,3 +105,34 @@ test('nativeEyebrow formats series episodes (object or number) without [object O
     '2021',
   );
 });
+
+test('formatCueLines cleans WebVTT/ASS tags, keeps safe italics/bold, and splits lines', () => {
+  assert.deepEqual(T.formatCueLines('{\\an8}<i>Bonjour</i>\n<b>le monde</b>'), ['<i>Bonjour</i>', '<b>le monde</b>']);
+  assert.deepEqual(T.formatCueLines('<script>alert(1)</script>Salut <v Alice>toi'), ['alert(1)Salut toi']);
+  assert.deepEqual(T.formatCueLines('2 < 3 et 4 > 1'), ['2 &lt; 3 et 4 &gt; 1']);
+  assert.deepEqual(T.formatCueLines('   \n  '), []);
+});
+
+test('parseVtt and cuesAt parse WebVTT with BOM, CRLF, settings, multi-line and overlapping cues', () => {
+  const vtt = '\uFEFFWEBVTT\r\n\r\nNOTE ignored\r\n\r\n1\r\n00:00:01.000 --> 00:00:03.500 line:95% align:middle\r\n<i>Première phrase</i>\r\nDeuxième ligne\r\n\r\n00:03.000 --> 00:05.000\r\nDeuxième phrase';
+  const cues = T.parseVtt(vtt);
+  assert.equal(cues.length, 2);
+  assert.deepEqual(cues[0], { start: 1, end: 3.5, lines: ['<i>Première phrase</i>', 'Deuxième ligne'] });
+  assert.deepEqual(cues[1], { start: 3, end: 5, lines: ['Deuxième phrase'] });
+  assert.deepEqual(T.cuesAt(cues, 0.5), []);
+  assert.deepEqual(T.cuesAt(cues, 2.0).flatMap((c) => c.lines), ['<i>Première phrase</i>', 'Deuxième ligne']);
+  assert.deepEqual(T.cuesAt(cues, 3.2).flatMap((c) => c.lines), ['<i>Première phrase</i>', 'Deuxième ligne', 'Deuxième phrase']);
+  assert.deepEqual(T.cuesAt(cues, 4.0).flatMap((c) => c.lines), ['Deuxième phrase']);
+  assert.deepEqual(T.cuesAt(cues, 5.5), []);
+});
+
+test('normalizeVttUrl resets non-zero Jellyfin startPositionTicks to 0 so resumed streams stay in sync', () => {
+  assert.equal(
+    PB.normalizeVttUrl('/Videos/abc/def/Subtitles/3/7500000000/Stream.vtt?api_key=k'),
+    '/Videos/abc/def/Subtitles/3/0/Stream.vtt?api_key=k',
+  );
+  assert.equal(
+    PB.normalizeVttUrl('/Videos/abc/def/Subtitles/3/0/Stream.vtt'),
+    '/Videos/abc/def/Subtitles/3/0/Stream.vtt',
+  );
+});

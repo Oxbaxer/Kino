@@ -1,6 +1,36 @@
 {
-  "version": "2026.12.09.8",
+  "version": "2026.12.09.13",
   "history": [
+    {
+      "version": "2026.12.09.13",
+      "items": [
+        "Administration › Demandes (saisons en cours / épisodes séparés) : si une saison n'a pas de pack complet, Kino choisit automatiquement la recherche Sonarr par défaut (pour ne pas télécharger un seul épisode par erreur) et propose un mode « Choisir épisode par épisode » combinable en une seule validation avec les packs complets ou multi-saisons des autres saisons."
+      ]
+    },
+    {
+      "version": "2026.12.09.12",
+      "items": [
+        "Administration › Demandes (packs multi-saisons / Intégrales) : recherche automatique des packs multi-saisons et intégrales via Prowlarr dès qu'une série couvre plusieurs saisons. Cocher un pack marque automatiquement les saisons couvertes (sans recherche en double ni doublon dans Sonarr), laisse les saisons restantes configurables individuellement, vérifie l'espace disque et envoie le pack à qBittorrent dans la catégorie Sonarr pour un import automatique."
+      ]
+    },
+    {
+      "version": "2026.12.09.11",
+      "items": [
+        "Administration › Demandes : espacement automatique des recherches sur les sites (évite le blocage 429 d'une heure lors d'une recherche multi-saisons), fin de la mise en cache des résultats vides, détection et alerte claire lorsqu'un site est temporairement en pause, bouton « Arrêter » pendant « Tout rechercher » et bouton « Réessayer » sur chaque saison."
+      ]
+    },
+    {
+      "version": "2026.12.09.10",
+      "items": [
+        "Administration › Demandes (séries multi-saisons) : barre de pilules affichant toutes les saisons demandées d'un coup avec le nombre d'épisodes déjà sur disque, bouton « Tout rechercher » en 1 clic, contrôle fin par saison (choisir un torrent précis avec filtre « Saisons complètes », laisser Sonarr chercher automatiquement ou ignorer une saison) et récapitulatif clair avant de valider."
+      ]
+    },
+    {
+      "version": "2026.12.09.9",
+      "items": [
+        "Administration › Téléchargements repensée : tableau de bord en direct (vitesse réception/envoi, espace disque libre, état VPN et bouton « Débit réduit (soirée) »), filtres (Tout, En cours, Bloqués, Partagés), recherche, tri, regroupement automatique des épisodes par série, actions globales (Tout en pause, Tout reprendre, Arrêter les partages) et boutons « Prioritaire », « Relancer » et « Changer de source »."
+      ]
+    },
     {
       "version": "2026.12.09.8",
       "items": [

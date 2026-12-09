@@ -37,12 +37,12 @@ import {
 import { appClient, ensureSeedingLimit, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
 import { createDownloadsRoute } from "./downloads.mjs";
-import { rankSources, enoughSpace } from "./sources.mjs";
+import { rankSources, enoughSpace, indexerWarningOf, rankMultiSeasonPacks } from "./sources.mjs";
 import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
 } from "./categories.mjs";
 import {
-  ensureTitle, seasonsOf, releasesFor, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
+  ensureTitle, seasonsOf, seasonDetailsOf, releasesFor, indexerStatuses, retestIndexers, searchProwlarrSeries, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
 } from "./arr.mjs";
 import { createReader } from "../keys/stored.mjs";
 
@@ -313,22 +313,71 @@ async function arrOf(request) {
 }
 
 const found = new Map();   // "requestId:season" → { sources, until }
+const foundPacks = new Map();   // requestId → { packs (with downloadUrl/magnetUrl), until }
+
+/** Strip server-only download/magnet URLs before sending packs to the browser. */
+const publicPack = ({ downloadUrl: _d, magnetUrl: _m, ...rest }) => rest;
+
+/** Multi-season / Intégrale packs from Prowlarr for a series covering at least 2 seasons. */
+async function packsOf(request, { refresh = false } = {}) {
+  if (request.kind !== "tv") return { packs: [] };
+  const arr = await arrOf(request);
+  const seasonInfo = await seasonDetailsOf(request, arr);
+  const requestedSeasons = seasonInfo.map((s) => s.number);
+  if (requestedSeasons.length < 2) return { packs: [] };
+  const cached = !refresh && foundPacks.get(request.id);
+  if (cached && cached.until > Date.now() && cached.packs.length) {
+    return { packs: cached.packs.map(publicPack) };
+  }
+  const missingSeasons = seasonInfo
+    .filter((s) => !s.episodeCount || s.episodeFileCount < s.episodeCount)
+    .map((s) => s.number);
+  const prefs = { resolution: settings.quality.tv, maxGb: settings.maxMovieGb };
+  const raw = await searchProwlarrSeries(request.title);
+  const packs = rankMultiSeasonPacks(raw, {
+    seriesTitle: request.title,
+    requestedSeasons,
+    missingSeasons,
+    prefs,
+  });
+  if (packs.length) {
+    if (foundPacks.size >= CACHE_MAX) foundPacks.clear();
+    foundPacks.set(request.id, { packs, until: Date.now() + SOURCES_CACHE_MS });
+  } else {
+    foundPacks.delete(request.id);
+  }
+  return { packs: packs.map(publicPack) };
+}
 
 /** The sources of a film, or of one season (the first wanted when none is given). */
-async function sourcesOf(request, seasonParam) {
+async function sourcesOf(request, seasonParam, { refresh = false } = {}) {
   const arr = await arrOf(request);
-  const seasons = request.kind === "tv" ? await seasonsOf(request, arr) : null;
+  const seasonInfo = request.kind === "tv" ? await seasonDetailsOf(request, arr) : null;
+  const seasons = seasonInfo ? seasonInfo.map((s) => s.number) : null;
   if (seasons && !seasons.length) throw new HttpError(409, "Sonarr ne connaît encore aucune des saisons demandées.");
   const season = seasons ? (seasons.includes(seasonParam) ? seasonParam : seasons[0]) : null;
   const key = `${request.id}:${season}`;
-  const cached = found.get(key);
-  if (cached && cached.until > Date.now()) return { seasons, season, sources: cached.sources };
+  const cached = !refresh && found.get(key);
+  if (cached && cached.until > Date.now() && cached.sources.length) {
+    return { seasons, seasonInfo, season, sources: cached.sources, indexerWarning: null, rateLimited: false };
+  }
+  if (refresh) {
+    const before = await indexerStatuses(arr.service);
+    if (indexerWarningOf(before.statuses, before.health)) await retestIndexers(arr.service);
+  }
   const prefs = { resolution: settings.quality[request.kind], maxGb: settings.maxMovieGb };
   const sources = rankSources(await releasesFor(arr, season), request.kind, prefs)
     .map((s) => (season === null ? s : { ...s, season }));
-  if (found.size >= CACHE_MAX) found.clear();
-  found.set(key, { sources, until: Date.now() + SOURCES_CACHE_MS });
-  return { seasons, season, sources };
+  let indexerWarning = null;
+  if (sources.length) {
+    if (found.size >= CACHE_MAX) found.clear();
+    found.set(key, { sources, until: Date.now() + SOURCES_CACHE_MS });
+  } else {
+    found.delete(key);
+    const after = await indexerStatuses(arr.service);
+    indexerWarning = indexerWarningOf(after.statuses, after.health);
+  }
+  return { seasons, seasonInfo, season, sources, indexerWarning, rateLimited: Boolean(indexerWarning) };
 }
 
 /** The size of a chosen source, from the last search (0 when unknown). */
@@ -350,14 +399,22 @@ async function approve(request, input, admin) {
   return withRequestLock(request.id, async () => {
     const current = findRequest(request.id);
     approveRequest(current, admin, Date.now());   // checks the state before anything is downloaded
-    const need = input.picks.reduce((sum, p) => sum + sizeOf(current, p), 0);
+    const cachedPacks = foundPacks.get(current.id)?.packs || [];
+    const resolvedPacks = (input.packs || []).map((p) => {
+      const hit = cachedPacks.find((c) => c.guid === p.guid && c.indexerId === p.indexerId);
+      if (!hit) throw new HttpError(409, "Le pack multi-saisons a expiré : relance la recherche des packs.");
+      return { ...hit, seasons: p.seasons };
+    });
+    const need = input.picks.reduce((sum, p) => sum + sizeOf(current, p), 0)
+      + resolvedPacks.reduce((sum, p) => sum + (p.size || 0), 0);
     const free = await freeBytes();
     if (!enoughSpace(free, need, settings.minFreeGb)) {
       throw new HttpError(409, `Pas assez de place : il resterait moins de ${settings.minFreeGb} Go libres sur le disque (${Math.floor(free / GB)} Go libres aujourd’hui).`);
     }
     const arr = await arrOf(current);
-    await startDownload(current, arr, input.picks);
+    await startDownload(current, arr, input.picks, input.seasons, resolvedPacks);
     found.forEach((_, key) => { if (key.startsWith(`${current.id}:`)) found.delete(key); });
+    foundPacks.delete(current.id);
     setTimeout(watch, WATCH_SOON_MS);
     return update(current.id, (r) => ({ ...approveRequest(r, admin, Date.now()), arr: { ...arr, added: false } }));
   });
@@ -389,7 +446,12 @@ async function adminRoute(req, parts, url, user) {
   const request = findRequest(parts[1]);
   if (req.method === "GET" && parts[2] === "sources") {
     const season = url.searchParams.has("season") ? Number(url.searchParams.get("season")) : null;
-    return sourcesOf(request, season);
+    const refresh = url.searchParams.get("refresh") === "1";
+    return sourcesOf(request, season, { refresh });
+  }
+  if (req.method === "GET" && parts[2] === "packs") {
+    const refresh = url.searchParams.get("refresh") === "1";
+    return packsOf(request, { refresh });
   }
   if (req.method === "POST" && parts[2] === "approve") return approve(request, parseApproval(await readJson(req)), user);
   if (req.method === "POST" && parts[2] === "refuse") return refuse(request, (await readJson(req))?.reason, user);
@@ -628,7 +690,13 @@ async function reopenAfterRemoval({ service, titleId, othersQueued }) {
   for (const r of hit) await update(r.id, (x) => reopenRequest(x, now));
 }
 
-const downloadsRoute = createDownloadsRoute({ qbit: qbitCall, app: appClient, vpn: vpnState, onRemoved: reopenAfterRemoval });
+const downloadsRoute = createDownloadsRoute({
+  qbit: qbitCall,
+  app: appClient,
+  vpn: vpnState,
+  freeGb: async () => { const b = await freeSpace(); return b === null ? null : Math.floor(b / GB); },
+  onRemoved: reopenAfterRemoval,
+});
 
 async function relink() {
   try { await linkStack({ seedingDays: settings.seedingDays }); } catch (err) { console.error(`link: ${err.message}`); }

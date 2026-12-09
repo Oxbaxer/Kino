@@ -28,7 +28,33 @@
     const options = fits.map((c) => `<option value="${u.esc(c.id)}"${c.id === current ? ' selected' : ''}>${u.esc(c.name)}</option>`).join('');
     return `<label class="small req-adm-category">Catégorie <select class="adm-input adm-select" data-category>${options}</select></label>`;
   }
-  const blankPanel = () => ({ sources: new Map(), picks: new Map(), season: null, showAll: false });
+  const AUTO_PICK = '__auto__';
+  const blankPanel = () => ({
+    sources: new Map(),
+    picks: new Map(),
+    warnings: new Map(),
+    skipped: new Set(),
+    seasonInfo: null,
+    seasons: null,
+    season: null,
+    packs: null,
+    packsLoading: false,
+    selectedPacks: new Set(),
+    packExcluded: new Set(),
+    showAllPacks: false,
+    epMode: new Set(),
+    epPicks: new Map(),
+    loading: false,
+    loadingSeason: null,
+    searchingAll: false,
+    cancelSearchAll: false,
+    searchProgress: '',
+    packsOnly: false,
+    showAll: false,
+    error: '',
+    busy: false,
+    refusing: false,
+  });
 
   function seasonsText(r) {
     if (r.kind !== 'tv') return '';
@@ -40,13 +66,120 @@
 
   // ---------- Sources panel ----------
 
-  /** The source chosen for a season (or the film): the one ticked, else the best. */
-  function chosen(panel, season) {
-    const list = panel.sources.get(season) || [];
-    return list.find((s) => s.guid === panel.picks.get(season)) || list[0] || null;
+  /** Groups non-full-season releases by episode number, preserving best-first ranking inside each episode. */
+  function episodeGroups(list) {
+    const byEp = new Map();
+    for (const s of (list || [])) {
+      if (s.fullSeason) continue;
+      const eps = Array.isArray(s.episodes) && s.episodes.length ? s.episodes : [];
+      if (!eps.length) continue;
+      for (const ep of eps) {
+        if (!byEp.has(ep)) byEp.set(ep, []);
+        byEp.get(ep).push(s);
+      }
+    }
+    return [...byEp.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([ep, sources]) => ({ ep, sources }));
   }
 
-  function sourceRow(s, season, checked, name) {
+  /**
+   * The source(s) chosen for a season (or film).
+   * - In episode-by-episode mode: returns every checked episode's torrent (deduplicated by guid).
+   * - In normal season mode: if no full-season pack exists on a TV season and the user did not
+   *   explicitly pick a torrent, defaults to Auto ([]) instead of silently grabbing 1 single episode!
+   */
+  function chosenList(panel, season, isTv = season !== null) {
+    const list = panel.sources.get(season) || [];
+    if (!list.length) return [];
+    if (isTv && panel.epMode.has(season)) {
+      const epMap = panel.epPicks.get(season);
+      if (!epMap || !epMap.size) return [];
+      const seen = new Set();
+      const out = [];
+      for (const guid of epMap.values()) {
+        if (seen.has(guid)) continue;
+        const hit = list.find((s) => s.guid === guid);
+        if (hit) { seen.add(guid); out.push(hit); }
+      }
+      return out;
+    }
+    if (panel.picks.get(season) === AUTO_PICK) return [];
+    if (panel.picks.has(season)) {
+      const hit = list.find((s) => s.guid === panel.picks.get(season));
+      return hit ? [hit] : [];
+    }
+    if (isTv) {
+      const firstPack = list.find((s) => s.fullSeason);
+      return firstPack ? [firstPack] : [];
+    }
+    return [list[0]];
+  }
+
+  /** Single chosen source for a season (or the film), or null when Auto / episode-mode. */
+  function chosen(panel, season, isTv = season !== null) {
+    const arr = chosenList(panel, season, isTv);
+    return arr[0] || null;
+  }
+
+  function infoFor(panel, season) {
+    return (panel.seasonInfo || []).find((s) => s.number === season) || null;
+  }
+
+  function selectedPackObjs(panel) {
+    return (panel.packs || []).filter((p) => panel.selectedPacks.has(p.guid));
+  }
+
+  function rawPackCovering(panel, season) {
+    return selectedPackObjs(panel).find((p) => p.seasons.includes(season)) || null;
+  }
+
+  function packCovering(panel, season) {
+    if (panel.packExcluded.has(season)) return null;
+    return rawPackCovering(panel, season);
+  }
+
+  function packsBlockHTML(r, panel) {
+    const u = ui();
+    if (r.kind !== 'tv' || !panel.seasons || panel.seasons.length < 2) return '';
+    if (panel.packsLoading && panel.packs === null) {
+      return `<p class="small muted req-packs-loading">Recherche de packs multi-saisons / intégrales…</p>`;
+    }
+    const list = panel.packs || [];
+    if (!list.length) return '';
+    const shown = panel.showAllPacks ? list : list.slice(0, 3);
+    const chosenPacks = selectedPackObjs(panel);
+    const totalGb = chosenPacks.reduce((s, p) => s + (p.size || 0), 0) / 1e9;
+    const freeGb = state.settings?.freeGb;
+    const minFree = state.settings?.minFreeGb ?? 50;
+    const lowSpace = chosenPacks.length > 0 && Number.isFinite(freeGb) && (freeGb - totalGb) < minFree;
+    const rows = shown.map((p) => {
+      const checked = panel.selectedPacks.has(p.guid);
+      const exactHint = !p.exact ? ' · Vérifie dans le titre quelles saisons sont incluses.' : '';
+      return `<label class="req-adm-source req-adm-source--pack${checked ? ' is-chosen' : ''}">
+        <input type="checkbox" value="${u.esc(p.guid)}" data-pack-pick${checked ? ' checked' : ''}>
+        <span><strong>${u.esc(p.why)}</strong><span class="adm-hint">${u.esc(p.title)} · ${u.esc(p.indexer)}${u.esc(exactHint)}</span></span>
+      </label>`;
+    }).join('');
+    return `<div class="req-packs-wrap">
+      <div class="req-seasons-head">
+        <span class="eyebrow">Packs multi-saisons / Intégrales (${list.length})</span>
+      </div>
+      <p class="adm-hint">Cocher un pack couvre automatiquement ses saisons (sans doublon). Les autres saisons restent choisies individuellement.</p>
+      <div class="req-adm-sources">${rows}</div>
+      ${!panel.showAllPacks && list.length > 3 ? `<button class="btn btn-ghost" type="button" data-adm-action="all-packs">Voir les autres packs (${list.length - 3})</button>` : ''}
+      ${lowSpace ? `<p class="req-approve-summary req-approve-summary--warn">Attention : les packs cochés représentent ~${Math.round(totalGb)} Go (il reste ${freeGb} Go libres, seuil min. ${minFree} Go).</p>` : ''}
+    </div>`;
+  }
+
+  function diskText(info) {
+    if (!info || !info.episodeCount) return '';
+    if (info.episodeFileCount >= info.episodeCount) return `${info.episodeFileCount}/${info.episodeCount} sur disque (complète)`;
+    if (info.episodeFileCount > 0) return `${info.episodeFileCount}/${info.episodeCount} sur disque`;
+    return `${info.episodeCount} épisode${info.episodeCount > 1 ? 's' : ''}`;
+  }
+
+  function sourceRow(s, checked, name) {
     const u = ui();
     const warn = s.rejected ? ` · ${u.esc(s.rejections[0] || 'ne correspond pas au profil de qualité')}` : '';
     return `<label class="req-adm-source${checked ? ' is-chosen' : ''}">
@@ -55,34 +188,198 @@
     </label>`;
   }
 
+  function autoRow(r, checked, name) {
+    const u = ui();
+    const app = r.kind === 'movie' ? 'Radarr' : 'Sonarr';
+    return `<label class="req-adm-source req-adm-source--auto${checked ? ' is-chosen' : ''}">
+      <input type="radio" name="${u.esc(name)}" value="${AUTO_PICK}" data-pick${checked ? ' checked' : ''}>
+      <span><strong>Laisser ${app} chercher automatiquement</strong><span class="adm-hint">Ne force aucun torrent précis : ${app} téléchargera les meilleurs épisodes ou packs disponibles.</span></span>
+    </label>`;
+  }
+
+  function seasonBarHTML(panel) {
+    const u = ui();
+    if (!panel.seasons || panel.seasons.length < 2) return '';
+    const pills = panel.seasons.map((n) => {
+      const active = n === panel.season;
+      const skipped = panel.skipped.has(n);
+      const packed = !skipped && Boolean(packCovering(panel, n));
+      const loading = panel.loadingSeason === n || (panel.loading && active);
+      const searched = panel.sources.has(n);
+      const warned = Boolean(panel.warnings.get(n));
+      const inEpMode = !skipped && !packed && panel.epMode.has(n);
+      const epCount = inEpMode ? (panel.epPicks.get(n)?.size || 0) : 0;
+      const picked = !skipped && !packed && !inEpMode && searched && chosenList(panel, n, true).length > 0;
+      const empty = !skipped && !packed && searched && !(panel.sources.get(n) || []).length;
+      const info = infoFor(panel, n);
+      const disk = info && info.episodeCount ? `${info.episodeFileCount}/${info.episodeCount}` : '';
+      let stateLabel = 'Auto';
+      let tone = 'neutral';
+      if (loading) { stateLabel = '…'; tone = 'neutral'; }
+      else if (skipped) { stateLabel = 'Ignorée'; tone = 'muted'; }
+      else if (packed) { stateLabel = 'Pack'; tone = 'pack'; }
+      else if (inEpMode && epCount > 0) { stateLabel = `✓ ${epCount} ép.`; tone = 'good'; }
+      else if (picked) { stateLabel = '✓ Choisie'; tone = 'good'; }
+      else if (warned) { stateLabel = 'Pause'; tone = 'warn'; }
+      else if (empty) { stateLabel = '0 source'; tone = 'warn'; }
+      else if (searched) { stateLabel = 'Auto'; tone = 'neutral'; }
+      return `<button type="button" class="req-season-pill req-season-pill--${tone}${active ? ' is-active' : ''}${skipped ? ' is-skipped' : ''}" data-adm-action="select-season" data-season-num="${n}" aria-pressed="${active}">
+        <span class="req-season-pill-top"><strong>S${n}</strong><span class="req-season-pill-state">${u.esc(stateLabel)}</span></span>
+        ${disk ? `<span class="req-season-pill-disk">${u.esc(disk)}</span>` : ''}
+      </button>`;
+    }).join('');
+    const unsearched = panel.seasons.filter((n) => !panel.skipped.has(n) && !packCovering(panel, n) && (!panel.sources.has(n) || panel.warnings.get(n))).length;
+    const searchAllBtn = panel.searchingAll
+      ? `<span class="req-search-all-live"><span class="small muted">${u.esc(panel.searchProgress || 'Recherche en cours…')}</span><button type="button" class="adm-btn adm-btn--sm" data-adm-action="stop-search-all">Arrêter</button></span>`
+      : unsearched > 0
+        ? `<button type="button" class="adm-btn" data-adm-action="search-all" title="Kino espace automatiquement les recherches pour éviter le blocage temporaire du site"${panel.loading ? ' disabled' : ''}>Tout rechercher (${unsearched})</button>`
+        : '';
+    return `<div class="req-seasons-wrap">
+      <div class="req-seasons-head">
+        <span class="eyebrow">Saisons (${panel.seasons.length})</span>
+        ${searchAllBtn}
+      </div>
+      <div class="req-seasons-bar" role="group" aria-label="Choisir une saison">${pills}</div>
+    </div>`;
+  }
+
+  function seasonControlsHTML(r, panel) {
+    const u = ui();
+    if (r.kind !== 'tv' || panel.season === null) return '';
+    const info = infoFor(panel, panel.season);
+    const disk = diskText(info);
+    const skipped = panel.skipped.has(panel.season);
+    const excludedFromPack = !skipped && panel.packExcluded.has(panel.season) && Boolean(rawPackCovering(panel, panel.season));
+    const multi = panel.seasons && panel.seasons.length > 1;
+    return `<div class="req-season-controls">
+      <div class="req-season-meta">
+        <strong>Saison ${panel.season}</strong>
+        ${disk ? `<span class="small muted">${u.esc(disk)}</span>` : ''}
+      </div>
+      <div class="req-season-btns">
+        ${excludedFromPack ? `<button type="button" class="adm-btn adm-btn--sm" data-adm-action="include-in-pack">Remettre dans le pack</button>` : ''}
+        ${multi ? `<button type="button" class="adm-btn adm-btn--sm" data-adm-action="toggle-skip">${skipped ? 'Inclure cette saison' : 'Ignorer cette saison'}</button>` : ''}
+      </div>
+    </div>`;
+  }
+
   function sourcesBlock(r, panel) {
     const u = ui();
     const season = panel.season;
+    if (r.kind === 'tv' && season !== null && panel.skipped.has(season)) {
+      return `<p class="adm-hint">Cette saison est ignorée : Sonarr ne la surveillera pas et ne la téléchargera pas.</p>`;
+    }
+    const coveredBy = r.kind === 'tv' && season !== null ? packCovering(panel, season) : null;
+    if (coveredBy) {
+      return `<div class="req-pack-covered">
+        <strong>Couverte par le pack sélectionné (${u.esc(coveredBy.rangeLabel)})</strong>
+        <span class="adm-hint">${u.esc(coveredBy.title)} — Sonarr importera automatiquement les épisodes de cette saison sans recherche en double.</span>
+        <div class="req-adm-actions">
+          <button type="button" class="adm-btn adm-btn--sm" data-adm-action="exclude-from-pack">Pas dans ce pack (choisir une autre source)</button>
+        </div>
+      </div>`;
+    }
     const list = panel.sources.get(season);
-    if (panel.loading) return u.loading('Recherche des sources sur tes sites… (jusqu’à deux minutes)');
-    if (panel.error) return `<p class="req-adm-error" role="alert">${u.esc(panel.error)}</p>`;
+    const warning = panel.warnings.get(season);
+    if (panel.loading && !list) return u.loading(season !== null ? `Recherche des sources pour la saison ${season}…` : 'Recherche des sources sur tes sites… (jusqu’à deux minutes)');
+    if (panel.error) return `<p class="req-adm-error" role="alert">${u.esc(panel.error)}</p><div class="req-adm-actions">${u.button({ label: 'Réessayer', action: 'retry-season' })}</div>`;
     if (!list) return '';
     if (!list.length) {
+      if (warning) {
+        return `<div class="req-adm-warn" role="alert">
+          <p>${u.esc(warning)}</p>
+          <div class="req-adm-actions">${u.button({ label: 'Réessayer', action: 'retry-season' })}</div>
+        </div>`;
+      }
       return `<p>Aucune source trouvée${season !== null ? ` pour la saison ${season}` : ''}.</p>
-        <p class="adm-hint">Ajoute des sites dans Prowlarr (<a href="http://localhost:9696" target="_blank" rel="noopener">localhost:9696</a>, Indexers › Add Indexer), ou valide quand même : ${r.kind === 'movie' ? 'Radarr' : 'Sonarr'} cherchera de lui-même et téléchargera dès qu’une source apparaîtra.</p>`;
+        <p class="adm-hint">Tu peux réessayer ou valider quand même : ${r.kind === 'movie' ? 'Radarr' : 'Sonarr'} cherchera de lui-même et téléchargera dès qu’une source apparaîtra.</p>
+        <div class="req-adm-actions">${u.button({ label: 'Réessayer la recherche', action: 'retry-season' })}</div>`;
     }
-    const best = chosen(panel, season);
+    const packs = r.kind === 'tv' ? list.filter((s) => s.fullSeason) : [];
+    const epGroups = r.kind === 'tv' ? episodeGroups(list) : [];
+    const inEpMode = r.kind === 'tv' && panel.epMode.has(season);
+
+    if (inEpMode && epGroups.length) {
+      const epMap = panel.epPicks.get(season) || new Map();
+      const epRows = epGroups.map(({ ep, sources }) => {
+        const checked = epMap.has(ep);
+        const pickedGuid = epMap.get(ep) || sources[0].guid;
+        const activeSrc = sources.find((s) => s.guid === pickedGuid) || sources[0];
+        const selector = sources.length > 1
+          ? `<select class="adm-input adm-select req-ep-select" data-ep-select="${ep}"${checked ? '' : ' disabled'}>${sources.map((s) => `<option value="${u.esc(s.guid)}"${s.guid === activeSrc.guid ? ' selected' : ''}>${u.esc(s.why)} — ${u.esc(s.indexer)}</option>`).join('')}</select>`
+          : `<span class="req-ep-single"><strong>${u.esc(activeSrc.why)}</strong></span>`;
+        return `<div class="req-ep-row${checked ? ' is-chosen' : ''}">
+          <label class="req-ep-check"><input type="checkbox" data-ep-toggle="${ep}"${checked ? ' checked' : ''}><span>Épisode ${ep}</span></label>
+          <div class="req-ep-detail">${selector}<span class="adm-hint">${u.esc(activeSrc.title)} · ${u.esc(activeSrc.indexer)}</span></div>
+        </div>`;
+      }).join('');
+      const allChecked = epGroups.every(({ ep }) => epMap.has(ep));
+      return `<div class="req-ep-wrap">
+        <div class="req-seasons-head">
+          <span class="eyebrow">Épisode par épisode (${epMap.size}/${epGroups.length} choisi${epMap.size > 1 ? 's' : ''})</span>
+          <div class="req-season-btns">
+            <button type="button" class="adm-btn adm-btn--sm" data-adm-action="${allChecked ? 'ep-none' : 'ep-all'}">${allChecked ? 'Tout décocher' : 'Tout cocher'}</button>
+            <button type="button" class="adm-btn adm-btn--sm" data-adm-action="ep-mode-off">Mode saison / Auto</button>
+          </div>
+        </div>
+        <p class="adm-hint">Les épisodes cochés seront téléchargés immédiatement ; Sonarr continuera aussi de surveiller les épisodes suivants dès leur sortie.</p>
+        <div class="req-ep-list">${epRows}</div>
+      </div>`;
+    }
+
+    const hasFilter = r.kind === 'tv' && packs.length > 0 && packs.length < list.length;
+    const visible = hasFilter && panel.packsOnly ? packs : list;
+    const best = chosen(panel, season, r.kind === 'tv');
+    const isAuto = r.kind === 'tv' && best === null;
+    const noFullPack = r.kind === 'tv' && packs.length === 0;
     const name = `src-${r.id}-${season ?? 'film'}`;
+    const epBtn = r.kind === 'tv' && epGroups.length > 0
+      ? `<button type="button" class="dl-chip" data-adm-action="ep-mode-on">Choisir épisode par épisode (${epGroups.length})</button>`
+      : '';
+    const filterHTML = (hasFilter || epBtn)
+      ? `<div class="req-packs-filter" role="group" aria-label="Filtrer les sources">
+          ${hasFilter ? `<button type="button" class="dl-chip" data-adm-action="packs-off" aria-pressed="${!panel.packsOnly}">Tout (${list.length})</button>
+          <button type="button" class="dl-chip" data-adm-action="packs-on" aria-pressed="${panel.packsOnly}">Saisons complètes (${packs.length})</button>` : ''}
+          ${epBtn}
+        </div>`
+      : '';
+    const partialNotice = noFullPack && isAuto
+      ? `<p class="adm-hint req-partial-hint">Saison en cours ou sans pack complet (${epGroups.length || list.length} épisode${(epGroups.length || list.length) > 1 ? 's' : ''} trouvé${(epGroups.length || list.length) > 1 ? 's' : ''}) : Sonarr téléchargera automatiquement tous les épisodes disponibles et les suivants à leur sortie, ou clique sur « Choisir épisode par épisode ».</p>`
+      : '';
+    const topPick = best && visible.some((s) => s.guid === best.guid) ? best : visible[0];
     const rows = panel.showAll
-      ? `<div class="req-adm-sources">${list.map((s) => sourceRow(s, season, s.guid === best.guid, name)).join('')}</div>`
-      : `<div class="req-adm-sources">${sourceRow(best, season, true, name)}</div>
-        ${list.length > 1 ? `<button class="btn btn-ghost" type="button" data-adm-action="all">Voir les autres sources (${list.length - 1})</button>` : ''}`;
-    return `<p class="eyebrow">${best === list[0] ? 'Meilleure source' : 'Source choisie'}</p>${rows}`;
+      ? `<div class="req-adm-sources">${visible.map((s) => sourceRow(s, !isAuto && best && s.guid === best.guid, name)).join('')}${r.kind === 'tv' ? autoRow(r, isAuto, name) : ''}</div>`
+      : noFullPack && isAuto
+        ? `<div class="req-adm-sources">${autoRow(r, true, name)}</div>
+          ${visible.length ? `<button class="btn btn-ghost" type="button" data-adm-action="all">Voir les sources individuelles (${visible.length})</button>` : ''}`
+        : `<div class="req-adm-sources">${sourceRow(topPick, !isAuto && best && topPick.guid === best.guid, name)}${r.kind === 'tv' ? autoRow(r, isAuto, name) : ''}</div>
+          ${visible.length > 1 ? `<button class="btn btn-ghost" type="button" data-adm-action="all">Voir les autres sources (${visible.length - 1})</button>` : ''}`;
+    const heading = isAuto ? 'Recherche automatique' : best === list[0] ? 'Meilleure source' : 'Source choisie';
+    return `${filterHTML}${partialNotice}<p class="eyebrow">${heading}</p>${rows}`;
   }
 
-  function seasonPicker(panel) {
-    if (!panel.seasons || panel.seasons.length < 2) return '';
-    const options = panel.seasons.map((n) => {
-      const done = panel.sources.has(n) ? (panel.sources.get(n).length ? ' ✓' : ' (aucune source)') : '';
-      return `<option value="${n}"${n === panel.season ? ' selected' : ''}>Saison ${n}${done}</option>`;
-    }).join('');
-    return `<label class="req-adm-season">Saison <select class="adm-input adm-select" data-season>${options}</select></label>
-      <p class="adm-hint">Les saisons sans source choisie seront cherchées automatiquement par Sonarr.</p>`;
+  function approveSummaryHTML(r, panel) {
+    const u = ui();
+    if (r.kind !== 'tv' || !panel.seasons || panel.seasons.length < 2) return '';
+    const active = panel.seasons.filter((n) => !panel.skipped.has(n));
+    if (!active.length) {
+      return `<p class="req-approve-summary req-approve-summary--warn">Aucune saison sélectionnée : inclus au moins une saison pour valider.</p>`;
+    }
+    const chosenPacks = selectedPackObjs(panel);
+    const packed = active.filter((n) => Boolean(packCovering(panel, n)));
+    const epSeasons = active.filter((n) => !packed.includes(n) && panel.epMode.has(n) && chosenList(panel, n, true).length > 0);
+    const epTotal = epSeasons.reduce((sum, n) => sum + (panel.epPicks.get(n)?.size || 0), 0);
+    const picked = active.filter((n) => !packed.includes(n) && !epSeasons.includes(n) && panel.sources.has(n) && chosenList(panel, n, true).length > 0);
+    const auto = active.filter((n) => !packed.includes(n) && !epSeasons.includes(n) && !picked.includes(n));
+    const skipped = panel.seasons.filter((n) => panel.skipped.has(n));
+    const fmt = (arr) => arr.map((n) => `S${n}`).join(', ');
+    const parts = [];
+    if (chosenPacks.length) parts.push(`${chosenPacks.length} pack${chosenPacks.length > 1 ? 's' : ''} (${chosenPacks.map((p) => p.rangeLabel).join(', ')})`);
+    if (picked.length) parts.push(`${picked.length} avec source choisie (${fmt(picked)})`);
+    if (epSeasons.length) parts.push(`${epTotal} épisode${epTotal > 1 ? 's' : ''} choisi${epTotal > 1 ? 's' : ''} (${fmt(epSeasons)})`);
+    if (auto.length) parts.push(`${auto.length} en recherche auto (${fmt(auto)})`);
+    if (skipped.length) parts.push(`${skipped.length} ignorée${skipped.length > 1 ? 's' : ''} (${fmt(skipped)})`);
+    return `<p class="req-approve-summary"><strong>À valider :</strong> ${u.esc(parts.join(' · '))}</p>`;
   }
 
   function refuseForm(r) {
@@ -101,13 +398,20 @@
   function panelHTML(r, panel) {
     const u = ui();
     if (panel.refusing) return refuseForm(r);
-    const withSource = [...panel.sources.values()].some((list) => list.length);
+    const activeSeasons = panel.seasons ? panel.seasons.filter((n) => !panel.skipped.has(n)) : null;
+    const noneActive = Boolean(activeSeasons && !activeSeasons.length);
+    const withSource = selectedPackObjs(panel).length > 0 || (activeSeasons
+      ? activeSeasons.some((n) => panel.sources.has(n) && chosenList(panel, n, true).length > 0)
+      : [...panel.sources.values()].some((list) => list.length));
     const label = panel.busy ? 'Validation…' : withSource ? 'Valider et télécharger' : 'Valider : chercher automatiquement';
     return `<div class="req-adm-panel">
-      ${seasonPicker(panel)}
+      ${packsBlockHTML(r, panel)}
+      ${seasonBarHTML(panel)}
+      ${seasonControlsHTML(r, panel)}
       ${sourcesBlock(r, panel)}
+      ${approveSummaryHTML(r, panel)}
       <div class="req-adm-actions">
-        ${panel.loading || panel.busy ? '' : u.button({ label, action: 'approve', variant: 'primary' })}
+        ${panel.loading || panel.busy || panel.searchingAll ? '' : u.button({ label, action: 'approve', variant: 'primary', disabled: noneActive })}
         ${panel.busy ? `<span class="muted">${label}</span>` : u.button({ label: 'Refuser', action: 'refuse' })}
       </div>
     </div>`;
@@ -223,27 +527,125 @@
 
   // ---------- Actions ----------
 
-  async function load(view, id, season) {
-    setPanel(view, id, { loading: true, error: '' });
+  function initSkipped(panel, seasonInfo) {
+    if (panel.seasonInfo || !Array.isArray(seasonInfo) || seasonInfo.length < 2) return panel.skipped;
+    const complete = seasonInfo.filter((s) => s.episodeCount > 0 && s.episodeFileCount >= s.episodeCount).map((s) => s.number);
+    // Auto-skip seasons already 100% on disk, unless every requested season is already complete.
+    if (!complete.length || complete.length >= seasonInfo.length) return panel.skipped;
+    return new Set(complete);
+  }
+
+  async function load(view, id, season, { refresh = false } = {}) {
+    const prev = state.open.get(id);
+    if (refresh && prev) {
+      const sources = new Map(prev.sources);
+      sources.delete(season);
+      const warnings = new Map(prev.warnings);
+      warnings.delete(season);
+      setPanel(view, id, { sources, warnings, loading: true, loadingSeason: season, error: '', showAll: false, packsOnly: false });
+    } else {
+      setPanel(view, id, { loading: true, loadingSeason: season, error: '', showAll: false, packsOnly: false });
+    }
     try {
-      const out = await R.sources(id, season);
+      const out = await R.sources(id, season, { refresh });
       const current = state.open.get(id);
       if (!current) return;
       const sources = new Map(current.sources).set(out.season, out.sources);
-      setPanel(view, id, { loading: false, seasons: out.seasons, season: out.season, sources });
+      const warnings = new Map(current.warnings);
+      if (out.indexerWarning) warnings.set(out.season, out.indexerWarning);
+      else warnings.delete(out.season);
+      const skipped = initSkipped(current, out.seasonInfo);
+      setPanel(view, id, {
+        loading: false,
+        loadingSeason: null,
+        seasons: out.seasons,
+        seasonInfo: out.seasonInfo || current.seasonInfo,
+        season: out.season,
+        sources,
+        warnings,
+        skipped,
+      });
+      if (out.seasons && out.seasons.length >= 2 && current.packs === null && !current.packsLoading) {
+        loadPacks(view, id);
+      }
     } catch (err) {
-      if (state.open.has(id)) setPanel(view, id, { loading: false, error: err.message });
+      if (state.open.has(id)) setPanel(view, id, { loading: false, loadingSeason: null, error: err.message });
+    }
+  }
+
+  async function loadPacks(view, id, { refresh = false } = {}) {
+    if (!state.open.has(id)) return;
+    setPanel(view, id, { packsLoading: true });
+    try {
+      const out = await R.packs(id, { refresh });
+      if (!view.isConnected || !state.open.has(id)) return;
+      setPanel(view, id, { packsLoading: false, packs: out.packs || [] });
+    } catch {
+      if (view.isConnected && state.open.has(id)) setPanel(view, id, { packsLoading: false, packs: [] });
+    }
+  }
+
+  async function searchAll(view, id) {
+    const start = state.open.get(id);
+    if (!start || !start.seasons || start.searchingAll) return;
+    const todo = start.seasons.filter((n) => !start.skipped.has(n) && !packCovering(start, n) && (!start.sources.has(n) || start.warnings.get(n)));
+    if (!todo.length) return;
+    setPanel(view, id, { searchingAll: true, cancelSearchAll: false, searchProgress: `0 / ${todo.length}`, error: '' });
+    let done = 0;
+    for (const n of todo) {
+      const curBefore = state.open.get(id);
+      if (!view.isConnected || !curBefore || curBefore.cancelSearchAll) break;
+      done += 1;
+      setPanel(view, id, { loadingSeason: n, searchProgress: `S${n} (${done}/${todo.length})…` });
+      try {
+        const out = await R.sources(id, n, { refresh: Boolean(curBefore.warnings.get(n)) });
+        const cur = state.open.get(id);
+        if (!cur) return;
+        const sources = new Map(cur.sources).set(out.season, out.sources);
+        const warnings = new Map(cur.warnings);
+        if (out.indexerWarning) warnings.set(out.season, out.indexerWarning);
+        else warnings.delete(out.season);
+        setPanel(view, id, { sources, warnings, seasonInfo: out.seasonInfo || cur.seasonInfo });
+        if (out.rateLimited) {
+          ui().toast('Recherche mise en pause : le site limite le nombre de requêtes rapprochées.', 'bad');
+          break;
+        }
+      } catch (err) {
+        if (state.open.has(id)) setPanel(view, id, { error: `Saison ${n} : ${err.message}` });
+      }
+    }
+    if (view.isConnected && state.open.has(id)) {
+      setPanel(view, id, { searchingAll: false, cancelSearchAll: false, loadingSeason: null, searchProgress: '' });
     }
   }
 
   async function approve(view, id) {
+    const r = state.items.find((x) => x.id === id);
     const panel = state.open.get(id) || blankPanel();
-    const picks = [...panel.sources.keys()].map((season) => chosen(panel, season)).filter(Boolean)
+    const activeSeasons = r?.kind === 'tv' && panel.seasons
+      ? panel.seasons.filter((n) => !panel.skipped.has(n))
+      : null;
+    if (activeSeasons && !activeSeasons.length) {
+      ui().toast('Inclus au moins une saison avant de valider.', 'bad');
+      return;
+    }
+    const activeSet = activeSeasons ? new Set(activeSeasons) : null;
+    const packsPayload = selectedPackObjs(panel)
+      .map((p) => ({
+        guid: p.guid,
+        indexerId: p.indexerId,
+        seasons: p.seasons.filter((n) => (!activeSet || activeSet.has(n)) && !panel.packExcluded.has(n)),
+      }))
+      .filter((p) => p.seasons.length >= 2);
+    const coveredByPacks = new Set(packsPayload.flatMap((p) => p.seasons));
+    const keys = (activeSeasons || [...panel.sources.keys()]).filter((k) => !coveredByPacks.has(k));
+    const picks = keys.filter((k) => panel.sources.has(k))
+      .flatMap((season) => chosenList(panel, season, r?.kind === 'tv'))
       .map((s) => ({ guid: s.guid, indexerId: s.indexerId, season: s.season }));
     setPanel(view, id, { busy: true });
     try {
-      const updated = await R.approve(id, picks);
-      state.items = state.items.map((r) => (r.id === id ? updated : r));
+      const updated = await R.approve(id, picks, activeSeasons || undefined, packsPayload);
+      state.items = state.items.map((x) => (x.id === id ? updated : x));
       state.open.delete(id);
       ui().toast(`« ${updated.title} » est validé : le téléchargement commence.`, 'good');
       draw(view);
@@ -310,6 +712,73 @@
     if (action === 'open') return load(view, id, null);
     if (action === 'approve') return approve(view, id);
     if (action === 'all') return setPanel(view, id, { showAll: true });
+    if (action === 'all-packs') return setPanel(view, id, { showAllPacks: true });
+    if (action === 'packs-on') return setPanel(view, id, { packsOnly: true });
+    if (action === 'packs-off') return setPanel(view, id, { packsOnly: false });
+    if (action === 'search-all') return searchAll(view, id);
+    if (action === 'stop-search-all') return setPanel(view, id, { cancelSearchAll: true });
+    if (action === 'retry-season') return load(view, id, panel.season, { refresh: true });
+    if (action === 'select-season') {
+      const season = Number(btn.dataset.seasonNum);
+      if (!Number.isInteger(season)) return;
+      if (panel.sources.has(season) || panel.skipped.has(season) || packCovering(panel, season)) {
+        return setPanel(view, id, { season, showAll: false, packsOnly: false, error: '' });
+      }
+      return load(view, id, season);
+    }
+    if (action === 'toggle-skip') {
+      if (panel.season === null) return;
+      const skipped = new Set(panel.skipped);
+      const willInclude = skipped.has(panel.season);
+      if (willInclude) skipped.delete(panel.season);
+      else skipped.add(panel.season);
+      setPanel(view, id, { skipped });
+      if (willInclude && !panel.sources.has(panel.season)) return load(view, id, panel.season);
+      return;
+    }
+    if (action === 'exclude-from-pack') {
+      if (panel.season === null) return;
+      const packExcluded = new Set(panel.packExcluded).add(panel.season);
+      setPanel(view, id, { packExcluded });
+      if (!panel.sources.has(panel.season)) return load(view, id, panel.season);
+      return;
+    }
+    if (action === 'include-in-pack') {
+      if (panel.season === null) return;
+      const packExcluded = new Set(panel.packExcluded);
+      packExcluded.delete(panel.season);
+      return setPanel(view, id, { packExcluded });
+    }
+    if (action === 'ep-mode-on') {
+      if (panel.season === null) return;
+      const epMode = new Set(panel.epMode).add(panel.season);
+      const epPicks = new Map(panel.epPicks);
+      if (!epPicks.has(panel.season)) {
+        const init = new Map();
+        for (const g of episodeGroups(panel.sources.get(panel.season) || [])) init.set(g.ep, g.sources[0].guid);
+        epPicks.set(panel.season, init);
+      }
+      return setPanel(view, id, { epMode, epPicks });
+    }
+    if (action === 'ep-mode-off') {
+      if (panel.season === null) return;
+      const epMode = new Set(panel.epMode);
+      epMode.delete(panel.season);
+      return setPanel(view, id, { epMode });
+    }
+    if (action === 'ep-all' || action === 'ep-none') {
+      if (panel.season === null) return;
+      const epPicks = new Map(panel.epPicks);
+      const next = new Map();
+      if (action === 'ep-all') {
+        const prev = epPicks.get(panel.season) || new Map();
+        for (const g of episodeGroups(panel.sources.get(panel.season) || [])) {
+          next.set(g.ep, prev.get(g.ep) || g.sources[0].guid);
+        }
+      }
+      epPicks.set(panel.season, next);
+      return setPanel(view, id, { epPicks });
+    }
     if (action === 'refuse') {
       setPanel(view, id, { refusing: true });
       return view.querySelector(`#why-${CSS.escape(id)}`)?.focus();
@@ -362,6 +831,32 @@
       else load(view, id, season);
     } else if (e.target.matches('[data-pick]')) {
       setPanel(view, id, { picks: new Map(panel.picks).set(panel.season, e.target.value) });
+    } else if (e.target.matches('[data-pack-pick]')) {
+      const selectedPacks = new Set(panel.selectedPacks);
+      if (e.target.checked) selectedPacks.add(e.target.value);
+      else selectedPacks.delete(e.target.value);
+      setPanel(view, id, { selectedPacks, packExcluded: selectedPacks.size ? panel.packExcluded : new Set() });
+    } else if (e.target.matches('[data-ep-toggle]')) {
+      const ep = Number(e.target.dataset.epToggle);
+      if (!Number.isInteger(ep) || panel.season === null) return;
+      const epPicks = new Map(panel.epPicks);
+      const cur = new Map(epPicks.get(panel.season) || []);
+      if (e.target.checked) {
+        const group = episodeGroups(panel.sources.get(panel.season) || []).find((g) => g.ep === ep);
+        if (group?.sources[0]) cur.set(ep, group.sources[0].guid);
+      } else {
+        cur.delete(ep);
+      }
+      epPicks.set(panel.season, cur);
+      setPanel(view, id, { epPicks });
+    } else if (e.target.matches('[data-ep-select]')) {
+      const ep = Number(e.target.dataset.epSelect);
+      if (!Number.isInteger(ep) || panel.season === null) return;
+      const epPicks = new Map(panel.epPicks);
+      const cur = new Map(epPicks.get(panel.season) || []);
+      cur.set(ep, e.target.value);
+      epPicks.set(panel.season, cur);
+      setPanel(view, id, { epPicks });
     }
   }
 

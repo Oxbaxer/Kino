@@ -57,14 +57,17 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
   GitHub release. If the run shows `startup_failure`, start it again with `gh workflow run release.yml`.
 
 **The owner's real server (Windows, Docker Desktop, project `kino`)**
-- Ask before restarting, recreating or creating containers, and before changing any setting of the
-  server, Radarr, Sonarr, Prowlarr or qBittorrent. Reading logs and read-only API calls are fine.
-- Kino's services are bind-mounted: a code change in `services/` only takes effect after
-  `docker restart <container>` (ask first). `prototype/` changes are live after a page reload.
+- Restarting an existing container (`docker restart <container>`) is pre-approved by the owner whenever
+  needed (2026-12-09). Still ask before recreating or creating containers, and before changing any
+  setting of the server, Radarr, Sonarr, Prowlarr or qBittorrent. Reading logs and read-only API calls
+  are fine.
+- Kino's services are bind-mounted: a code change in `services/` takes effect after
+  `docker restart <container>` (do it automatically when needed). `prototype/` changes are live after a
+  page reload.
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (230 tests as of 2026-12-09). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (235 tests as of 2026-12-09). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -118,8 +121,8 @@ As of **2026-12-09**:
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
   WireGuard through gluetun (no port forwarding).
-- `kino-web`, `kino-backup`, `kino-requests`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
-  `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.8`) and `prototype/tv/`
+- `kino-requests` is running with the `2026.12.09.13` code (restarted cleanly); `kino-web`, `kino-backup`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
+  `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.13`) and `prototype/tv/`
   (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.09.6`, code `6120906`) are live on `/tv/`.
 - Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
   and need « Redemander » by the owner.
@@ -192,6 +195,93 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-09 · Antigravity · Ongoing / partial season Auto default + « Choisir épisode par épisode » mode (`v2026.12.09.13`, uncommitted)
+- What:
+  - Backend (`services/requests/lib.mjs`, `services/requests/lib.test.mjs`):
+    - Raised approval picks limit to `LIMITS.picks = 500` so combining full-season packs (S1–S3) with many individual episode picks (S4E01, S4E02…) in a single approval never hits the 100-item cap; added multi-pick same-season unit test.
+  - Frontend (`prototype/admin/requests.js`, `prototype/admin/admin.css`):
+    - Smart default for ongoing/partial seasons: when a TV season has no `fullSeason` pack, `chosenList()` defaults to Auto (Sonarr downloads all aired episodes + future ones) instead of silently pre-selecting only 1 single episode.
+    - Added **« Choisir épisode par épisode »** mode (`episodeGroups`, `epMode`, `epPicks`) grouping torrents by episode number with checkboxes (pre-checked with best source), per-episode torrent `<select>` dropdowns, « Tout cocher / Tout décocher », pill status (`✓ N ép.`), and unified approval summary combining multi-season packs + full-season packs + individual episodes in one click.
+  - Bumped `prototype/version.json` to `2026.12.09.13` and restarted `kino-requests`.
+- Why: owner wanted to download ongoing/partial seasons (individual episodes) in the same validation alongside full-season or multi-season packs of earlier seasons.
+- Verified: 235/235 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on modified files; `kino-requests` restarted cleanly. Not verified yet: live test of mixed pack + episode-by-episode validation on the owner's server.
+- State: `v2026.12.09.9` → `v2026.12.09.13` live on server (uncommitted); `v2026.12.09.8` committed locally (`b5057c2`), not yet pushed.
+- Next: owner reloads Kino to test combined packs + episode-by-episode selection, then decides whether to commit and push.
+
+### 2026-12-09 · Antigravity · Intelligent multi-season / Intégrale pack support in Administration › Demandes (`v2026.12.09.12`, uncommitted)
+- What:
+  - Backend (`services/requests/sources.mjs`, `services/requests/lib.mjs`, `services/requests/link.mjs`, `services/requests/arr.mjs`, `services/requests/server.mjs`):
+    - Added pure `parsePackSeasons()` (recognises `S01-S26`, `Saisons 1 à 5`, `S01.S02.S03`, and `Intégrale`/`Complete Series`, while ignoring single-season/single-episode releases) and `rankMultiSeasonPacks()` (matches series title, keeps seeded torrents covering ≥ 2 requested seasons, ranks by quality/audio/seeders/coverage).
+    - Added `GET /requests/:id/packs[?refresh=1]` querying Prowlarr `/search?query=...&categories=5000&type=search` (paced via `paceSearch`), caching `downloadUrl`/`magnetUrl` strictly server-side (stripped from browser responses).
+    - Extended `parseApproval()` and `startDownload()` with optional `packs: [{ guid, indexerId, seasons }]`, disk-space verification including pack sizes, direct `.torrent` upload (`qbitUploadTorrent`) or magnet handoff to qBittorrent in Sonarr's `sonarr` category, and Sonarr monitoring without firing duplicate `SeasonSearch` commands for seasons covered by chosen packs.
+  - Frontend (`prototype/requests.js`, `prototype/admin/requests.js`, `prototype/admin/admin.css`):
+    - Automatically fetches multi-season packs on multi-season series requests and renders a **Packs multi-saisons / Intégrales** block above the season pills bar (hidden when none exist).
+    - Checking a pack automatically marks covered season pills as **`Pack`**, excludes them from **« Tout rechercher »**, shows a clear covered-by-pack notice with a **« Pas dans ce pack (choisir une autre source) »** / **« Remettre dans le pack »** per-season override (also fixed dot-separated ranges like `S01.a.S26` in `SEASON_RANGE`), warns if disk space would drop below `minFreeGb`, and summarises packs + individual seasons + auto seasons before approval.
+  - Added unit tests in `services/requests/sources.test.mjs` and `services/requests/lib.test.mjs`, bumped `prototype/version.json` to `2026.12.09.12`, and restarted `kino-requests`.
+- Why: owner asked to integrate multi-season packs / Intégrales intelligently alongside per-season sources.
+- Verified: 235/235 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all modified files; `kino-requests` restarted cleanly. Not verified yet: live test of a multi-season pack grab & Sonarr import on the owner's server.
+- State: `v2026.12.09.9` → `v2026.12.09.12` live on server (uncommitted); `v2026.12.09.8` committed locally (`b5057c2`), not yet pushed.
+- Next: owner reloads Kino to test multi-season packs on a series, then decides whether to commit and push.
+
+### 2026-12-09 · Antigravity · Prevent tracker 429 rate-limit bans during multi-season searches (`v2026.12.09.11`, uncommitted)
+- What:
+  - Diagnosed from `kino-sonarr` and `kino-prowlarr` logs why seasons 18–26 of a 29-season series returned « 0 source »: rapid-fire « Tout rechercher » fired back-to-back tracker queries with 0 ms delay, triggering HTTP 429 (`Rate limit exceeded`), which caused Prowlarr and Sonarr to disable the indexer for 1 full hour while Kino silently cached empty `[]` results for 10 min.
+  - Backend (`services/requests/arr.mjs`, `services/requests/sources.mjs`, `services/requests/server.mjs`):
+    - Added serialized search pacing (`paceSearch`, 2.5 s minimum gap between live indexer calls) in `arr.mjs` so multi-season searches stay under tracker flood limits.
+    - Stopped caching empty `[]` results in `sourcesOf()`, added `?refresh=1` cache bypass, queried Prowlarr `/indexerstatus` + Radarr/Sonarr `/health` (`indexerStatuses` + `indexerWarningOf`) whenever 0 sources come back to return `indexerWarning` and `rateLimited`, and added `retestIndexers()` on `?refresh=1` (`POST /indexer/testall` on Prowlarr then Radarr/Sonarr) so clicking **« Réessayer »** clears a temporary 1-hour 429 penalty box immediately.
+  - Frontend (`prototype/requests.js`, `prototype/admin/requests.js`, `prototype/admin/admin.css`):
+    - Added live progress + **« Arrêter »** button to **« Tout rechercher »**, automatic stop if `rateLimited` triggers, amber warning banner when an indexer is paused (with `Pause` pill state instead of `0 source`), and a **« Réessayer »** button on empty/warned seasons.
+  - Added unit test for `indexerWarningOf` in `services/requests/sources.test.mjs` and bumped `prototype/version.json` to `2026.12.09.11`.
+  - Restarted `kino-prowlarr`, `kino-sonarr`, and `kino-requests` to clear the 1-hour 429 cooldown and activate the new backend.
+- Why: owner reported that some seasons showed « 0 source » even though they exist on the tracker.
+- Verified: 233/233 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all modified files; containers restarted cleanly. Not verified yet: owner re-testing multi-season search live in Kino.
+- State: `v2026.12.09.9` → `v2026.12.09.11` live on server (uncommitted); `v2026.12.09.8` committed locally (`b5057c2`), not yet pushed.
+- Next: owner reloads Kino and re-tests the missing seasons, then decides whether to commit and push.
+
+### 2026-12-09 · Antigravity · Restarted `kino-requests` for `v2026.12.09.10` + standing restart rule
+- What: ran `docker restart kino-requests` so the `v2026.12.09.10` multi-season backend is live, and updated `AGENTS.md` §3 with the owner's standing permission to restart existing containers automatically whenever needed.
+- Why: owner asked not to be asked before restarting containers anymore.
+- Verified: `docker logs kino-requests --tail 15` shows clean startup (`requests: listening on 8090, 24 requests, TMDb on`, `link: done`, 0 errors). Not verified yet: owner testing multi-season series selection live in Kino.
+- State: `v2026.12.09.9` and `v2026.12.09.10` live on server (uncommitted); `v2026.12.09.8` committed locally (`b5057c2`), not yet pushed.
+- Next: owner reloads Kino to test Administration › Demandes on a series, then decides whether to commit and push.
+
+### 2026-12-09 · Antigravity · Multi-season series source selection in Administration › Demandes (`v2026.12.09.10`, uncommitted)
+- What:
+  - Backend (`services/requests/arr.mjs`, `services/requests/lib.mjs`, `services/requests/sources.mjs`, `services/requests/server.mjs`):
+    - Added `seasonDetailsOf()` returning per-season on-disk stats (`{ number, episodeCount, episodeFileCount }`) in `GET /requests/:id/sources` (`seasonInfo`).
+    - Enriched `toSource()` with `episodes` and explicit French scope labels (`saison complète`, `épisode N`, `épisodes N–M`).
+    - Extended `parseApproval()` and `startDownload()` with optional `seasons: number[]` so Sonarr monitors and searches only the seasons kept by the admin.
+  - Frontend (`prototype/requests.js`, `prototype/admin/requests.js`, `prototype/admin/admin.css`):
+    - Replaced the hidden `<select>` season dropdown with a visible **Season Pills Bar** (`S1`, `S2`, …) showing live status (`✓ Choisie`, `Auto`, `Ignorée`, `0 source`, `…`) and on-disk episode counts (`10/10`, `0/18`), plus a **« Tout rechercher »** button to load all unsearched seasons in 1 click.
+    - Auto-skips seasons already 100% on disk (unless all seasons are complete), with a per-season **« Ignorer / Inclure cette saison »** toggle.
+    - Added **« Laisser Sonarr chercher automatiquement »** radio option per season, `Tout` / `Saisons complètes` filter chips, and a 1-line validation summary before clicking **« Valider et télécharger »**.
+  - Updated `services/requests/lib.test.mjs`, `services/requests/sources.test.mjs`, and bumped `prototype/version.json` to `2026.12.09.10`.
+- Why: owner reported that when a whole series was requested, only 1 season appeared selectable and the UI did not allow fine-grained multi-season source selection.
+- Verified: 232/232 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all modified JS/MJS files. Not verified yet: live series request on the owner's server (requires `docker restart kino-requests` first).
+- State: uncommitted (alongside `v2026.12.09.9`); `prototype/` live on reload, `services/requests/` needs `docker restart kino-requests` (ask owner first).
+- Next: ask owner permission to restart `kino-requests` so they can test multi-season series validation live.
+
+### 2026-12-09 · Antigravity · Restarted `kino-requests` for `v2026.12.09.9`
+- What: ran `docker restart kino-requests` after owner approval so the new `services/requests/downloads.mjs` routes (summary, speed-mode, priority, reannounce, bulk pause/resume/clear-shared) are live.
+- Why: owner approved restarting `kino-requests` (`oui`).
+- Verified: `docker logs kino-requests --tail 15` shows clean startup (`requests: listening on 8090, 24 requests, TMDb on`, qBittorrent/Radarr/Sonarr/Prowlarr linked, `link: done`, 0 errors). Not verified yet: owner testing the new Administration › Téléchargements page live in browser/phone.
+- State: `v2026.12.09.9` live on server (uncommitted); `v2026.12.09.8` committed locally (`b5057c2`), not yet pushed.
+- Next: owner reloads Kino and tries Administration › Téléchargements, then decides whether to commit `v2026.12.09.9` and push to GitHub.
+
+### 2026-12-09 · Antigravity · Redesign Administration › Téléchargements (`v2026.12.09.9`, uncommitted)
+- What:
+  - Enriched `services/requests/downloads.mjs` and `services/requests/server.mjs`:
+    - `GET /downloads` now also returns `summary` (`downloadsSummary`: total download/upload speeds, counts, remaining & shared bytes), `speedMode` (`normal` / `limited` from qBittorrent's alternative speed limits), and `freeGb`, plus `group` (`groupOf` for series grouping), `priority`, `stalled`, and `addedAt` per item.
+    - Added per-item actions `POST /downloads/:id/top` (move to top of queue + start) and `POST /downloads/:id/reannounce` (re-contact trackers + start).
+    - Added Kino-scoped bulk actions `POST /downloads/pause-all`, `POST /downloads/resume-all`, `POST /downloads/clear-shared` (only finished non-queued items), and `POST /downloads/speed-mode` (toggle qBittorrent alternative speed limits).
+  - Updated `prototype/requests.js` (`KinoRequests.downloads`) with all new endpoints.
+  - Redesigned `prototype/admin/downloads.js` and `prototype/admin/admin.css`: 4-tile live KPI dashboard (Réception, Envoi, Espace disque, VPN & Débit), filter chips (`Tout`, `En cours`, `Bloqués`, `Partagés`), search box, sort dropdown, bulk buttons, collapsible series episode grouping, scannable 2-line stats, and **Prioritaire**, **Relancer**, and **Changer de source** (removes stuck torrent and jumps straight to `#/admin/requests`).
+  - Added 2 new unit tests in `services/requests/downloads.test.mjs` and bumped `prototype/version.json` to `2026.12.09.9`.
+- Why: owner found Administration › Téléchargements not functional enough and asked to make it genuinely useful.
+- Verified: 232/232 unit tests pass (`node --test prototype/tests/ services/`); `node --check` passed on all 4 modified JS/MJS files. Not verified yet: browser visual check (browser subagent hit quota 429) and real server test (requires `docker restart kino-requests` so the new backend routes take effect).
+- State: uncommitted; `prototype/` changes are live on reload, `services/requests/` changes need `docker restart kino-requests` (ask owner first).
+- Next: ask owner permission to restart `kino-requests` so they can test the new Administration › Téléchargements live.
 
 ### 2026-12-09 · Antigravity · Optimize 3D carousel smoothness and touch momentum (`v2026.12.09.8`, uncommitted)
 - What:

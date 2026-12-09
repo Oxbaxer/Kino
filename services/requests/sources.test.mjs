@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { audioOf, resolutionOf, rankSources, toSource, enoughSpace, profilePlan } from "./sources.mjs";
+import { audioOf, resolutionOf, rankSources, toSource, enoughSpace, profilePlan, indexerWarningOf, parsePackSeasons, rankMultiSeasonPacks } from "./sources.mjs";
 
 const GB = 1e9;
 const release = (over) => ({
@@ -45,6 +45,14 @@ test("explains a source in French", () => {
   const source = toSource(release({ title: "Série.S01.MULTi.1080p", seeders: 1, size: 12.4 * GB, fullSeason: true, seasonNumber: 1 }), "tv");
   assert.equal(source.why, "1080p · MULTI · 1 partageur · 12 Go · saison complète");
   assert.equal(source.season, 1);
+
+  const single = toSource(release({ title: "Série.S01E03.MULTi.1080p", seeders: 12, size: 1.5 * GB, fullSeason: false, seasonNumber: 1, episodeNumbers: [3] }), "tv");
+  assert.equal(single.why, "1080p · MULTI · 12 partageurs · 1,5 Go · épisode 3");
+  assert.deepEqual(single.episodes, [3]);
+
+  const multi = toSource(release({ title: "Série.S01E03-E05.MULTi.1080p", seeders: 4, size: 4.5 * GB, fullSeason: false, seasonNumber: 1, episodeNumbers: [3, 4, 5] }), "tv");
+  assert.equal(multi.why, "1080p · MULTI · 4 partageurs · 4,5 Go · épisodes 3–5");
+  assert.deepEqual(multi.episodes, [3, 4, 5]);
 });
 
 test("refuses a download that would leave less than the minimum free space", () => {
@@ -94,4 +102,57 @@ test("the quality profile: theirs for 720p and 1080p, Kino's own 4K-or-1080p mad
   assert.deepEqual(profilePlan([...profiles, { id: 9, name: "Kino 4K ou 1080p" }], 2160), { id: 9 });
   assert.deepEqual(profilePlan([{ id: 1, name: "Any" }], 2160), { id: 1 });
   assert.equal(profilePlan([], 1080), null);
+});
+
+test("indexerWarningOf detects active indexer cooldowns and Sonarr/Radarr health warnings", () => {
+  const now = Date.UTC(2026, 11, 9, 14, 0, 0);
+  assert.equal(indexerWarningOf([], [], now), null);
+  assert.equal(indexerWarningOf([{ disabledTill: new Date(now - 60_000).toISOString() }], [], now), null);
+  const until = new Date(now + 35 * 60_000).toISOString();
+  const msg = indexerWarningOf([{ indexerId: 1, disabledTill: until }], [], now);
+  assert.match(msg, /temporairement en pause/i);
+  assert.match(msg, /35 min/);
+  const fromHealth = indexerWarningOf([], [{ source: "IndexerStatusCheck", message: "Indexers unavailable due to failures" }], now);
+  assert.match(fromHealth, /temporairement en pause/i);
+});
+
+test("parsePackSeasons detects explicit multi-season ranges and Intégrales, and ignores single seasons", () => {
+  assert.deepEqual(parsePackSeasons("South.Park.S01-S05.MULTi.1080p.WEB", [1, 2, 3, 4, 5, 6]), {
+    seasons: [1, 2, 3, 4, 5], exact: true, complete: false,
+  });
+  assert.deepEqual(parsePackSeasons("South.Park.S01.a.S26.INTEGRALE.MULTi.1080p", [1, 2, 26, 27, 28, 29]), {
+    seasons: Array.from({ length: 26 }, (_, i) => i + 1), exact: true, complete: false,
+  });
+  assert.deepEqual(parsePackSeasons("Breaking.Bad.Saisons.1.a.5.TRUEFRENCH.1080p", [1, 2, 3, 4, 5]), {
+    seasons: [1, 2, 3, 4, 5], exact: true, complete: true,
+  });
+  assert.deepEqual(parsePackSeasons("Friends.S01.S02.S03.MULTi.1080p", [1, 2, 3, 4]), {
+    seasons: [1, 2, 3], exact: true, complete: false,
+  });
+  assert.deepEqual(parsePackSeasons("South.Park.INTEGRALE.MULTi.1080p", [1, 2, 3]), {
+    seasons: [1, 2, 3], exact: false, complete: true,
+  });
+  // Single season or single episode must NOT be treated as a multi-season pack:
+  assert.equal(parsePackSeasons("South.Park.S01.COMPLETE.MULTi.1080p", [1, 2, 3]), null);
+  assert.equal(parsePackSeasons("South.Park.S01E03.MULTi.1080p", [1, 2, 3]), null);
+  assert.equal(parsePackSeasons("South.Park.Saison.2.INTEGRALE.FRENCH", [1, 2, 3]), null);
+});
+
+test("rankMultiSeasonPacks keeps matching multi-season torrents with seeders and ranks best first", () => {
+  const prowlarr = [
+    { guid: "single", indexerId: 1, indexer: "T", protocol: "torrent", seeders: 40, size: 8 * GB, title: "South.Park.S01.MULTi.1080p", downloadUrl: "http://p/1" },
+    { guid: "dead", indexerId: 1, indexer: "T", protocol: "torrent", seeders: 0, size: 50 * GB, title: "South.Park.S01-S05.MULTi.1080p", downloadUrl: "http://p/2" },
+    { guid: "other", indexerId: 1, indexer: "T", protocol: "torrent", seeders: 30, size: 40 * GB, title: "Other.Show.S01-S05.MULTi.1080p", downloadUrl: "http://p/3" },
+    { guid: "vo", indexerId: 1, indexer: "T", protocol: "torrent", seeders: 20, size: 40 * GB, title: "South.Park.S01-S05.1080p.WEB", downloadUrl: "http://p/4" },
+    { guid: "multi", indexerId: 1, indexer: "T", protocol: "torrent", seeders: 15, size: 45 * GB, title: "South.Park.S01-S05.MULTi.1080p.WEB", downloadUrl: "http://p/5" },
+  ];
+  const packs = rankMultiSeasonPacks(prowlarr, {
+    seriesTitle: "South Park",
+    requestedSeasons: [1, 2, 3, 4, 5, 6],
+    missingSeasons: [1, 2, 3, 4, 5, 6],
+  });
+  assert.deepEqual(packs.map((p) => p.guid), ["multi", "vo"]);
+  assert.deepEqual(packs[0].seasons, [1, 2, 3, 4, 5]);
+  assert.equal(packs[0].rangeLabel, "S1–S5");
+  assert.match(packs[0].why, /Pack S1–S5/);
 });

@@ -98,6 +98,20 @@ export async function qbitCall(route, form) {
   try { return JSON.parse(text); } catch { return text; }
 }
 
+/** Uploads raw .torrent bytes directly to qBittorrent in `category` (immune to VPN DNS quirks). */
+export async function qbitUploadTorrent(bytes, category, filename = "pack.torrent") {
+  const form = new FormData();
+  form.append("torrents", new Blob([bytes], { type: "application/x-bittorrent" }), filename);
+  if (category) form.append("category", category);
+  const res = await fetch(`http://${QBIT.host}:${QBIT.port}/api/v2/torrents/add`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  });
+  if (!res.ok) throw Object.assign(new Error(`qBittorrent /torrents/add: HTTP ${res.status}`), { status: res.status });
+  return res.text();
+}
+
 const QBIT_CONF = `[BitTorrent]
 Session\\DefaultSavePath=${DOWNLOADS}
 Session\\TempPathEnabled=true

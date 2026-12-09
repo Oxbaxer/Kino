@@ -122,6 +122,29 @@ test("a request whose only download was removed goes back to pending, to choose 
 test("parseApproval keeps valid picks and refuses the rest", () => {
   assert.deepEqual(parseApproval({}), { picks: [] });
   assert.deepEqual(parseApproval({ picks: [{ guid: "g", indexerId: 3, season: 2 }] }), { picks: [{ guid: "g", indexerId: 3, season: 2 }] });
+  assert.deepEqual(parseApproval({
+    picks: [
+      { guid: "s1", indexerId: 1, season: 1 },
+      { guid: "s4e1", indexerId: 1, season: 4 },
+      { guid: "s4e2", indexerId: 1, season: 4 },
+    ],
+    seasons: [1, 4],
+  }), {
+    picks: [
+      { guid: "s1", indexerId: 1, season: 1 },
+      { guid: "s4e1", indexerId: 1, season: 4 },
+      { guid: "s4e2", indexerId: 1, season: 4 },
+    ],
+    seasons: [1, 4],
+  });
+  assert.deepEqual(parseApproval({ picks: [], seasons: [3, 1, 1] }), { picks: [], seasons: [1, 3] });
+  assert.deepEqual(parseApproval({ picks: [], packs: [{ guid: "p1", indexerId: 2, seasons: [2, 1, 2] }] }), {
+    picks: [],
+    packs: [{ guid: "p1", indexerId: 2, seasons: [1, 2] }],
+  });
+  assert.throws(() => parseApproval({ picks: [], packs: [{ guid: "p1", indexerId: 2, seasons: [1] }] }), InputError);
+  assert.throws(() => parseApproval({ picks: [], seasons: [] }), InputError);
+  assert.throws(() => parseApproval({ picks: [], seasons: [-1] }), InputError);
   assert.throws(() => parseApproval({ picks: [{ guid: "", indexerId: 3 }] }), InputError);
   assert.throws(() => parseApproval({ picks: "x" }), InputError);
 });

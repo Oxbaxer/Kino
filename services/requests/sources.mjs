@@ -85,6 +85,13 @@ export function toSource(release, kind, prefs = DEFAULT_PREFS) {
   const audio = audioOf(release);
   const seeders = Math.max(0, Number(release.seeders) || 0);
   const size = Number(release.size) || 0;
+  const episodes = Array.isArray(release.episodeNumbers)
+    ? release.episodeNumbers.filter((n) => Number.isInteger(n) && n >= 0)
+    : [];
+  const scopeLabel = kind !== "tv" ? ""
+    : release.fullSeason ? "saison complète"
+      : episodes.length === 1 ? `épisode ${episodes[0]}`
+        : episodes.length > 1 ? `épisodes ${episodes[0]}–${episodes[episodes.length - 1]}` : "";
   return {
     guid: String(release.guid),
     indexerId: Number(release.indexerId) || 0,
@@ -96,6 +103,7 @@ export function toSource(release, kind, prefs = DEFAULT_PREFS) {
     audio,
     season: Number.isInteger(release.seasonNumber) ? release.seasonNumber : null,
     fullSeason: Boolean(release.fullSeason),
+    episodes,
     rejected: Boolean(release.rejected),
     rejections: (release.rejections || []).slice(0, 2).map(rejectionText),
     score: scoreOf(release, kind, prefs),
@@ -104,7 +112,7 @@ export function toSource(release, kind, prefs = DEFAULT_PREFS) {
       audio,
       `${seeders} partageur${seeders > 1 ? "s" : ""}`,
       size ? sizeText(size) : "",
-      kind === "tv" && release.fullSeason ? "saison complète" : "",
+      scopeLabel,
     ].filter(Boolean).join(" · "),
   };
 }
@@ -152,4 +160,154 @@ export function profilePlan(profiles, resolution) {
   const wanted = resolution === 720 ? byName(/^HD-720p$/i) : byName(/^HD-1080p$/i);
   const chosen = wanted || byName(/1080p/i) || list[0];
   return chosen ? { id: chosen.id } : null;
+}
+
+/**
+ * Turns Prowlarr /indexerstatus entries and Radarr / Sonarr /health warnings into a plain French
+ * warning when an indexer is temporarily paused (usually after too many rapid searches / HTTP 429).
+ */
+export function indexerWarningOf(statuses, health = [], now = Date.now()) {
+  const active = (Array.isArray(statuses) ? statuses : [])
+    .map((s) => Date.parse(s?.disabledTill || ""))
+    .filter((ms) => Number.isFinite(ms) && ms > now);
+  if (active.length) {
+    const maxMs = Math.max(...active);
+    const mins = Math.max(1, Math.ceil((maxMs - now) / 60_000));
+    const wait = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60 ? `${mins % 60} min` : ""}`.trim() : `${mins} min`;
+    return `Ton site de téléchargement a été mis temporairement en pause (trop de recherches rapprochées, encore ~${wait}). Clique sur « Réessayer » pour le réactiver et relancer la recherche.`;
+  }
+  const pausedInArr = (Array.isArray(health) ? health : [])
+    .some((h) => /Indexer.*StatusCheck/i.test(String(h?.source || "")));
+  if (pausedInArr) {
+    return "Ton site de téléchargement est temporairement en pause dans Radarr / Sonarr suite à trop de recherches rapprochées. Clique sur « Réessayer » pour le réactiver et relancer la recherche.";
+  }
+  return null;
+}
+
+const SEASON_RANGE = /\bS(\d{1,2})[._\s]*(?:[-–]|to|[àa])[._\s]*S?(\d{1,2})\b/i;
+const WORD_RANGE = /\b(?:saisons?|seasons?)[._\s]+(\d{1,2})[._\s]*(?:[-–]|to|[àa])[._\s]*(\d{1,2})\b/i;
+const SINGLE_SEASON_TOKEN = /\b(?:S(\d{1,2})(?!E\d)|(?:saison|season)[._\s]+(\d{1,2}))\b/gi;
+const EPISODE_MARKER = /\bS\d{1,2}E\d{1,3}\b/i;
+const INTEGRALE = /\b(?:int[eé]grale?|complete[._\s-]+series|full[._\s-]+series|s[eé]rie[._\s-]+compl[eè]te)\b/i;
+
+function seasonRange(start, end) {
+  const a = Number(start);
+  const b = Number(end);
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b <= a || b - a > 80) return null;
+  const out = [];
+  for (let n = a; n <= b; n += 1) out.push(n);
+  return out;
+}
+
+/**
+ * Parses a release title to detect multi-season packs (e.g. « S01-S05 », « Saisons 1 à 5 »,
+ * « S01.S02.S03 », or « Intégrale »). Single-season or single-episode releases return null.
+ */
+export function parsePackSeasons(title, knownSeasons = []) {
+  const text = String(title || "");
+  if (!text) return null;
+  const known = [...new Set((knownSeasons || []).filter((n) => Number.isInteger(n) && n >= 1))].sort((a, b) => a - b);
+  const isComplete = (list) => known.length >= 2 && known.every((n) => list.includes(n));
+
+  const rangeHit = SEASON_RANGE.exec(text) || WORD_RANGE.exec(text);
+  if (rangeHit) {
+    const seasons = seasonRange(rangeHit[1], rangeHit[2]);
+    if (seasons) return { seasons, exact: true, complete: isComplete(seasons) };
+  }
+
+  // Multiple distinct season markers like « S01.S02.S03 » (without episode numbers).
+  if (!EPISODE_MARKER.test(text)) {
+    const found = new Set();
+    for (const m of text.matchAll(SINGLE_SEASON_TOKEN)) {
+      const n = Number(m[1] || m[2]);
+      if (Number.isInteger(n) && n >= 1 && n <= 99) found.add(n);
+    }
+    if (found.size >= 2) {
+      const seasons = [...found].sort((a, b) => a - b);
+      return { seasons, exact: true, complete: isComplete(seasons) };
+    }
+    if (found.size === 1) return null;   // « S01 COMPLETE » or « Saison 2 INTEGRALE » is a single-season pack
+  } else {
+    return null;
+  }
+
+  if (INTEGRALE.test(text) && known.length >= 2) {
+    return { seasons: known, exact: false, complete: true };
+  }
+  return null;
+}
+
+const normTokens = (s) => String(s || "")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter((t) => t.length >= 2);
+
+function matchesSeriesTitle(releaseTitle, seriesTitle) {
+  const wanted = normTokens(seriesTitle);
+  if (!wanted.length) return true;
+  const hay = new Set(normTokens(releaseTitle));
+  const hits = wanted.filter((t) => hay.has(t)).length;
+  return hits >= Math.max(1, Math.ceil(wanted.length * 0.75));
+}
+
+function formatRangeLabel(seasons, exact) {
+  if (!exact) return "Intégrale (saisons à vérifier)";
+  const contiguous = seasons.every((n, i) => i === 0 || n === seasons[i - 1] + 1);
+  if (contiguous) return `S${seasons[0]}–S${seasons[seasons.length - 1]}`;
+  return seasons.map((n) => `S${n}`).join(", ");
+}
+
+/**
+ * Filters and ranks Prowlarr search hits to surface only multi-season packs matching the series
+ * and covering at least 2 requested seasons. Returned objects keep `downloadUrl` / `magnetUrl`
+ * so the server can cache and grab them (strip URLs before sending to the browser).
+ */
+export function rankMultiSeasonPacks(releases, { seriesTitle = "", requestedSeasons = [], missingSeasons = [], prefs = DEFAULT_PREFS } = {}) {
+  const reqSet = new Set(requestedSeasons);
+  const missSet = new Set(missingSeasons.length ? missingSeasons : requestedSeasons);
+  const out = [];
+  for (const r of (Array.isArray(releases) ? releases : [])) {
+    if (!r || !r.guid || (r.protocol !== undefined && r.protocol !== "torrent")) continue;
+    const seeders = Math.max(0, Number(r.seeders) || 0);
+    if (seeders <= 0) continue;
+    if (!r.downloadUrl && !r.magnetUrl) continue;
+    if (!matchesSeriesTitle(r.title, seriesTitle)) continue;
+    const parsed = parsePackSeasons(r.title, requestedSeasons);
+    if (!parsed) continue;
+    const covered = reqSet.size ? parsed.seasons.filter((n) => reqSet.has(n)) : parsed.seasons;
+    if (covered.length < 2) continue;
+    const coveredMissing = covered.filter((n) => missSet.has(n));
+    if (!coveredMissing.length) continue;
+
+    const resolution = resolutionOf(r);
+    const audio = audioOf(r);
+    const size = Number(r.size) || 0;
+    const rangeLabel = formatRangeLabel(covered, parsed.exact);
+    const baseScore = scoreOf({ ...r, fullSeason: true }, "tv", prefs);
+    const score = Math.round((baseScore + Math.min(25, coveredMissing.length * 2) + (parsed.exact ? 4 : 0)) * 10) / 10;
+    out.push({
+      guid: String(r.guid),
+      indexerId: Number(r.indexerId) || 0,
+      indexer: String(r.indexer || ""),
+      title: String(r.title || "").slice(0, 300),
+      size,
+      seeders,
+      resolution,
+      audio,
+      seasons: covered,
+      rangeLabel,
+      exact: parsed.exact,
+      complete: parsed.complete,
+      score,
+      downloadUrl: r.downloadUrl ? String(r.downloadUrl) : "",
+      magnetUrl: r.magnetUrl ? String(r.magnetUrl) : "",
+      why: [
+        qualityText(r, resolution),
+        audio,
+        `${seeders} partageur${seeders > 1 ? "s" : ""}`,
+        size ? sizeText(size) : "",
+        parsed.exact ? `Pack ${rangeLabel} (${covered.length} saisons)` : rangeLabel,
+      ].filter(Boolean).join(" · "),
+    });
+  }
+  return out.sort((a, b) => b.score - a.score || b.seeders - a.seeders);
 }

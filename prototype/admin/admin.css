@@ -441,3 +441,128 @@ td.adm-col-actions .adm-btn + .adm-btn, td.adm-col-action .adm-btn + .adm-btn { 
 .adm-backup-auto-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
 .adm-backup-auto-status { margin-top: 12px; }
 .adm-backup-auto-status p { margin: 0 0 6px; }
+
+/* ---------- Downloads dashboard & toolbar (admin/downloads.js) ---------- */
+.dl-kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px; margin-bottom: 18px;
+}
+.dl-kpi {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.dl-kpi-val { font-family: var(--font-display); font-size: 24px; font-weight: 500; line-height: 1.15; }
+.dl-kpi-row { margin-top: 2px; }
+.dl-kpi-act { margin-top: 6px; }
+.dl-toolbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.dl-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.dl-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.dl-chip:hover { border-color: var(--fg); color: var(--fg); }
+.dl-chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.dl-chip--warn { border-color: color-mix(in srgb, #e5a93b 65%, var(--line)); color: #f0c05a; }
+.dl-chip--warn[aria-pressed='true'] { background: #e5a93b; border-color: #e5a93b; color: #1a1204; }
+.dl-chip-n { opacity: .8; font-variant-numeric: tabular-nums; }
+.dl-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-search {
+  flex: 1; min-width: min(200px, 100%); min-height: 38px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px;
+}
+.dl-sort {
+  min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--fg); font: inherit; font-size: 13px;
+}
+.dl-bulk { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-item--stalled { border-left: 3px solid #e5a93b; padding-left: 12px; }
+.dl-group-wrap { list-style: none; }
+.dl-group {
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+.dl-group-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px;
+  cursor: pointer; list-style: none; padding: 4px 0;
+}
+.dl-group-head::-webkit-details-marker { display: none; }
+.dl-group-list { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+/* ---------- Multi-season series picker (admin/requests.js) ---------- */
+.req-seasons-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.req-seasons-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.req-seasons-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.req-season-pill {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  min-width: 82px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--fg); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.req-season-pill:hover { border-color: var(--fg); }
+.req-season-pill.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.req-season-pill.is-skipped { opacity: .58; }
+.req-season-pill-top { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
+.req-season-pill-state { font-size: 11px; font-weight: 600; color: var(--muted); }
+.req-season-pill--good .req-season-pill-state { color: #56c271; }
+.req-season-pill--warn .req-season-pill-state { color: #e5a93b; }
+.req-season-pill-disk { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.req-season-controls {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; margin-bottom: 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+.req-season-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.req-season-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.req-packs-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.req-adm-source--auto { border-style: dashed; }
+.req-approve-summary {
+  margin: 12px 0 4px; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+  background: color-mix(in srgb, var(--surface) 65%, transparent); border: 1px solid var(--line);
+}
+.req-approve-summary--warn { border-color: #e5a93b; color: #f0c05a; }
+.req-search-all-live { display: inline-flex; align-items: center; gap: 8px; }
+.req-adm-warn {
+  padding: 12px 14px; border-radius: 8px; margin: 8px 0;
+  border: 1px solid color-mix(in srgb, #e5a93b 65%, var(--line));
+  background: color-mix(in srgb, #e5a93b 12%, var(--surface));
+}
+.req-adm-warn p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.req-packs-loading { margin: 0 0 10px; }
+.req-packs-wrap {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; padding: 12px 14px;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.req-season-pill--pack { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.req-season-pill--pack .req-season-pill-state { color: var(--accent); }
+.req-pack-covered {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.req-partial-hint { margin: 0 0 10px; }
+.req-ep-wrap { display: flex; flex-direction: column; gap: 8px; }
+.req-ep-list { display: flex; flex-direction: column; gap: 8px; }
+.req-ep-row {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px 12px; align-items: start;
+  padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+.req-ep-row.is-chosen {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.req-ep-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; padding-top: 6px; cursor: pointer; }
+.req-ep-detail { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.req-ep-single { font-size: 13px; padding-top: 6px; }
+.req-ep-select { width: 100%; max-width: 100%; font-size: 13px; }
+@media (max-width: 640px) {
+  .req-ep-row { grid-template-columns: minmax(0, 1fr); }
+}

@@ -48,6 +48,40 @@ function problemOf(record) {
   return String(record.errorMessage || record.statusMessages?.[0]?.messages?.[0] || record.statusMessages?.[0]?.title || "").slice(0, 300);
 }
 
+/** Extracts the series name for grouping episodes (« Dark · S01E02 » → « Dark »), null for movies. */
+export function groupOf(title, kind) {
+  if (kind !== "tv") return null;
+  const text = String(title || "").trim();
+  const split = text.split(" · ");
+  if (split.length > 1 && split[0].trim()) return split[0].trim();
+  const s = /^(.+?)\s+S\d{1,2}(?:E\d{1,2})?\b/i.exec(text);
+  return s ? s[1].trim() : text || null;
+}
+
+/** Aggregate speeds, counts and sizes for the top summary dashboard. */
+export function downloadsSummary(items) {
+  const out = {
+    dlSpeed: 0, upSpeed: 0, activeCount: 0, downloadingCount: 0, waitingCount: 0, pausedCount: 0, errorCount: 0,
+    sharedCount: 0, totalLeftBytes: 0, totalSharedBytes: 0,
+  };
+  for (const d of items || []) {
+    out.dlSpeed += Number(d.speed) || 0;
+    out.upSpeed += Number(d.upSpeed) || 0;
+    if (d.done) {
+      out.sharedCount += 1;
+      out.totalSharedBytes += Number(d.size) || 0;
+    } else {
+      out.activeCount += 1;
+      out.totalLeftBytes += Number(d.left) || 0;
+      if (d.state === "downloading" || d.state === "starting") out.downloadingCount += 1;
+      if (d.state === "waiting") out.waitingCount += 1;
+      if (d.state === "paused") out.pausedCount += 1;
+      if (d.state === "error") out.errorCount += 1;
+    }
+  }
+  return out;
+}
+
 /**
  * Kino's downloads, those under way first.
  * @param {object[]} torrents qBittorrent's /torrents/info
@@ -65,10 +99,14 @@ export function downloadsView(torrents, queues) {
       const size = Number(t.size) || 0;
       const progress = Math.max(0, Math.min(1, Number(t.progress) || 0));
       const eta = Number(t.eta);
+      const kind = (q?.service ?? t.category) === "sonarr" ? "tv" : "movie";
+      const title = q ? titleOf(q.record) : cleanName(t.name);
+      const state = STATES[t.state] || "other";
+      const problem = problemOf(q?.record);
       return {
-        id: t.hash, title: q ? titleOf(q.record) : cleanName(t.name), release: String(t.name || "").slice(0, 300),
-        kind: (q?.service ?? t.category) === "sonarr" ? "tv" : "movie",
-        state: STATES[t.state] || "other", done: progress >= 1,
+        id: t.hash, title, group: groupOf(title, kind), release: String(t.name || "").slice(0, 300),
+        kind, state, done: progress >= 1, stalled: progress < 1 && (state === "waiting" || state === "error" || Boolean(problem)),
+        priority: Number(t.priority) || 0,
         progress: Math.round(progress * 1000) / 10, size, left: Math.max(0, Math.round(size * (1 - progress))),
         speed: Number(t.dlspeed) || 0, eta: Number.isFinite(eta) && eta >= 0 && eta < NO_ETA ? eta : null,
         seeds: Number(t.num_seeds) || 0, sharedFor: Number(t.seeding_time) || 0,
@@ -76,8 +114,9 @@ export function downloadsView(torrents, queues) {
         uploaded: Number(t.uploaded) || 0, ratio: Math.round((Number(t.ratio) || 0) * 100) / 100, upSpeed: Number(t.upspeed) || 0,
         connected: { seeds: Number(t.num_seeds) || 0, peers: Number(t.num_leechs) || 0 },
         swarm: { seeds: Math.max(0, Number(t.num_complete) || 0), peers: Math.max(0, Number(t.num_incomplete) || 0) },
+        addedAt: Number(t.added_on) > 0 ? new Date(Number(t.added_on) * 1000).toISOString() : null,
         completedAt: Number(t.completion_on) > 0 ? new Date(Number(t.completion_on) * 1000).toISOString() : null,
-        inQueue: Boolean(q), problem: problemOf(q?.record),
+        inQueue: Boolean(q), problem,
       };
     });
   return items.sort((a, b) => Number(a.done) - Number(b.done) || a.title.localeCompare(b.title, "fr"));
@@ -101,7 +140,7 @@ async function stopWanting(call, service, records) {
  * The routes above, given qBittorrent's caller, Radarr's / Sonarr's callers, the VPN state (link.mjs), and
  * `onRemoved({ service, titleId, othersQueued })`, told when a download under way of a title was removed.
  */
-export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {} }) {
+export function createDownloadsRoute({ qbit, app, vpn, freeGb = async () => null, onRemoved = async () => {} }) {
   async function readQueues({ strict = false } = {}) {
     const read = async (service) => {
       try {
@@ -116,9 +155,26 @@ export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {
     return { radarr, sonarr };
   }
 
-  async function current({ strict = false } = {}) {
-    const [torrents, queues, link] = await Promise.all([qbit("/torrents/info"), readQueues({ strict }), vpn()]);
-    return { queues, view: { vpn: link, items: downloadsView(torrents, queues) } };
+  async function readSpeedMode() {
+    try {
+      const raw = await qbit("/transfer/speedLimitsMode");
+      const n = Number(String(raw ?? "").trim());
+      if (n === 1) return "limited";
+      if (n === 0) return "normal";
+    } catch { /* optional */ }
+    return null;
+  }
+
+  async function current({ strict = false, includeMeta = false } = {}) {
+    const [torrents, queues, link, speedMode, space] = await Promise.all([
+      qbit("/torrents/info"),
+      readQueues({ strict }),
+      vpn(),
+      includeMeta ? readSpeedMode() : Promise.resolve(null),
+      includeMeta ? Promise.resolve(freeGb()).catch(() => null) : Promise.resolve(null),
+    ]);
+    const items = downloadsView(torrents, queues);
+    return { queues, view: { vpn: link, speedMode, freeGb: space, summary: downloadsSummary(items), items } };
   }
 
   async function remove(id, queues, item) {
@@ -144,20 +200,57 @@ export function createDownloadsRoute({ qbit, app, vpn, onRemoved = async () => {
     return { removed: true };
   }
 
+  async function bulkAction(action) {
+    if (action === "speed-mode") {
+      await qbit("/transfer/toggleSpeedLimitsMode");
+      return { speedMode: (await readSpeedMode()) || "normal" };
+    }
+    const { view } = await current({ strict: action === "clear-shared" });
+    if (action === "pause-all") {
+      const ids = view.items.filter((i) => !i.done && i.state !== "paused").map((i) => i.id);
+      if (ids.length) await qbit("/torrents/stop", { hashes: ids.join("|") });
+      return { count: ids.length };
+    }
+    if (action === "resume-all") {
+      const ids = view.items.filter((i) => !i.done && i.state === "paused").map((i) => i.id);
+      if (ids.length) await qbit("/torrents/start", { hashes: ids.join("|") });
+      return { count: ids.length };
+    }
+    if (action === "clear-shared") {
+      const ids = view.items.filter((i) => i.done && !i.inQueue).map((i) => i.id);
+      if (ids.length) await qbit("/torrents/delete", { hashes: ids.join("|"), deleteFiles: "true" });
+      return { count: ids.length };
+    }
+    throw new HttpError(404, "Adresse inconnue.");
+  }
+
   async function act(req, id, action) {
+    if (req.method === "POST" && !action && ["pause-all", "resume-all", "clear-shared", "speed-mode"].includes(id)) {
+      return bulkAction(id);
+    }
     if (!HASH.test(id)) throw new HttpError(404, "Ce téléchargement n’existe plus.");
     const { queues, view } = await current({ strict: req.method === "DELETE" && !action });
     const item = view.items.find((i) => i.id === id);
     if (!item) throw new HttpError(404, "Ce téléchargement n’existe plus.");
     if (req.method === "POST" && action === "pause") { await qbit("/torrents/stop", { hashes: id }); return { paused: true }; }
     if (req.method === "POST" && action === "resume") { await qbit("/torrents/start", { hashes: id }); return { paused: false }; }
+    if (req.method === "POST" && action === "top") {
+      await qbit("/torrents/topPrio", { hashes: id });
+      await qbit("/torrents/start", { hashes: id });
+      return { prioritized: true };
+    }
+    if (req.method === "POST" && action === "reannounce") {
+      await qbit("/torrents/reannounce", { hashes: id });
+      await qbit("/torrents/start", { hashes: id });
+      return { reannounced: true };
+    }
     if (req.method === "DELETE" && !action) return remove(id, queues, item);
     throw new HttpError(404, "Adresse inconnue.");
   }
 
   return async function downloadsRoute(req, parts) {
     try {
-      if (req.method === "GET" && parts.length === 1) return (await current()).view;
+      if (req.method === "GET" && parts.length === 1) return (await current({ includeMeta: true })).view;
       if (parts.length === 2 || parts.length === 3) return await act(req, parts[1], parts[2]);
       throw new HttpError(404, "Adresse inconnue.");
     } catch (err) {

@@ -5,7 +5,7 @@ export const KINDS = ["movie", "tv"];
 // « incomplete »: nothing downloads any more and something is missing (a download removed, nothing found,
 // files deleted): it can be asked again.
 export const STATUSES = ["pending", "approved", "refused", "downloading", "incomplete", "available"];
-export const LIMITS = { query: 100, title: 200, seasons: 100, wishes: 500, body: 64_000 };
+export const LIMITS = { query: 100, title: 200, seasons: 100, picks: 500, wishes: 500, body: 64_000 };
 const IMDB_ID = /^tt\d{5,10}$/;
 const TMDB_IMAGE = "https://image.tmdb.org/t/p/";
 
@@ -199,8 +199,8 @@ const REASON_MAX = 300;
 /** The body of « Valider »: { picks: [{ guid, indexerId, season? }] }. No pick: Radarr / Sonarr search on their own. */
 export function parseApproval(body) {
   const picks = body?.picks ?? [];
-  if (!Array.isArray(picks) || picks.length > LIMITS.seasons) throw new InputError("Choix de sources illisible.");
-  return {
+  if (!Array.isArray(picks) || picks.length > LIMITS.picks) throw new InputError("Choix de sources illisible.");
+  const out = {
     picks: picks.map((p) => {
       if (typeof p?.guid !== "string" || !p.guid || p.guid.length > GUID_MAX || !Number.isInteger(p.indexerId) || p.indexerId < 0) {
         throw new InputError("Choix de sources illisible.");
@@ -209,6 +209,35 @@ export function parseApproval(body) {
       return { guid: p.guid, indexerId: p.indexerId, season };
     }),
   };
+  if (body?.seasons !== undefined) {
+    if (!Array.isArray(body.seasons) || !body.seasons.length || body.seasons.length > LIMITS.seasons) {
+      throw new InputError("Choisis au moins une saison à télécharger.");
+    }
+    const clean = [...new Set(body.seasons)].sort((a, b) => a - b);
+    if (!clean.every((n) => Number.isInteger(n) && n >= 1 && n <= 999)) {
+      throw new InputError("Numéro de saison invalide.");
+    }
+    out.seasons = clean;
+  }
+  if (body?.packs !== undefined) {
+    if (!Array.isArray(body.packs) || body.packs.length > 20) {
+      throw new InputError("Choix de packs illisible.");
+    }
+    out.packs = body.packs.map((p) => {
+      if (typeof p?.guid !== "string" || !p.guid || p.guid.length > GUID_MAX || !Number.isInteger(p.indexerId) || p.indexerId < 0) {
+        throw new InputError("Choix de packs illisible.");
+      }
+      if (!Array.isArray(p.seasons) || p.seasons.length > LIMITS.seasons) {
+        throw new InputError("Saisons du pack invalides.");
+      }
+      const clean = [...new Set(p.seasons)].sort((a, b) => a - b);
+      if (clean.length < 2 || !clean.every((n) => Number.isInteger(n) && n >= 1 && n <= 999)) {
+        throw new InputError("Un pack doit couvrir au moins 2 saisons.");
+      }
+      return { guid: p.guid, indexerId: p.indexerId, seasons: clean };
+    });
+  }
+  return out;
 }
 
 const APPROVABLE = new Set(["pending", "refused"]);

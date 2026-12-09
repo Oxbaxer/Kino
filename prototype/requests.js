@@ -122,11 +122,23 @@
   const isAdmin = () => S.isServer() && Boolean(window.KinoServer.current()?.isAdmin);
   const path = (id, what) => `/requests/${encodeURIComponent(id)}/${what}`;
 
-  /** Ranked sources of a film, or of one season of a series: { seasons, season, sources }. */
-  const sources = (id, season) => call('GET', path(id, 'sources') + (Number.isInteger(season) ? `?season=${season}` : ''));
+  /** Ranked sources of a film, or of one season of a series: { seasons, seasonInfo, season, sources, indexerWarning, rateLimited }. */
+  function sources(id, season, { refresh = false } = {}) {
+    const qs = new URLSearchParams();
+    if (Number.isInteger(season)) qs.set('season', String(season));
+    if (refresh) qs.set('refresh', '1');
+    const suffix = qs.toString();
+    return call('GET', path(id, 'sources') + (suffix ? `?${suffix}` : ''));
+  }
 
-  async function approve(id, picks) {
-    const out = await call('POST', path(id, 'approve'), { picks });
+  /** Multi-season / Intégrale packs from Prowlarr for a series: { packs }. */
+  const packs = (id, { refresh = false } = {}) => call('GET', path(id, 'packs') + (refresh ? '?refresh=1' : ''));
+
+  async function approve(id, picks, seasons, selectedPacks) {
+    const body = { picks };
+    if (Array.isArray(seasons)) body.seasons = seasons;
+    if (Array.isArray(selectedPacks) && selectedPacks.length) body.packs = selectedPacks;
+    const out = await call('POST', path(id, 'approve'), body);
     pending = null;
     return out;
   }
@@ -162,7 +174,13 @@
     list: () => call('GET', '/downloads'),
     pause: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/pause`),
     resume: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/resume`),
+    top: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/top`),
+    reannounce: (id) => call('POST', `/downloads/${encodeURIComponent(id)}/reannounce`),
     remove: (id) => call('DELETE', `/downloads/${encodeURIComponent(id)}`),
+    pauseAll: () => call('POST', '/downloads/pause-all'),
+    resumeAll: () => call('POST', '/downloads/resume-all'),
+    clearShared: () => call('POST', '/downloads/clear-shared'),
+    toggleSpeedMode: () => call('POST', '/downloads/speed-mode'),
   });
 
   const settings = () => call('GET', '/settings');
@@ -245,7 +263,7 @@
 
   window.KinoRequests = {
     available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
-    sources, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
+    sources, packs, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
     setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers, downloads,
   };
 })();

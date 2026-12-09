@@ -4,14 +4,33 @@
 // chosen sources and lets Radarr / Sonarr search the rest. Read by server.mjs.
 import { chmod, mkdir, statfs } from "node:fs/promises";
 import path from "node:path";
-import { appClient } from "./link.mjs";
+import { APPS, appClient, prowlarrClient, qbitCall, qbitUploadTorrent } from "./link.mjs";
 import { HttpError, seasonsWanted } from "./lib.mjs";
 import { profilePlan } from "./sources.mjs";
 
 const SEARCH_TIMEOUT_MS = 150_000;   // a release search asks every indexer
+const SEARCH_PACE_MS = 2_500;      // minimum gap between live tracker searches to avoid 429 rate-limit bans
 const GRAB_TIMEOUT_MS = 60_000;
 const NAMES = { radarr: "Radarr", sonarr: "Sonarr" };
 const MEDIA = "/media";
+
+let lastSearchAt = 0;
+let searchChain = Promise.resolve();
+
+/** Serializes live indexer searches with a gentle gap so private trackers do not trigger 1-hour 429 bans. */
+function paceSearch(fn) {
+  const run = searchChain.then(async () => {
+    const wait = lastSearchAt + SEARCH_PACE_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      return await fn();
+    } finally {
+      lastSearchAt = Date.now();
+    }
+  });
+  searchChain = run.catch(() => {});
+  return run;
+}
 
 /** Calls Radarr or Sonarr; a failure becomes a short French message (details in the log only). */
 async function ask(service, method, route, body, timeoutMs) {
@@ -110,10 +129,88 @@ export async function seasonsOf(request, arr) {
   return seasonsWanted(request, (series.seasons || []).map((s) => s.seasonNumber));
 }
 
+/** Per-season episode counts from Sonarr for every season covered by the request. */
+export async function seasonDetailsOf(request, arr) {
+  const series = await ask("sonarr", "GET", `/series/${arr.id}`);
+  const byNum = new Map((series.seasons || []).map((s) => [s.seasonNumber, s]));
+  const wanted = seasonsWanted(request, [...byNum.keys()]);
+  return wanted.map((n) => {
+    const s = byNum.get(n);
+    return {
+      number: n,
+      episodeCount: Number(s?.statistics?.episodeCount) || 0,
+      episodeFileCount: Number(s?.statistics?.episodeFileCount) || 0,
+    };
+  });
+}
+
 /** The releases the indexers offer (raw, ranked by sources.mjs): a film, or one season of a series. */
 export function releasesFor(arr, season) {
   const route = arr.service === "radarr" ? `/release?movieId=${arr.id}` : `/release?seriesId=${arr.id}&seasonNumber=${season}`;
-  return ask(arr.service, "GET", route, undefined, SEARCH_TIMEOUT_MS);
+  return paceSearch(() => ask(arr.service, "GET", route, undefined, SEARCH_TIMEOUT_MS));
+}
+
+/** Active indexer cooldowns from Prowlarr and health warnings from Radarr / Sonarr. */
+export async function indexerStatuses(service) {
+  const [statuses, health] = await Promise.all([
+    prowlarrClient().then((call) => call("GET", "/indexerstatus", undefined, 10_000)).catch(() => []),
+    healthOf(service).catch(() => []),
+  ]);
+  return { statuses: Array.isArray(statuses) ? statuses : [], health: Array.isArray(health) ? health : [] };
+}
+
+/** Retests indexers in Prowlarr then Radarr / Sonarr to clear a temporary 429 cooldown immediately. */
+export async function retestIndexers(service) {
+  await prowlarrClient().then((call) => call("POST", "/indexer/testall", undefined, 30_000)).catch(() => {});
+  await ask(service, "POST", "/indexer/testall", undefined, 30_000).catch(() => {});
+}
+
+/** Searches Prowlarr directly for a series title (TV category 5000) to surface multi-season / Intégrale packs. */
+export async function searchProwlarrSeries(title) {
+  const q = String(title || "").trim();
+  if (!q) return [];
+  const call = await prowlarrClient().catch(() => null);
+  if (!call) return [];
+  const route = `/search?query=${encodeURIComponent(q)}&categories=5000&type=search`;
+  return paceSearch(() => call("GET", route, undefined, SEARCH_TIMEOUT_MS))
+    .then((list) => (Array.isArray(list) ? list : []))
+    .catch((err) => {
+      console.error(`arr: prowlarr pack search: ${err.message}`);
+      return [];
+    });
+}
+
+/** Downloads a Prowlarr torrent (or magnet) and adds it to qBittorrent under Sonarr's category so Sonarr imports it. */
+async function grabMultiSeasonPack(pack) {
+  const category = APPS.sonarr.category;
+  if (pack.downloadUrl) {
+    try {
+      let res = await fetch(pack.downloadUrl, { redirect: "manual", signal: AbortSignal.timeout(GRAB_TIMEOUT_MS) });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location") || "";
+        if (loc.startsWith("magnet:")) {
+          await qbitCall("/torrents/add", { urls: loc, category });
+          return;
+        }
+        if (loc) res = await fetch(loc, { signal: AbortSignal.timeout(GRAB_TIMEOUT_MS) });
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bytes = await res.arrayBuffer();
+      if (!bytes.byteLength) throw new Error("empty torrent");
+      await qbitUploadTorrent(bytes, category);
+      return;
+    } catch (err) {
+      if (!pack.magnetUrl) {
+        console.error(`arr: grab pack failed: ${err.message}`);
+        throw new HttpError(502, "Impossible d’envoyer le pack multi-saisons à qBittorrent.");
+      }
+    }
+  }
+  if (pack.magnetUrl) {
+    await qbitCall("/torrents/add", { urls: pack.magnetUrl, category });
+    return;
+  }
+  throw new HttpError(409, "Ce pack n’a plus de lien de téléchargement : relance la recherche.");
 }
 
 async function monitorMovie(arr) {
@@ -156,10 +253,10 @@ export async function rescan(arr, { wait = false } = {}) {
 }
 
 /**
- * « Valider »: looks at what is really on disk, monitors the title, grabs each chosen source, and asks
- * Radarr / Sonarr to search what has no chosen source (the film, or the seasons left).
+ * « Valider »: looks at what is really on disk, monitors the title, grabs each chosen pack and source,
+ * and asks Radarr / Sonarr to search only what has no chosen pack or source.
  */
-export async function startDownload(request, arr, picks) {
+export async function startDownload(request, arr, picks, chosenSeasons = null, packs = []) {
   await rescan(arr, { wait: true });
   if (arr.service === "radarr") {
     await monitorMovie(arr);
@@ -167,11 +264,20 @@ export async function startDownload(request, arr, picks) {
     if (!picks.length) await ask("radarr", "POST", "/command", { name: "MoviesSearch", movieIds: [arr.id] });
     return;
   }
-  const seasons = await seasonsOf(request, arr);
+  const allSeasons = await seasonsOf(request, arr);
+  const seasons = Array.isArray(chosenSeasons) && chosenSeasons.length
+    ? allSeasons.filter((n) => chosenSeasons.includes(n))
+    : allSeasons;
+  if (!seasons.length) return;
+  const activeSet = new Set(seasons);
+  const activePacks = (Array.isArray(packs) ? packs : []).filter((p) => p.seasons.some((n) => activeSet.has(n)));
+  const packedSeasons = new Set(activePacks.flatMap((p) => p.seasons));
+  const activePicks = picks.filter((p) => (p.season === null || activeSet.has(p.season)) && !packedSeasons.has(p.season));
   await monitorSeries(request, arr, seasons);
-  for (const pick of picks) await ask("sonarr", "POST", "/release", { guid: pick.guid, indexerId: pick.indexerId }, GRAB_TIMEOUT_MS);
-  const picked = new Set(picks.map((p) => p.season));
-  for (const season of seasons.filter((n) => !picked.has(n))) {
+  for (const pack of activePacks) await grabMultiSeasonPack(pack);
+  for (const pick of activePicks) await ask("sonarr", "POST", "/release", { guid: pick.guid, indexerId: pick.indexerId }, GRAB_TIMEOUT_MS);
+  const handled = new Set([...packedSeasons, ...activePicks.map((p) => p.season)]);
+  for (const season of seasons.filter((n) => !handled.has(n))) {
     await ask("sonarr", "POST", "/command", { name: "SeasonSearch", seriesId: arr.id, seasonNumber: season });
   }
 }

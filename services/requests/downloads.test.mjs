@@ -2,7 +2,7 @@
 // node --test services/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanName, createDownloadsRoute, downloadsView, titleOf } from "./downloads.mjs";
+import { cleanName, createDownloadsRoute, downloadsSummary, downloadsView, groupOf, titleOf } from "./downloads.mjs";
 
 const H1 = "a".repeat(40);
 const H2 = "b".repeat(40);
@@ -126,4 +126,69 @@ test("removing a download fails safely if Radarr or Sonarr queues cannot be read
   // Listing downloads still succeeds even when Radarr is temporarily down.
   const view = await route({ method: "GET" }, ["downloads"]);
   assert.equal(view.items.length, 1);
+});
+
+test("downloadsSummary aggregates speeds, remaining bytes, and counts; groupOf extracts series name", () => {
+  assert.equal(groupOf("Dark · S01E02", "tv"), "Dark");
+  assert.equal(groupOf("9-1-1 · saison 2", "tv"), "9-1-1");
+  assert.equal(groupOf("Avatar (2009)", "movie"), null);
+
+  const items = [
+    { done: false, state: "downloading", speed: 4e6, upSpeed: 1e5, left: 3e9, size: 6e9, stalled: false },
+    { done: false, state: "waiting", speed: 0, upSpeed: 0, left: 2e9, size: 2e9, stalled: true },
+    { done: false, state: "paused", speed: 0, upSpeed: 0, left: 1e9, size: 1e9, stalled: false },
+    { done: true, state: "sharing", speed: 0, upSpeed: 2e5, left: 0, size: 5e9, stalled: false },
+  ];
+  assert.deepEqual(downloadsSummary(items), {
+    dlSpeed: 4e6, upSpeed: 3e5, activeCount: 3, downloadingCount: 1, waitingCount: 1, pausedCount: 1, errorCount: 0,
+    sharedCount: 1, totalLeftBytes: 6e9, totalSharedBytes: 5e9,
+  });
+});
+
+test("priority, reannounce, bulk pause/resume, clear-shared and speed-mode only touch Kino's torrents", async () => {
+  const sent = [];
+  let altMode = 0;
+  const H4 = "d".repeat(40);
+  const torrents = [
+    torrent({ hash: H1, state: "pausedDL", progress: 0.4 }),
+    torrent({ hash: H4, state: "downloading", progress: 0.2 }),
+    torrent({ hash: H2, state: "stalledUP", progress: 1 }),
+    torrent({ hash: H3, state: "stalledUP", progress: 1 }), // still in Radarr queue (not yet imported)
+    torrent({ hash: "e".repeat(40), category: "", state: "downloading" }), // owner's manual torrent
+  ];
+  const qbit = async (route, form) => {
+    if (route === "/torrents/info") return torrents;
+    if (route === "/transfer/speedLimitsMode") return altMode;
+    if (route === "/transfer/toggleSpeedLimitsMode") { altMode = altMode ? 0 : 1; sent.push([route, form]); return "Ok."; }
+    sent.push([route, form]);
+    return "Ok.";
+  };
+  const app = async (service) => async () => ({
+    records: service === "radarr" ? [{ id: 9, downloadId: H3, movie: { title: "Still Importing" } }] : [],
+  });
+  const route = createDownloadsRoute({ qbit, app, vpn: async () => "connected", freeGb: async () => 250 });
+
+  const view = await route({ method: "GET" }, ["downloads"]);
+  assert.equal(view.speedMode, "normal");
+  assert.equal(view.freeGb, 250);
+  assert.equal(view.summary.activeCount, 2);
+
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", H1, "top"]), { prioritized: true });
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", H1, "reannounce"]), { reannounced: true });
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", "pause-all"]), { count: 1 });
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", "resume-all"]), { count: 1 });
+  // clear-shared must ONLY delete H2 (finished & imported), NOT H3 (still inQueue) and NOT manual torrent!
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", "clear-shared"]), { count: 1 });
+  assert.deepEqual(await route({ method: "POST" }, ["downloads", "speed-mode"]), { speedMode: "limited" });
+
+  assert.deepEqual(sent, [
+    ["/torrents/topPrio", { hashes: H1 }],
+    ["/torrents/start", { hashes: H1 }],
+    ["/torrents/reannounce", { hashes: H1 }],
+    ["/torrents/start", { hashes: H1 }],
+    ["/torrents/stop", { hashes: H4 }],
+    ["/torrents/start", { hashes: H1 }],
+    ["/torrents/delete", { hashes: H2, deleteFiles: "true" }],
+    ["/transfer/toggleSpeedLimitsMode", undefined],
+  ]);
 });

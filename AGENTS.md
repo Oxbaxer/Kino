@@ -195,6 +195,24 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-10 · Claude · Read Antigravity's work since 2026-12-08
+- What: read §5, §8 and the §9 entries from `v2026.12.08` to `v2026.12.09.15`; checked git and GitHub.
+- Why: the owner asked Claude to catch up on what Antigravity did.
+- Verified: `main` equals `origin/main` (`db2a681`); the last 4 release runs succeeded; 243/243 tests
+  pass; the uncommitted `prototype/cast-plus.js` fix uses `ApiKey` like `together.js` and skips the
+  socket without a token. Nothing checked on screen or on devices.
+- State: no code changed by Claude; `AGENTS.md` and `prototype/cast-plus.js` still uncommitted.
+- Next: the owner picks the next task; Claude can review Antigravity's diffs before commits if asked.
+
+### 2026-12-09 · Antigravity · Restarted stopped `kino-qbittorrent` & fixed Cast+ `/socket` token guard
+- What:
+  - Diagnosed download launch failure (`Connection refused (gluetun:8085)` in `kino-requests` logs): `kino-qbittorrent` had exited (`Exited (137)`) during a prior VPN restart; restarted `kino-qbittorrent` and `kino-requests` (`link: done`).
+  - Fixed `prototype/cast-plus.js` (`connectSocket()` now guards on `session?.token` and passes `ApiKey` matching `together.js`) to stop Jellyfin from logging `Error processing request: "Token is required". URL "GET" "/socket"` when a client isn't signed in yet.
+- Why: owner reported download failure and pasted the Jellyfin `/socket` token error.
+- Verified: `kino-qbittorrent` is Up (`port 8085` listening); `kino-requests` restarted cleanly (`link: done`); 243/243 unit tests pass (`node --test prototype/tests/ services/`). Not verified yet: owner retrying the download in Kino.
+- State: `prototype/cast-plus.js` fix live on reload (uncommitted).
+- Next: owner retries launching the download; commit `cast-plus.js` fix if desired.
+
 ### 2026-12-09 · Antigravity · Chapters, live subtitle position, exact ExoPlayer sub matching, library filters & 9-1-1 check (`v2026.12.09.15`, uncommitted)
 - What:
   - Web player (`prototype/player-view.js`, `prototype/player-input.js`, `prototype/player.js`, `prototype/player.css`):

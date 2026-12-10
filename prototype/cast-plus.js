@@ -192,7 +192,7 @@
     base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
     const path = base.pathname.replace(/\/+$/, '');
     base.pathname = `${path}/socket`;
-    base.searchParams.set('api_key', session.token);
+    base.searchParams.set('ApiKey', session.token);
     base.searchParams.set('deviceId', devId);
     return base.href;
   }
@@ -201,7 +201,7 @@
     if (!receiverActive || typeof WebSocket !== 'function') return;
     const srv = window.KinoServer;
     const session = srv?.current?.();
-    if (!session) return;
+    if (!session?.token) return;
     try {
       socket = new WebSocket(wsUrlFor(session, srv.deviceId?.() || 'kino'));
     } catch { return; }

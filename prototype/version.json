@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.09.15",
+  "version": "2026.12.12",
   "history": [
+    {
+      "version": "2026.12.12",
+      "items": [
+        "Accueil plus fluide : faire défiler un carrousel ne fige plus l'écran à chaque titre. Les étagères loin de l'écran ne sont plus dessinées tant que tu n'y arrives pas, ce qui allège beaucoup l'accueil sur ordinateur."
+      ]
+    },
     {
       "version": "2026.12.09.15",
       "items": [

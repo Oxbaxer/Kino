@@ -116,7 +116,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.09.15** (committed and pushed on `main`).
+- Next version: **v2026.12.12** (off-screen shelves not drawn; uncommitted, live on reload).
+- Latest released version: **v2026.12.09.15** (committed and pushed on `main`).
   Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
@@ -169,6 +170,12 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 - **Top bar layout** (2026-12-07): `ui.js fitTopbar()` measures whether the menu fits beside the logo
   and buttons (themes have different fonts) and stacks it otherwise; sticky side menus use
   `--topbar-h`. Do not go back to a fixed width breakpoint.
+- **Off-screen shelves are not drawn** (2026-12-12): every 3D box is its own compositor layer even
+  off-screen, so the home page's ~300 boxes made each frame of the moving shelf cost 50–100 ms on a fast
+  PC. `shelf.js markOffscreen` (IntersectionObserver, half a screen of margin) marks far shelves
+  `is-offscreen` and `styles.css` gives their stage `content-visibility: hidden` (measured better than
+  `display: none` when they come back, and than `visibility: hidden`, which keeps the layers).
+  Rewriting in another language (Rust/WebAssembly) would not help: the cost is the browser's rendering.
 - **Updates**: the updater mounts the Docker socket, takes no command from the page (only « latest », a
   published tag, or « programs ») and runs one fixed script; the server image stays pinned.
 
@@ -197,6 +204,27 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-12 · Claude · Smoother home page on PC (v2026.12.12, uncommitted)
+- What: measured the prototype in a separate headless Chrome on the owner's GPU (1920×1080 and
+  2560×1440, demo data, Palais theme). Page scrolling was already ~60 fps; each step of a carousel froze
+  for ~100 ms whatever visual effect was turned off (grain, ambient blur, backdrop, shadows, blend).
+  A trace showed almost no JavaScript: style recalc and compositor layerize/paint of the ~320 3D boxes of
+  all 8 home shelves. Hiding every other shelf gave a steady 61 fps. Fix: `shelf.js markOffscreen`
+  (one shared IntersectionObserver, `rootMargin: 50% 0px`, unobserved when a page is left) and
+  `.shelf.is-offscreen .shelf-stage { content-visibility: hidden }` in `styles.css`; new test in
+  `prototype/tests/shelf-perf.test.mjs`; `version.json` bumped to `2026.12.12`.
+- Why: the owner found the site not fluid on their PC and asked whether to rewrite it in Rust (answered
+  no: the cost is the browser's rendering, not the language).
+- Verified: 244/244 tests. Carousel step: 45 → 61 fps, p95 frame 100 ms → 17 ms; page scroll unchanged
+  (~60 fps, a few 33–50 ms frames when a shelf comes back); light mode carousel 20 → 60 fps. In the
+  browser pane: far shelves are marked, visible ones draw normally, Bibliothèque unaffected, no new
+  console errors. Not verified: the owner's real signed-in server with a large library, a 144 Hz screen
+  (headless runs at 60 Hz), phones and TV.
+- State: uncommitted; `prototype/` changes are live on the owner's server after a page reload.
+- Owner check: after a reload on the PC, the owner said « C'est plus fluide » (2026-12-12).
+- Next: commit and push when the owner asks; other pages (film page, Bibliothèque in grid view) were not
+  measured yet.
+
 ### 2026-12-12 · Claude · Remote access not answering (investigation, read-only)
 - What: the PC rebooted at 20:02 and the stack came back at 21:11 (all 15 containers Up). Caddy started
   cleanly with a valid certificate; DuckDNS points to the current public IP (« IP unchanged »);
@@ -212,6 +240,9 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   made it fixed on the router and pointed the 80/443 forwarding at it. After that the public address
   answered 200 over HTTPS from the PC (the router loops back).
 - Next: nothing; if remote access stops again after a reboot, check the router's forwarding first.
+- Later: committed `ba6f2cd`; the first push got 403 because another GitHub account had become the
+  active `gh` account; with the owner's OK, `gh auth switch --user Oxbaxer`, then pushed. If a push gets
+  403, check `gh auth status` first.
 
 ### 2026-12-10 · Claude · Security audit of the whole codebase
 - What: read-only audit in four parts: `services/requests/`; the other services (`keys`, `updater`,

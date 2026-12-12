@@ -14,7 +14,7 @@ globalThis.addEventListener = () => {};
 await import('../shelf.js');
 await import('../light-mode.js');
 
-const { visibleSlots, flickTarget } = globalThis.KinoShelf;
+const { visibleSlots, flickTarget, markOffscreen } = globalThis.KinoShelf;
 const { detectFrom } = globalThis.KinoLight;
 
 test('a looping shelf only builds the boxes around the centre, wrapping round the ends', () => {
@@ -30,6 +30,15 @@ test('a short shelf that does not loop stops at its first and last box', () => {
 
 test('a 500-title library builds a few dozen boxes, not thousands', () => {
   assert.equal(visibleSlots(750, 14, 1500, true).length, 29);
+});
+
+test('shelves far from the screen are marked so their 3D boxes stop being drawn', () => {
+  const classes = (on) => { const set = new Set(on); return { set, toggle: (c, f) => (f ? set.add(c) : set.delete(c)) }; };
+  const near = { isIntersecting: true, target: { classList: classes(['is-offscreen']) } };
+  const far = { isIntersecting: false, target: { classList: classes([]) } };
+  markOffscreen([near, far]);
+  assert.equal(near.target.classList.set.has('is-offscreen'), false);
+  assert.equal(far.target.classList.set.has('is-offscreen'), true);
 });
 
 test('light mode Auto: the Kino Android and TV apps count as limited devices', () => {

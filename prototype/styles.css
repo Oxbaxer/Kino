@@ -227,6 +227,9 @@ img.spine-art { object-fit: cover; object-position: center 30%; border-radius: 2
 .shelf-viewport:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .shelf-stage { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+/* Far from the screen (shelf.js markOffscreen): its 3D boxes are not drawn, so they cost nothing.
+   content-visibility keeps their rendering state, so they come back faster than with display: none. */
+.shelf.is-offscreen .shelf-stage { content-visibility: hidden; }
 
 .tape { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; cursor: pointer; }
 .tape .face { position: absolute; top: calc(var(--H) / -2); height: var(--H); backface-visibility: hidden; border-radius: 3px; }

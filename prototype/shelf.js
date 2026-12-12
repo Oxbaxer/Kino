@@ -71,11 +71,25 @@
     lastTime = now;
     let busy = false;
     for (const shelf of live) {
-      if (!shelf.connected()) { live.delete(shelf); continue; }
+      if (!shelf.connected()) { forget(shelf); continue; }
       if (shelf.frame(dt)) busy = true;
     }
     // Nothing moving: the loop stops, so a still shelf costs nothing while the page scrolls.
     rafId = busy ? requestAnimationFrame(tick) : 0;
+  }
+  function forget(shelf) {
+    live.delete(shelf);
+    if (offscreen) offscreen.unobserve(shelf.el);
+  }
+  // Shelves of pages already left: stop watching them (a still shelf never reaches tick()).
+  // Run after the current task: a page builds its shelves before putting them on screen.
+  let sweepTimer = 0;
+  function scheduleSweep() {
+    if (sweepTimer) return;
+    sweepTimer = setTimeout(() => {
+      sweepTimer = 0;
+      for (const shelf of live) if (!shelf.connected()) forget(shelf);
+    }, 0);
   }
   function startLoop() {
     if (rafId || !live.size) return;
@@ -84,6 +98,21 @@
   }
   // Light mode switched: run one pass so tilts and lifts settle to the new rules.
   window.addEventListener('kino-light-change', startLoop);
+
+  /**
+   * Marks shelves far from the screen with `is-offscreen` (styles.css stops drawing their boxes).
+   * Every 3D box is its own compositor layer, even off-screen: on the home page (8 shelves, ~300 boxes)
+   * they made each frame of the moving shelf cost 50–100 ms on a fast PC. Pure, tested.
+   * @param {Array<{isIntersecting: boolean, target: Element}>} entries
+   */
+  function markOffscreen(entries) {
+    for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+  }
+  // Half a screen of margin: a shelf is drawn again before it scrolls into view.
+  const OFFSCREEN_MARGIN = '50% 0px';
+  const offscreen = typeof window.IntersectionObserver === 'function'
+    ? new window.IntersectionObserver(markOffscreen, { rootMargin: OFFSCREEN_MARGIN })
+    : null;
 
   /**
    * The boxes worth building around the centre of a shelf (pure, tested): only these exist in the page,
@@ -503,8 +532,10 @@
       window.addEventListener('pointercancel', up);
     });
 
-    const shelf = { frame, connected: () => el.isConnected && viewport.isConnected };
+    const shelf = { el, frame, connected: () => el.isConnected && viewport.isConnected };
+    scheduleSweep();
     live.add(shelf);
+    if (offscreen) offscreen.observe(el);
     frame(0);
     startLoop();
     /** Glides to item i by the shortest way round. */
@@ -520,5 +551,5 @@
     return { focus: () => viewport.focus(), goTo, viewport };
   }
 
-  window.KinoShelf = { mountShelf, visibleSlots, flickTarget };
+  window.KinoShelf = { mountShelf, visibleSlots, flickTarget, markOffscreen };
 })();

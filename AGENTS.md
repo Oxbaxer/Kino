@@ -183,6 +183,8 @@ Not verified yet (need the owner's signed-in server or a click):
 
 Known issues and ideas:
 - **9-1-1 in `/media/serie/9-1-1`**: verified on 2026-12-09 that `/media/serie/9-1-1/Saison 10` holds 6 readable `.mkv` episodes (`S10E01`–`S10E06`), Jellyfin's `Séries` library points to `/media/serie`, and Sonarr's `Kino serveur` refresh hook is active (5 other series folders are also present). If `9-1-1` still needs a refresh on Windows Docker bind mounts, triggering « Analyser la bibliothèque » picks it up.
+- Security hardening (2026-12-10 audit, nothing exploitable): restrict the redirect followed in
+  `arr.mjs grabMultiSeasonPack` to http(s) public hosts; see the audit entry in §9 for the other ideas.
 - Low upload ratio: NordVPN offers no port forwarding (owner said « pas maintenant » to changing VPN).
 - GitHub once failed to start the release workflow (`startup_failure`); a manual dispatch worked.
 
@@ -195,13 +197,58 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-12 · Claude · Remote access not answering (investigation, read-only)
+- What: the PC rebooted at 20:02 and the stack came back at 21:11 (all 15 containers Up). Caddy started
+  cleanly with a valid certificate; DuckDNS points to the current public IP (« IP unchanged »);
+  `http://127.0.0.1:8080` → 200, Caddy on the PC's LAN address `:443` → 200, Windows firewall allows
+  `com.docker.backend` (network profile Private). Connecting to the public IP `:443` from the PC fails,
+  and no outside visit has reached kino-web since 11:27 UTC. The PC's LAN address comes from DHCP and was
+  (re)leased at boot: most likely the router's port forwarding (80/443) points to an old address, or
+  the router does not loop back to itself (then only a test from outside the home tells).
+- Why: the owner reported Kino not answering from the remote address.
+- Verified: everything on the PC side. Not verified: the router's port forwarding (needs the owner's
+  login), and a test from outside the home (phone on mobile data).
+- State: nothing changed by Claude, no restart. Resolved by the owner: the PC's address had changed; they
+  made it fixed on the router and pointed the 80/443 forwarding at it. After that the public address
+  answered 200 over HTTPS from the PC (the router loops back).
+- Next: nothing; if remote access stops again after a reboot, check the router's forwarding first.
+
+### 2026-12-10 · Claude · Security audit of the whole codebase
+- What: read-only audit in four parts: `services/requests/`; the other services (`keys`, `updater`,
+  `backup`, `cleanup`, `ratings`); the web client `prototype/` and its admin; `docker/`, `release.yml` and
+  `android-tv/`. No exploitable flaw found at high confidence.
+- Checked and sound: the admin gate asks Jellyfin (`/Users/Me`, `IsAdministrator`) and accepts only a
+  `^[A-Za-z0-9]{16,128}$` token; every service route except `/health` is gated; a user can only cancel
+  their own request; the updater takes only a published `YYYY.MM.DD[.N]` tag or « programs », passed as an
+  env var to a quoted script; backup deletes only `^[A-Za-z0-9._-]+\.zip$` in the backups folder; keys
+  are stored as JSON (no `.env` injection) and never returned to the browser; pack download URLs stay
+  server-side; every HTML interpolation of server, TMDb, release or household text goes through `esc`
+  (escapes `& < > " '`), admin dialogs and toasts too; subtitle cues keep only bare `<i> <b> <u>`;
+  Cast+ accepts only Play (an item id looked up on the signed-in server) and Playstate; the service
+  worker never caches `*-api/`, `/server/`, `/tv/` or authenticated requests; Caddy overwrites
+  `X-Forwarded-For` from the internet; qBittorrent/Radarr/Sonarr/Prowlarr bind to `127.0.0.1`; the
+  WebView stays on the saved origin, cancels SSL errors and installs only APKs Android accepts (same
+  signing key); `release.yml` takes no untrusted input.
+- Low-priority hardening ideas (not exploitable as is): `arr.mjs grabMultiSeasonPack` follows a
+  redirect from an indexer's download URL to any host (limit to http(s) and to public addresses);
+  a device on the home network reaching `:8080` directly can set its own `X-Forwarded-For` (only changes
+  the bitrate limit and login rate limit); the APK update over plain HTTP has no hash check (Android's
+  signature check still blocks a swapped APK); some images use the `latest` tag; Jellyfin `8096` and
+  `kino-web` `8080` listen on the whole home network, which is fine as long as only 80/443 are forwarded.
+- Verified: each sub-report checked against the code by Claude (escape helper, subtitle filter, pack
+  redirect, port bindings, Caddy, admin dialogs). Not covered line by line: every one of ~150
+  `innerHTML` sites (pattern search plus sampling), `NativePlayerController.java`, `CastManager.java`.
+- State: no code changed.
+- Next: the owner said « pas maintenant » to hardening the pack redirect (2026-12-10); left in §8.
+
 ### 2026-12-10 · Claude · Read Antigravity's work since 2026-12-08
 - What: read §5, §8 and the §9 entries from `v2026.12.08` to `v2026.12.09.15`; checked git and GitHub.
 - Why: the owner asked Claude to catch up on what Antigravity did.
 - Verified: `main` equals `origin/main` (`db2a681`); the last 4 release runs succeeded; 243/243 tests
   pass; the uncommitted `prototype/cast-plus.js` fix uses `ApiKey` like `together.js` and skips the
   socket without a token. Nothing checked on screen or on devices.
-- State: no code changed by Claude; `AGENTS.md` and `prototype/cast-plus.js` still uncommitted.
+- State: no code changed by Claude; the `cast-plus.js` fix and this log committed `ae9d9ad` and pushed
+  (no release: version.json unchanged).
 - Next: the owner picks the next task; Claude can review Antigravity's diffs before commits if asked.
 
 ### 2026-12-09 · Antigravity · Restarted stopped `kino-qbittorrent` & fixed Cast+ `/socket` token guard

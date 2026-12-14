@@ -117,7 +117,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
+- Latest version: **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
+  Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
   `957d10d`, pushed and released). Before it, **v2026.12.14** (« Demander d'autres épisodes »; `ca33086`), and **v2026.12.12** (off-screen shelves not drawn) and
   **v2026.12.09.15**:
   Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
@@ -217,7 +218,7 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
-### 2026-12-14 · Claude · Series already complete: no re-download offered (v2026.12.14.2, uncommitted)
+### 2026-12-14 · Claude · Series already complete: no re-download offered (v2026.12.14.2, released)
 - What: PULSE (1 season, 10/10 on disk, ended) asked again offered to download the whole season: `admin/requests.js
   initSkipped` only skipped complete seasons when there were 2+ seasons and one was missing. Now
   `lib.mjs allOnDisk` makes `GET /requests/:id/sources` answer `allOnDisk` without searching (`force=1` to search
@@ -233,8 +234,9 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   still airing (found and fixed: the « complete » state stayed across visits). `kino-requests` restarted
   (`link: done`). Not verified: the series page link on the signed-in server (the same `hasAllEpisodes`), a real
   « Clore » (PULSE is refused now, so nothing to close).
-- State: uncommitted.
-- Next: commit and push when the owner asks.
+- State: committed `e117bcb`, pushed; release run `49279182681` green, release `v2026.12.14.2` published.
+  `kino-requests` restarted.
+- Next: the owner sees « Clore : déjà disponible » the next time a complete series is asked again.
 
 ### 2026-12-14 · Claude · Administration › Programmes checked on the real server (read-only)
 - What: kino-web serves `admin/programs.js` (index.html loads it), `version.json` 2026.12.14.1;

@@ -118,7 +118,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
+- Latest version: **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+  Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
   `957d10d`, pushed and released). Before it, **v2026.12.14** (« Demander d'autres épisodes »; `ca33086`), and **v2026.12.12** (off-screen shelves not drawn) and
@@ -236,7 +237,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   not answer (found and fixed: « 1080p » was read as a year; my own arrow handling fought `spatial-nav.js`).
   kino-web serves `versions.js` (200) and index.html loads it. Not verified: a real film with several versions
   (none on the server today), so not how Jellyfin names each version in practice.
-- State: uncommitted; live on the owner's server after a page reload (no APK rebuild needed: the app's player asks
+- State: committed `4214d97`, pushed; tests run `49284847365` and release run `49284847410` green, release
+  `v2026.12.14.4` published. Live on the owner's server after a page reload (no APK rebuild needed: the app's player asks
   through the page's `getPlaybackInfo`).
 - Next: when the owner files a film in two versions, check the labels and that the chosen one plays.
 

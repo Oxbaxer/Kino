@@ -108,6 +108,9 @@
       position: Number.isFinite(raw.position) && raw.position > 0 ? raw.position : 0,
       addedAt: text(raw.addedAt, 40),
       doneAt: text(raw.doneAt, 40),
+      // 'app': kept by the Android app itself (downloads-app.js); '': in this browser's private storage.
+      store: raw.store === 'app' ? 'app' : '',
+      note: text(raw.note, 120),
     };
   }
 
@@ -195,8 +198,11 @@
   let active = null;        // { filmId, playSessionId } of the download under way
   let wakeLock = null;
   const live = {};          // filmId -> bytes received, between two saves
+  const liveNote = {};      // filmId -> what Android says while it waits (no network…)
 
   const PB = () => root.KinoPlayback;
+  /** The Android app's own downloads (downloads-app.js), when Kino runs inside the app. */
+  const APP = () => (root.KinoDownloadsApp?.available() ? root.KinoDownloadsApp : null);
   const owner = () => { const s = root.KinoServer?.current(); return s ? `${s.url}|${s.userId}` : ''; };
 
   function readAll() {
@@ -208,7 +214,8 @@
     const mine = readAll()[owner()];
     const records = {};
     Object.values(isObject(mine) ? mine : {}).map(cleanRecord).filter(Boolean).forEach((r) => {
-      const interrupted = r.status === 'downloading' && active?.filmId !== r.filmId;
+      // The app's downloads go on without the page (pump() follows them again); the browser's stop with it.
+      const interrupted = r.status === 'downloading' && r.store !== 'app' && active?.filmId !== r.filmId;
       records[r.filmId] = interrupted ? { ...r, status: 'failed', error: 'Le téléchargement a été interrompu (Kino fermé ou appareil en veille).' } : r;
     });
     return records;
@@ -234,12 +241,13 @@
 
   /** Every download of this user, newest first, with the bytes received so far for the one under way. */
   function list() {
-    return Object.values(readMine()).map((r) => (live[r.filmId] != null && r.status === 'downloading' ? { ...r, bytes: live[r.filmId] } : r)).sort(byNewest);
+    return Object.values(readMine()).map((r) => (live[r.filmId] != null && r.status === 'downloading'
+      ? { ...r, bytes: live[r.filmId], note: liveNote[r.filmId] || '' } : r)).sort(byNewest);
   }
 
   const get = (filmId) => readMine()[filmId] || null;
   const readyFor = (filmId) => { const r = get(filmId); return r && r.status === 'done' ? r : null; };
-  const supported = () => typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory && typeof Worker === 'function';
+  const supported = () => Boolean(APP()) || (typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory && typeof Worker === 'function');
 
   /** Calls fn on every change (a new download, progress, the end); returns the function that stops it. */
   function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -252,6 +260,7 @@
   const filesOf = (r) => [`${r.filmId}.mp4`, r.poster, ...r.subtitles.map((t) => t.file)].filter(Boolean);
 
   async function removeFiles(r) {
+    if (r.store === 'app') { root.KinoDownloadsApp?.remove(r.filmId); return; }
     const dir = await folder().catch(() => null);
     if (dir) await Promise.all(filesOf(r).map((name) => dir.removeEntry(name).catch(() => {})));
   }
@@ -328,7 +337,37 @@
     return PB().absoluteUrl(`/Videos/${id}/${encodeURIComponent(r.mediaSourceId)}/Subtitles/${t.index}/0/Stream.vtt`);
   }
 
+  /** A film fetched by Android: handed over (unless it already was), then followed until it ends. */
+  async function runInApp(r, { resume = false } = {}) {
+    active = { filmId: r.filmId, playSessionId: r.playSessionId, job: null };
+    if (!resume) patch(r.filmId, { status: 'downloading', bytes: 0, error: '', note: '' });
+    const still = () => active?.filmId === r.filmId;
+    try {
+      if (!resume) {
+        await APP().begin(r, { video: videoUrl(r), subtitle: (t) => subtitleUrl(r, t), token: root.KinoServer?.current()?.token || '' });
+      }
+      const end = await APP().watch(r.filmId, {
+        stillWanted: still,
+        onProgress: (bytes, note) => { live[r.filmId] = bytes; liveNote[r.filmId] = note; listeners.forEach((fn) => fn()); },
+      });
+      if (!end || !still()) return;
+      if (end.status !== 'done') throw new Error(end.error);
+      patch(r.filmId, { status: 'done', bytes: end.bytes, note: '', doneAt: new Date().toISOString() });
+    } catch (err) {
+      if (still()) {
+        await removeFiles(get(r.filmId) || r);
+        patch(r.filmId, { status: 'failed', note: '', error: err.message || 'Le téléchargement a échoué.' });
+      }
+    } finally {
+      delete live[r.filmId];
+      delete liveNote[r.filmId];
+      if (still()) active = null;
+      pump();
+    }
+  }
+
   async function run(r) {
+    if (r.store === 'app') { runInApp(r); return; }
     active = { filmId: r.filmId, playSessionId: r.playSessionId, job: null };
     patch(r.filmId, { status: 'downloading', bytes: 0, error: '' });
     holdScreen();
@@ -365,12 +404,17 @@
 
   function pump() {
     if (active) return;
-    const next = Object.values(readMine()).filter((r) => r.status === 'queued').sort((a, b) => -byNewest(a, b))[0];
+    const records = Object.values(readMine());
+    // A download Android went on with while Kino was closed: follow it again.
+    const going = APP() && records.find((r) => r.store === 'app' && r.status === 'downloading');
+    if (going) { runInApp(going, { resume: true }); return; }
+    const next = records.filter((r) => r.status === 'queued').sort((a, b) => -byNewest(a, b))[0];
     if (next) run(next);
   }
 
   /** Room left for Kino on this device, in bytes (null when the browser does not say). */
   async function freeSpace() {
+    if (APP()) return APP().freeBytes();
     try { const { quota, usage } = await navigator.storage.estimate(); return Math.max(0, quota - usage); } catch { return null; }
   }
 
@@ -378,7 +422,7 @@
   async function checkSpace(expected) {
     const free = await freeSpace();
     if (free != null && free < expected * 1.1) throw new Error(`Pas assez de place : il faut environ ${formatSize(expected)}, il reste ${formatSize(free)}.`);
-    navigator.storage.persist?.().catch(() => {});
+    if (!APP()) navigator.storage.persist?.().catch(() => {});
   }
 
   /**
@@ -403,7 +447,7 @@
       poster: film.poster ? `${film.id}.jpg` : '',
       mediaSourceId: info.mediaSourceId, playSessionId: `kino-dl-${Date.now().toString(36)}`,
       durationTicks: info.durationTicks, chapters: info.chapters,
-      status: 'queued', bytes: 0, expected, addedAt,
+      status: 'queued', bytes: 0, expected, addedAt, store: APP() ? 'app' : '',
     });
   }
 
@@ -473,6 +517,11 @@
     return start(film, info, { quality: r.quality, audioIndex: r.audio?.index ?? null, subtitleIndex: r.burned ? r.burned.index : r.preferredSub }, { series: r.series });
   }
 
+  /** A kept film that no longer plays: shown as failed in Téléchargements, with what to do. */
+  function markBroken(filmId, message) {
+    if (get(filmId)) patch(filmId, { status: 'failed', error: message });
+  }
+
   /** Where the viewer stopped in a downloaded film, for « Reprendre » without a connection. */
   function savePosition(filmId, seconds) {
     if (get(filmId)) patch(filmId, { position: seconds });
@@ -495,10 +544,16 @@
 
   /** filmId -> picture address of the stored posters, for the pages shown without a connection. */
   async function posterUrls(records) {
-    const dir = await folder().catch(() => null);
+    const inBrowser = records.some((r) => r.store !== 'app');
+    const dir = inBrowser ? await folder().catch(() => null) : null;
     const out = {};
-    if (!dir) return out;
     await Promise.all(records.filter((r) => r.poster && r.status === 'done').map(async (r) => {
+      if (r.store === 'app') {
+        const url = root.KinoDownloadsApp?.posterUrl(r);
+        if (url) out[r.filmId] = url;
+        return;
+      }
+      if (!dir) return;
       try {
         posterCache[r.filmId] ||= URL.createObjectURL(await (await dir.getFileHandle(r.poster)).getFile());
         out[r.filmId] = posterCache[r.filmId];
@@ -517,10 +572,13 @@
     Object.keys(posterCache).forEach((k) => { URL.revokeObjectURL(posterCache[k]); delete posterCache[k]; });
   }
 
+  // Inside the Android app, a download Android went on with while Kino was closed is followed again at start.
+  if (typeof window !== 'undefined') setTimeout(() => { if (APP()) pump(); }, 0);
+
   root.KinoDownloads = {
     QUALITIES, DEFAULT_QUALITY, estimateBytes, formatSize, streamParams, cleanRecord, snapshot, offlineLibrary,
     episodeMeta, grouped, wantedTracks, matchTracks, capQuality,
-    supported, list, get, readyFor, onChange, start, startAll, remove, retry, savePosition, openLocal, freeSpace, loadOfflineLibrary,
+    supported, list, get, readyFor, onChange, start, startAll, remove, retry, savePosition, markBroken, inApp: () => Boolean(APP()), openLocal, freeSpace, loadOfflineLibrary,
     posterUrls, clearPosterCache,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

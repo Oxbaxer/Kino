@@ -391,8 +391,11 @@ n'y a pas d'Internet.
    **Télécharger la saison** prend toute la saison d'un coup.
 2. Choisissez la **qualité** (la taille s'affiche à côté de chacune), la **langue** et les **sous-titres**, puis
    **Télécharger**.
-3. **Gardez Kino ouvert** jusqu'à la fin : le serveur prépare le film pendant qu'il arrive, et l'écran reste allumé
-   tout seul. Sur un téléphone, changer d'application arrête le téléchargement (il faudra le relancer).
+3. **Dans l'application Android**, le téléphone s'en charge tout seul : le téléchargement continue écran éteint ou
+   Kino fermé, et vous le suivez dans les notifications. Le film se regarde ensuite dans le lecteur de
+   l'application. **Dans un navigateur**, gardez Kino ouvert jusqu'à la fin : le serveur prépare le film pendant
+   qu'il arrive, et l'écran reste allumé tout seul ; sur un téléphone, changer d'application arrête le
+   téléchargement (il faudra le relancer).
 4. Vos films gardés sont dans le menu **Téléchargements** (la flèche vers le bas, en haut à droite). Sans
    connexion, Kino s'ouvre directement dessus.
 
@@ -401,6 +404,8 @@ n'y a pas d'Internet.
 > [Accès depuis l'extérieur](#accès-depuis-lextérieur-famille-et-amis)). Avec l'adresse de la maison
 > (`http://192.168…:8080`), le bouton **Télécharger** n'apparaît pas. Le plus simple : installez Kino comme une
 > application depuis l'adresse `https://…` (même partie du guide), puis téléchargez depuis l'application.
+> Dans l'application Android, le bouton est toujours là ; mais pour ouvrir Kino **sans aucune connexion**, réglez
+> aussi l'application sur l'adresse `https://…`.
 
 Un film téléchargé ne peut pas être envoyé sur une télé (Chromecast, Apple TV) : il est lu par l'appareil lui-même.
 

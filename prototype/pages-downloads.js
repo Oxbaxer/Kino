@@ -98,8 +98,10 @@
       <p class="jr-dialog-film display">${esc(what.heading)}</p>
       ${qualityHTML({ runtime: what.minutes }, what.info)}
       ${tracksHTML(what.info)}${sameTracks}
-      <p class="dl-hint">${free != null ? `Il reste ${esc(D.formatSize(free))} sur cet appareil. ` : ''}Le serveur prépare ${what.count > 1 ? 'chaque épisode' : 'la vidéo'} pendant qu’${what.count > 1 ? 'il' : 'elle'} arrive :
-        garde Kino ouvert jusqu’à la fin (l’écran reste allumé tout seul).</p>
+      <p class="dl-hint">${free != null ? `Il reste ${esc(D.formatSize(free))} sur cet appareil. ` : ''}${D.inApp()
+        ? 'Le téléphone s’en charge tout seul, même écran éteint ou Kino fermé : suis-le dans les notifications.'
+        : `Le serveur prépare ${what.count > 1 ? 'chaque épisode' : 'la vidéo'} pendant qu’${what.count > 1 ? 'il' : 'elle'} arrive :
+        garde Kino ouvert jusqu’à la fin (l’écran reste allumé tout seul).`}</p>
       <p class="jr-error" role="alert" hidden></p>
       <div class="dlg-actions"><button class="btn" type="button" data-cancel>Annuler</button>
         <button class="btn btn-primary" type="submit">${ICONS.download} Télécharger${what.count > 1 ? ` ${what.count} épisodes` : ''}</button></div>
@@ -219,6 +221,7 @@
     const p = percent(r);
     return `<div class="dl-progress" role="progressbar" aria-label="Téléchargement de ${esc(fullName(r))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${p} %, ${esc(D.formatSize(r.bytes))} sur environ ${esc(D.formatSize(r.expected))}">
         <span style="width:${p}%"></span></div>
+      ${r.note ? `<span class="meta" role="status">${esc(r.note)}</span>` : ''}
       <span class="meta">${r.bytes ? `${esc(D.formatSize(r.bytes))} sur environ ${esc(D.formatSize(r.expected))}` : `Le serveur prépare ${r.series ? 'l’épisode' : 'le film'}…`}</span>`;
   }
 
@@ -281,7 +284,7 @@
         <p class="muted">Sur la fiche d’un film, appuie sur « Télécharger » ; sur celle d’une série, télécharge un épisode ou toute une saison. Ils resteront sur cet appareil pour le train ou l’avion.</p></div>`;
     }
     const busy = records.some((r) => r.status === 'downloading' || r.status === 'queued');
-    return `${busy ? '<p class="dl-note" role="note">Garde Kino ouvert pendant le téléchargement : sur un téléphone, il s’arrête si tu changes d’application.</p>' : ''}
+    return `${busy && !D.inApp() ? '<p class="dl-note" role="note">Garde Kino ouvert pendant le téléchargement : sur un téléphone, il s’arrête si tu changes d’application.</p>' : ''}
       <ol class="dl-list">${D.grouped(records).map((g) => (g.type === 'film' ? rowHTML(g.record) : seriesHTML(g))).join('')}</ol>`;
   }
 

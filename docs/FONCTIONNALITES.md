@@ -44,7 +44,8 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   Kino TV en qualité originale (4K, HDR, MKV) avec télécommande depuis le téléphone, ou en **Cast classique** vers
   n'importe quel Chromecast du réseau Wi-Fi.
 - **Télécharger pour plus tard** : garder un film sur le téléphone ou l'ordinateur pour le regarder sans connexion
-  (dans le train, en avion).
+  (dans le train, en avion). Dans l'application Android, le téléphone télécharge tout seul, même écran éteint, et le
+  film se regarde dans le lecteur de l'application.
 - **Partout** : à la maison et, si le propriétaire l'a activé, depuis l'extérieur, avec une adresse sécurisée
   (HTTPS).
 

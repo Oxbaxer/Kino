@@ -1318,8 +1318,10 @@
 
   function canUseNativePlayer(film, group) {
     if (group || !window.KinoNative?.isNativePlayerAvailable?.()) return false;
-    if (window.KinoDownloads?.readyFor(film.id)) return false;
-    if (CAST?.state() === 'connected') return false;
+    // A film kept by this browser plays in the page; one kept by the app plays in the app's player.
+    const kept = window.KinoDownloads?.readyFor(film.id);
+    if (kept && kept.store !== 'app') return false;
+    if (!kept && CAST?.state() === 'connected') return false;
     return true;
   }
 
@@ -1331,6 +1333,7 @@
     const stopped = PB.reportStopped(st.info, posTicks).catch(noop);
     if (st.info.mode === 'transcode' && st.info.playSessionId) PB.stopTranscode(st.info.playSessionId).catch(noop);
     const fakeCtx = { film: st.film, info: st.info, video: { duration: durationSeconds }, played: st.started, opener: st.opener };
+    if (st.local) window.KinoDownloads.savePosition(st.film.id, ended ? 0 : posSeconds);
     const resume = saveProgress(fakeCtx, posSeconds, ended);
     addToJournal(fakeCtx, posSeconds, ended);
     syncSeries(st.film, stopped);
@@ -1346,8 +1349,10 @@
     const memory = prefs.films[key] || {};
     const askedAudio = audioOverride !== undefined ? audioOverride : memory.a;
     const askedSub = subOverride !== undefined ? subOverride : (memory.r ?? memory.s ?? -1);
+    const kept = window.KinoDownloads?.readyFor(film.id);
+    const local = kept?.store === 'app' ? kept : null;
     try {
-      let info = await PB.getPlaybackInfo(film.id, {
+      let info = local ? window.KinoDownloadsApp.localInfo(local, window.KinoDownloadsApp.fileUrl(film.id)) : await PB.getPlaybackInfo(film.id, {
         startTicks: PB.secondsToTicks(at), audioIndex: askedAudio ?? undefined, subtitleIndex: askedSub,
         maxBitrate: T.maxBitrate(quality), profile,
       });
@@ -1360,7 +1365,7 @@
       // When Jellyfin remuxes/transcodes, re-request once if the wanted French audio track differs from default.
       const defaultAudio = (info.audioTracks.find((t) => t.isDefault) || info.audioTracks[0])?.index ?? null;
       const requestedAudio = askedAudio ?? defaultAudio;
-      if (info.mode === 'transcode' && audio && audio.index !== requestedAudio) {
+      if (!local && info.mode === 'transcode' && audio && audio.index !== requestedAudio) {
         if (info.playSessionId) PB.stopTranscode(info.playSessionId).catch(noop);
         info = await PB.getPlaybackInfo(film.id, {
           startTicks: PB.secondsToTicks(at), audioIndex: audio.index, subtitleIndex: sub ? sub.index : -1,
@@ -1368,14 +1373,14 @@
         });
       }
       const session = window.KinoServer?.current?.();
-      const qualityMenu = T.nativeQualities(info.sourceWidth, PB.allowedWidth?.() || 0, quality);
+      const qualityMenu = local ? { items: [], selectedMbit: 0, selectedShort: '' } : T.nativeQualities(info.sourceWidth, PB.allowedWidth?.() || 0, quality);
       const director = S.dirById?.[film.dir]?.name || '';
       const eyebrow = T.nativeEyebrow(film);
       const byline = film.episode
         ? (film.year ? String(film.year) : '')
         : (director ? `Un film de ${director}` : '');
       const theme = T.nativeTheme(document.documentElement?.dataset?.kinoTheme);
-      nativeState = { film, info, next, prev, opener, profile, started: false, startAt: at, audioIndex: audio?.index ?? -1, subIndex: sub?.index ?? -1, quality };
+      nativeState = { film, info, next, prev, opener, profile: local ? 'local' : profile, local: Boolean(local), started: false, startAt: at, audioIndex: audio?.index ?? -1, subIndex: sub?.index ?? -1, quality };
       const payload = {
         url: info.url,
         mimeType: info.mimeType || '',
@@ -1404,7 +1409,7 @@
         selectedQualityShort: qualityMenu.selectedShort,
         hasNext: Boolean(next),
         hasPrev: Boolean(prev),
-        headers: session?.token ? { Authorization: PB.authHeader(session.token) } : {},
+        headers: session?.token && !local ? { Authorization: PB.authHeader(session.token) } : {},
         subtitles: info.subtitleTracks.filter((t) => t.isExternal && t.vttUrl).map((t) => ({
           index: t.index, label: V.subtitleName(t), lang: t.lang || '', url: t.vttUrl, selected: sub?.index === t.index,
         })),
@@ -1426,6 +1431,12 @@
       PB.reportStart(nativeState.info, posTicks).catch(noop);
     } else if (ev.type === 'progress' || ev.type === 'pause' || ev.type === 'playing') {
       PB.reportProgress(nativeState.info, { positionTicks: posTicks, isPaused: Boolean(ev.paused) }).catch(noop);
+    } else if (nativeState.local && (ev.type === 'no-audio' || ev.type === 'error')) {
+      // The file kept on the phone does not play: say so where it is listed, rather than asking the server.
+      const { film } = nativeState;
+      finishNativeSession(posSec, durSec, { stay: true });
+      window.KinoDownloads.markBroken(film.id, 'Ce film gardé sur le téléphone ne se lit pas : supprime-le, puis télécharge-le de nouveau.');
+      S.go('#/downloads');
     } else if (ev.type === 'no-audio') {
       const { film, next, prev, profile, startAt, audioIndex, subIndex, quality } = nativeState;
       const retryAt = posSec || startAt;
@@ -1601,7 +1612,8 @@
     p.next = next;
     p.prev = prev;
     // Kept on this device: played from the file (also without a connection), at the quality downloaded.
-    p.local = window.KinoDownloads?.readyFor(film.id) || null;
+    // (A film kept by the Android app is read by the app's player only: here, inside « Regarder ensemble », it streams.)
+    p.local = [window.KinoDownloads?.readyFor(film.id)].find((r) => r && r.store !== 'app') || null;
     p.overlayClose = () => close({ external: true });
     S.state.overlay = { type: 'player', opener: p.opener, close: p.overlayClose, ownsKeys: true };
     document.body.appendChild(root);

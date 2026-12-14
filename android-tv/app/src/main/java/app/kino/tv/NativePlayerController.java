@@ -24,6 +24,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -258,7 +259,8 @@ final class NativePlayerController {
                 .build();
 
         player = new ExoPlayer.Builder(activity)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(httpFactory))
+                // DefaultDataSource reads the server (http) and the films kept on the phone (file://).
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(activity, httpFactory)))
                 .setLoadControl(loadControl)
                 .setSeekBackIncrementMs(SEEK_STEP_MS)
                 .setSeekForwardIncrementMs(SEEK_STEP_MS)

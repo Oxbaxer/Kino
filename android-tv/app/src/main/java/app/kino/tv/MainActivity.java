@@ -72,6 +72,7 @@ public class MainActivity extends AppCompatActivity {
     private NativePlayerController nativePlayer;
     private CastManager castManager;
     private UpdateManager updater;
+    private NativeDownloads downloads;
     private JSONObject deviceCaps;
     private Insets currentInsets = Insets.NONE;
     private boolean tvMode;
@@ -98,6 +99,7 @@ public class MainActivity extends AppCompatActivity {
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         updater = new UpdateManager(this);
+        downloads = new NativeDownloads(this);
         castManager = new CastManager(this, tvMode);
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(getColor(R.color.velvet));
@@ -412,6 +414,38 @@ public class MainActivity extends AppCompatActivity {
                 showSetup(null, prefs.getString(KEY_URL, null));
             });
         }
+
+        // ---------- Films kept on the phone (NativeDownloads, prototype/downloads-app.js) ----------
+
+        /** Phones and tablets only: a TV stays at home, next to the server. */
+        @JavascriptInterface
+        public boolean downloadsAvailable() { return !tvMode && downloads != null && downloads.available(); }
+
+        @JavascriptInterface
+        public String downloadStart(String id, String url, String token, String title) {
+            return downloads == null ? "Indisponible sur cet appareil." : downloads.start(id, url, token, title);
+        }
+
+        @JavascriptInterface
+        public boolean downloadSaveText(String id, String name, String text) { return downloads != null && downloads.saveText(id, name, text); }
+
+        @JavascriptInterface
+        public boolean downloadSaveBase64(String id, String name, String base64) { return downloads != null && downloads.saveBase64(id, name, base64); }
+
+        @JavascriptInterface
+        public String downloadState(String id) { return downloads == null ? "{\"state\":\"none\"}" : downloads.state(id); }
+
+        @JavascriptInterface
+        public void downloadRemove(String id) { if (downloads != null) downloads.remove(id); }
+
+        @JavascriptInterface
+        public double downloadFreeBytes() { return downloads == null ? -1 : downloads.freeBytes(); }
+
+        @JavascriptInterface
+        public String downloadFileUrl(String id, String name) { return downloads == null ? "" : downloads.fileUrl(id, name); }
+
+        @JavascriptInterface
+        public String downloadDataUrl(String id, String name) { return downloads == null ? "" : downloads.dataUrl(id, name); }
 
         @JavascriptInterface
         public boolean isClassicCastAvailable() {

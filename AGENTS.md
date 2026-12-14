@@ -68,7 +68,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (301 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (308 tests as of 2026-12-14); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -118,7 +118,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.6** (offline downloads in the Android app). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -224,6 +224,27 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Offline downloads in the Android app (v2026.12.14.6)
+- What: new `android-tv/.../NativeDownloads.java` (Android `DownloadManager`, files in `getExternalFilesDir("kino-downloads")/<id>/`,
+  token in an `Authorization` header, ids and names checked, poster at most 3 MB) and `KinoNative.download*` bridge methods in
+  `MainActivity` (phones and tablets only, not TV). `NativePlayerController` reads `file://` through `DefaultDataSource`. New
+  `prototype/downloads-app.js` (`KinoDownloadsApp`: state mapping in French, address without token, local playback info).
+  `downloads.js`: records get `store: 'app'` inside the app; poster and subtitles fetched by the page and handed over, the film
+  followed every 2 s; a download still running after Kino was closed is followed again, not marked as interrupted; remove,
+  free space and posters go through the app. `player.js`: a film kept by the app plays in ExoPlayer from its files (no
+  quality menu, no server reports needed); if the file does not play, Téléchargements says to download it again. Page:
+  « Garde Kino ouvert » no longer shown in the app, waiting note (« En attente du réseau… ») shown. Tests
+  `downloads-app.test.mjs`, `downloads-app-flow.test.mjs`. Docs: README, FONCTIONNALITES, TECHNICAL, ROADMAP, android-tv/README.
+- Why: roadmap « Later »; the owner: « Oui, on y va », then chose « Android télécharge ».
+- Verified: 308/308 tests; APK built with no error (code 6121406), served by kino-web (`/tv/version.json`, APK 200,
+  `downloads-app.js` 200 and loaded by index.html); in a separate tab with a fake app: progress, waiting note, no « garde
+  Kino ouvert ». Not verified: a real download on a phone (DownloadManager with the server's transcode, screen off),
+  ExoPlayer reading `file://` and the .vtt subtitles, opening Kino with no connection at all (needs the https address,
+  service worker). Known limit: the transcode has no length, so a download cut by the network fails and must be retried.
+- Owner check (2026-12-14): the owner updated the app on the phone and tried it: « Ça marche ».
+- State: committed and pushed (see below); APK live on `/tv/`, page live after a reload.
+- Next: nothing.
 
 ### 2026-12-14 · Claude · Architecture decisions brought up to date (docs only)
 - What: `docs/DECISIONS.md` said the server was the Kino-Server fork; the stack runs the official Jellyfin image. 001

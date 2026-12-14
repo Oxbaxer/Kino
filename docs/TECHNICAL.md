@@ -85,7 +85,7 @@ package manager; any static server can host it.
 | Server access | `jellyfin.js` (sign-in, library, item mapping), `playback.js` (PlaybackInfo, device profiles, reports) |
 | Pages | `pages*.js`: home and shelves (`shelf.js`, a 3D shelf of spines), library, film, series, person, sagas, map of links, « Ce soir », journal, requests, downloads |
 | Player | `player.js` (controller), `player-view.js` (markup), `player-input.js` (keyboard, remote, touch), `player-tracks.js` (audio, subtitles, quality), `player-cast.js` and `player-mini.js` (Google Cast), `together.js` (SyncPlay) |
-| Offline | `downloads.js`, `download-worker.js` (writes to the Origin Private File System), `sw.js` (service worker), `offline.html` |
+| Offline | `downloads.js`, `download-worker.js` (writes to the Origin Private File System), `downloads-app.js` (inside the Android app: Android's download service, `NativeDownloads.java`), `sw.js` (service worker), `offline.html` |
 | TV | `spatial-nav.js` (D-pad focus), `light-mode.js` (lighter rendering), `screensaver.js` |
 | Admin | `admin/*.js`: one file per section, registered with `KinoAdmin.register({ id, group, label, order, render })`, built with the UI kit in `admin/admin-ui.js` ([admin-contract.md](design/admin-contract.md)) |
 | Owner switches | `features.js`: features on or off for everyone, and server-wide options |
@@ -127,7 +127,7 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
 | Requests, request settings, categories | JSON files in volume `kino-requests` |
 | Automatic backup schedule | Volume `kino-backup`; the backups themselves are the server's own (`/config/data/backups`) |
 | Device-only preferences | `localStorage` (player choices, theme, light mode, screensaver, offline list) |
-| Films kept offline | The browser's Origin Private File System, folder `kino-downloads` |
+| Films kept offline | The browser's Origin Private File System, folder `kino-downloads`; in the Android app, the app's own folder `kino-downloads/<id>/` |
 
 ## 6. Security model
 

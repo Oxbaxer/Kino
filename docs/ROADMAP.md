@@ -19,7 +19,6 @@ Not done yet, most useful first.
 ## Later
 
 - LG webOS and Samsung Tizen TVs, Apple platforms (iPhone, iPad, Apple TV).
-- Offline downloads on the Android app (the web client already has them).
 
 ## Done
 
@@ -63,3 +62,5 @@ Not done yet, most useful first.
 
 - [x] One app for phones, tablets and Android TV / Google TV, with a native ExoPlayer player in Kino's style,
       Cast+ receiver and one-click self-update.
+- [x] Offline downloads in the Android app: Android's download service fetches the film (screen off, app closed),
+      the app's player reads it.

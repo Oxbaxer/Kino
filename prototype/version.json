@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.14.5",
+  "version": "2026.12.14.6",
   "history": [
+    {
+      "version": "2026.12.14.6",
+      "items": [
+        "Films hors connexion dans l’appli Android : « Télécharger » confie le film au téléphone. Il continue écran éteint ou Kino fermé, tu le suis dans les notifications, et le film se regarde ensuite dans le lecteur de l’appli, sans connexion. Mets l’appli à jour pour en profiter."
+      ]
+    },
     {
       "version": "2026.12.14.5",
       "items": [

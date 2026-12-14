@@ -220,15 +220,17 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
-### 2026-12-14 · Claude · Tests on every change in GitHub Actions (uncommitted)
+### 2026-12-14 · Claude · Tests on every change in GitHub Actions (committed)
 - What: new `.github/workflows/tests.yml`: on every push to `main`, every pull request and by hand, Node 24 on
   Ubuntu runs `node --test prototype/tests/ services/` (no dependency, read-only token, 10 min limit, an older run
   of the same branch cancelled). ROADMAP, TECHNICAL and §3/§6 updated.
 - Why: first item of the roadmap; the owner chose « Les tests GitHub ».
 - Verified: 270/270 locally, also with `TZ=UTC LANG=C` and `TZ=America/Los_Angeles` (as on GitHub's machines).
-  Not verified: the run on GitHub itself (only after a push).
-- State: uncommitted.
-- Next: commit and push when the owner asks, then check the first run is green.
+  First run on GitHub (`49280852847`) failed: Node 24 does not look inside a folder given to `--test` (Node 26
+  on the owner's PC does), so 0 test ran. Fixed with patterns `"prototype/tests/**/*.test.mjs" "services/**/*.test.mjs"`
+  (270/270 locally).
+- State: committed `59d7628` and the fix, pushed.
+- Next: nothing; a red cross on GitHub means a test broke.
 
 ### 2026-12-14 · Claude · Roadmap brought up to date (committed)
 - What: `docs/ROADMAP.md` rewritten: « Next » (tests in GitHub Actions, Blu-ray playback ISO/BDMV/DV/lossless

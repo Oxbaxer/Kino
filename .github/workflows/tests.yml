@@ -26,5 +26,6 @@ jobs:
         with:
           node-version: 24   # the version of the services' image (docker/)
 
+      # Patterns, not folders: Node 24 does not look inside a folder given to --test (Node 26 does).
       - name: Run the tests
-        run: node --test prototype/tests/ services/
+        run: node --test "prototype/tests/**/*.test.mjs" "services/**/*.test.mjs"

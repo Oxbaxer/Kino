@@ -118,7 +118,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
+- Latest version: **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
+  Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
   `957d10d`, pushed and released). Before it, **v2026.12.14** (« Demander d'autres épisodes »; `ca33086`), and **v2026.12.12** (off-screen shelves not drawn) and
   **v2026.12.09.15**:
@@ -231,7 +232,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   and plans to rip their discs with MakeMKV; « Oui, vas-y ».
 - Verified: 274/274 tests; APK built with no error or warning, served by kino-web (`/tv/version.json` 6121403, APK
   200). Not verified: on the owner's box and TV (what it reports, Atmos really arriving at the TV).
-- State: uncommitted; the APK is live on `/tv/` (the app offers the update); `playback.js` live on reload.
+- State: committed `f2c475b`, pushed; tests run `49283123178` and release run `49283123204` green, release
+  `v2026.12.14.3` published. The APK is live on `/tv/` (the app offers the update); `playback.js` live on reload.
 - Next: the owner updates the app on the box and plays one of the 13 Atmos titles; step 2 (rip guide, Dolby Vision
   profile 7, editions) once a first disc is ripped.
 

@@ -17,6 +17,7 @@
     pull: 'Téléchargement des nouveaux programmes (quelques minutes la première fois)…',
     start: 'Démarrage de la nouvelle version…',
     restart: 'Redémarrage des services de Kino…',
+    save: 'Les versions actuelles des programmes sont mises de côté…',
   };
   const REASONS = {
     modified: 'Des fichiers de Kino ont été modifiés sur cet ordinateur : la mise à jour ne les écrase pas. Enregistre ou annule ces changements avec git, puis réessaie.',
@@ -27,6 +28,7 @@
     pull: 'La nouvelle version est en place, mais ses programmes n’ont pas pu être téléchargés (connexion coupée ?). Relance la mise à jour pour finir.',
     start: 'La nouvelle version n’a pas pu démarrer. Regarde État du serveur, puis réessaie.',
     restart: 'Un service de Kino n’a pas redémarré. Regarde État du serveur.',
+    save: 'Les versions actuelles des programmes n’ont pas pu être mises de côté (disque plein ?). Rien n’a changé.',
     prepare: 'La mise à jour n’a pas pu commencer (Docker ne répond pas ?). Réessaie dans un instant.',
     unknown: 'La mise à jour s’est arrêtée avant la fin. Réessaie ; si ça recommence, suis les étapes à la main plus bas.',
   };
@@ -86,16 +88,18 @@
     let body;
     let footer = '';
     if (run.state === 'running') {
+      const one = /^program:/.test(run.target || '');
       const target = run.target === 'programs' ? '<p><strong>Mise à jour des programmes</strong></p>'
+        : one ? '<p><strong>Un programme est en cours de mise à jour</strong> : suis-le dans <a href="#/admin/programs">Programmes</a>.</p>'
         : run.target && run.target !== 'latest' ? `<p><strong>Installation de la version ${ui.esc(run.target)}</strong></p>` : '';
-      body = `${target}<p role="status" class="adm-update-progress">${ui.esc(STEPS[run.step] || 'Mise à jour en cours…')}</p>
+      body = one ? target : `${target}<p role="status" class="adm-update-progress">${ui.esc(STEPS[run.step] || 'Mise à jour en cours…')}</p>
         <p class="adm-hint">Kino sera indisponible quelques minutes pendant qu’il redémarre. Tu peux laisser cette page ouverte : elle suit la mise à jour.</p>`;
-    } else if (run.state === 'failed') {
+    } else if (run.state === 'failed' && !/^program:/.test(run.target || '')) {
       const reason = run.target === 'programs' && run.reason === 'pull' ? PROGRAMS_PULL : REASONS[run.reason] || REASONS.unknown;
       body = `<p class="form-error" role="alert">${ui.esc(reason)}</p>`;
       footer = ui.button({ label: 'Réessayer', action: 'update-run', variant: 'primary' });
     } else {
-      const last = run.state === 'done' && run.finishedAt ? `<p class="adm-hint">Dernière mise à jour : ${ui.esc(when(run.finishedAt))}.</p>` : '';
+      const last = run.state === 'done' && run.finishedAt && !/^program:/.test(run.target || '') ? `<p class="adm-hint">Dernière mise à jour : ${ui.esc(when(run.finishedAt))}.</p>` : '';
       body = s.kind === 'current'
         ? `<p>Rien à installer pour l’instant.</p>${last}`
         : `<p>Un clic suffit : Kino télécharge la nouvelle version et redémarre. Tes comptes, tes films vus, tes réglages et tes clés sont conservés.</p>${last}`;
@@ -110,7 +114,7 @@
     return ui.card({
       title: 'Programmes installés avec Kino',
       body: `<p>qBittorrent, Prowlarr, Radarr, Sonarr, le VPN, Caddy… sont mis à jour avec Kino. Si Kino n’a pas changé depuis longtemps, tu peux aller chercher leurs dernières versions maintenant.</p>
-        <p class="adm-hint">Le serveur Kino garde sa version : il ne change qu’avec une nouvelle version de Kino.</p>`,
+        <p class="adm-hint">Le serveur Kino garde sa version : il ne change qu’avec une nouvelle version de Kino. Avant de changer, chaque programme est gardé de côté : la page <a href="#/admin/programs">Programmes</a> montre leurs versions, les met à jour un par un et permet de revenir en arrière.</p>`,
       footer: ui.button({ label: 'Mettre à jour les programmes', action: 'update-programs' }),
     });
   }

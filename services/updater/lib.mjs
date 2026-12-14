@@ -6,7 +6,10 @@ export const REPO = "https://github.com/Oxbaxer/Kino";
 export const RUN_NAME = "kino-update-run";
 // Kino's own services, whose code comes from the Kino folder: restarted so they run the new code.
 export const CODE_SERVICES = ["kino-web", "kino-ratings", "kino-keys", "kino-backup", "kino-cleanup", "kino-requests", "kino-updater"];
-const REASONS = new Set(["modified", "network", "archive", "copy", "git", "pull", "start", "restart"]);
+import { KEEP, KEEP_FUNCTIONS, jobEnv, stampOf } from "./programs.mjs";
+
+const REASONS = new Set(["modified", "network", "archive", "copy", "git", "pull", "save", "rollback", "missing", "start", "restart"]);
+const PROGRAM_TARGET = /^program:[a-z]+:(?:update|rollback)$/;
 export const PROGRAMS = "programs";
 export const VERSION = /^\d{4}\.\d{2}\.\d{2}(?:\.\d{1,3})?$/;
 
@@ -105,6 +108,7 @@ export function updateScript() {
   return `set -u
 step() { echo "KINO_STEP $1"; }
 fail() { echo "KINO_FAIL $1"; exit 1; }
+${KEEP_FUNCTIONS}
 cd "$KINO_DIR" || fail copy
 # « none »: the programs only (newer images), Kino's own files stay as they are.
 if [ "$KINO_REF" = "none" ]; then
@@ -152,6 +156,15 @@ fi
 cd docker || fail copy
 step pull
 docker compose pull -q --ignore-buildable || fail pull
+# Each program whose image changed is kept as it was (image and data) before it starts again.
+step save
+printf '%s\\n' "$KINO_PROGRAMS" > /tmp/kino-programs
+while read -r key old ref list data; do
+  [ -n "$key" ] || continue
+  new=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null < /dev/null) || continue
+  [ "$new" = "$old" ] && continue
+  keep_program "$key" "$old" "$(echo "$list" | tr ',' ' ')" "$data" < /dev/null || fail save
+done < /tmp/kino-programs
 step start
 docker compose up -d --quiet-pull || fail start
 step restart
@@ -159,17 +172,22 @@ all=$(docker compose config --services) || fail restart
 services=$(echo "$all" | grep -E '^(${restartable})$' | tr '\\n' ' ')
 [ -n "$services" ] || fail restart
 docker compose restart $services || fail restart
+while read -r key rest; do [ -n "$key" ] && forget_old "$key" < /dev/null; done < /tmp/kino-programs
 echo "KINO_DONE"
 `;
 }
 
-/** The container that runs the update (Docker Engine API body). */
-export function runSpec(plan, image, version = null) {
+/**
+ * The container that runs the update (Docker Engine API body).
+ * @param {object[]} programs the programs installed (programs.mjs programsOf), kept when their image changes
+ */
+export function runSpec(plan, image, version = null, programs = [], now = new Date()) {
   return {
     Image: image,
     Cmd: ["sh", "-c", updateScript()],
     WorkingDir: plan.root,
-    Env: [`KINO_DIR=${plan.root}`, `KINO_REPO=${REPO}`, `KINO_REF=${refOf(version)}`, `COMPOSE_PROJECT_NAME=${plan.project}`, `COMPOSE_FILE=${plan.files.join(":")}`],
+    Env: [`KINO_DIR=${plan.root}`, `KINO_REPO=${REPO}`, `KINO_REF=${refOf(version)}`, `COMPOSE_PROJECT_NAME=${plan.project}`, `COMPOSE_FILE=${plan.files.join(":")}`,
+      `KINO_PROGRAMS=${jobEnv(programs)}`, `KINO_STAMP=${stampOf(now)}`, `KINO_KEEP=${KEEP}`, `KINO_RUN_IMAGE=${image}`],
     Labels: { "kino.update": "1", "kino.version": version || "latest" },
     HostConfig: { Binds: ["/var/run/docker.sock:/var/run/docker.sock", `${plan.root}:${plan.root}`] },
   };
@@ -202,12 +220,14 @@ export function runView(inspect, logs) {
   const steps = lines.map((l) => /^KINO_STEP (\w+)$/.exec(l.trim())?.[1]).filter(Boolean);
   const failed = lines.map((l) => /^KINO_FAIL (\w+)$/.exec(l.trim())?.[1]).filter(Boolean).pop();
   const done = lines.some((l) => l.trim() === "KINO_DONE");
+  const same = lines.some((l) => l.trim() === "KINO_SAME");
   const s = inspect.State || {};
   const date = (d) => (d && !String(d).startsWith("0001") ? d : null);
   const target = inspect.Config?.Labels?.["kino.version"];
   const base = {
     step: steps.pop() || null, startedAt: date(s.StartedAt), finishedAt: s.Running ? null : date(s.FinishedAt),
-    target: VERSION.test(target || "") || target === PROGRAMS ? target : "latest",
+    target: VERSION.test(target || "") || target === PROGRAMS || PROGRAM_TARGET.test(target || "") ? target : "latest",
+    same,
   };
   if (s.Running) return { state: "running", reason: null, ...base };
   if (done && s.ExitCode === 0) return { state: "done", reason: null, ...base };

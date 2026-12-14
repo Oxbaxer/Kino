@@ -478,6 +478,11 @@ dernière version à chaque mise à jour de Kino. Si Kino n'a pas changé depuis
 programmes** (même page) va les chercher sans toucher à Kino. Le serveur Kino, lui, ne change de version
 qu'avec Kino.
 
+**Un programme à la fois** : **Administration › Programmes** montre la version de chacun, indique s'il en existe
+une plus récente et son numéro (Kino vérifie toutes les 12 heures, sans rien télécharger) et le met à jour seul.
+Avant chaque changement, Kino garde de côté la version d'avant et ses réglages (les 3 dernières) : si un programme
+pose problème après une mise à jour, **Revenir à celle-ci** le remet comme avant.
+
 **Revenir en arrière** : si une nouvelle version vous pose problème, **Revenir à une version précédente** (même
 page) réinstalle une version publiée plus tôt, de la même façon. **Mettre à jour maintenant** ramène ensuite à la
 dernière. Faites une sauvegarde avant.

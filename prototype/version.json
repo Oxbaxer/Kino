@@ -1,6 +1,13 @@
 {
-  "version": "2026.12.14",
+  "version": "2026.12.14.1",
   "history": [
+    {
+      "version": "2026.12.14.1",
+      "items": [
+        "Administration › Programmes : la version de chaque programme installé avec Kino (Jellyfin, Radarr, Sonarr, qBittorrent, le VPN…), s'il en existe une plus récente et son numéro (vérifié toutes les 12 heures), un bouton pour mettre à jour un seul programme, et le retour en arrière si une mise à jour pose problème.",
+        "Avant chaque mise à jour d'un programme, Kino garde de côté sa version d'avant et ses réglages (les 3 dernières)."
+      ]
+    },
     {
       "version": "2026.12.14",
       "items": [

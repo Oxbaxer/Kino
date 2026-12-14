@@ -67,7 +67,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (243 tests as of 2026-12-09). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (267 tests as of 2026-12-14). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -116,8 +116,9 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.12** (off-screen shelves not drawn; `6cd1c1c`, pushed and released).
-  Before it, **v2026.12.09.15**:
+- Latest version: **v2026.12.14** (« Demander d'autres épisodes » link on series pages; `ca33086`,
+  pushed and released). Before it, **v2026.12.12** (off-screen shelves not drawn) and
+  **v2026.12.09.15**:
   Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
@@ -138,7 +139,7 @@ As of **2026-12-09**:
 | Player | `prototype/player*.js`, `playback.js` | Device profile, quality menu, max quality (`playMaxQuality`) |
 | Services | `services/<name>/server.mjs` + `lib.mjs` + tests | Envelope `{ ok, data }` / `{ ok:false, error }`; admin gate `services/keys/auth.mjs createAdminGate` (`X-Kino-Token`) |
 | Requests | `services/requests/` | TMDb search, approval, Radarr/Sonarr (`arr.mjs`), downloads page (`downloads.mjs`), stack wiring at start (`link.mjs`), follow-up (`lib.mjs followRequest`) |
-| Updater | `services/updater/` | One-click update through a short-lived `docker:cli` container; versions, programs update |
+| Updater | `services/updater/` | One-click update through a short-lived `docker:cli` container; versions, programs update; one program at a time and rollback (`programs.mjs`, page `prototype/admin/programs.js`); newer versions and their numbers (`registry.mjs`) |
 | Docker | `docker/` | `compose*.yaml`, `kino-web.conf` (nginx routes), `Caddyfile`, `.env.example` |
 | Release | `.github/workflows/release.yml` | Tags and publishes each `version.json` bump |
 
@@ -178,15 +179,26 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
   Rewriting in another language (Rust/WebAssembly) would not help: the cost is the browser's rendering.
 - **Updates**: the updater mounts the Docker socket, takes no command from the page (only « latest », a
   published tag, or « programs ») and runs one fixed script; the server image stays pinned.
+- **Rollback per program** (2026-12-14): before any program's image changes, its image is tagged
+  `kino-rollback/<key>:<stamp>` and its settings volume copied (program stopped) to `kino-rollback-<key>-<stamp>`;
+  the last 3 are kept. Settings are rolled back with the image because newer Radarr/Sonarr/Jellyfin migrate their
+  database and the old version cannot read it. Program keys come from a fixed list, stamps are checked against
+  what is kept, so the page still sends no command. Jellyfin is never updated alone (pinned with Kino).
 
 ## 8. Open items and known issues
 
 Not verified yet (need the owner's signed-in server or a click):
+- Administration › Programmes on the real signed-in server: the page, a real update of one program and a real
+  rollback (verified 2026-12-14 on stubs, on the real Docker listing read-only, and end to end in a throwaway
+  Docker project). Kept versions take disk space (an image of ~0.1–0.4 GB each, plus Jellyfin's ~0.7 GB settings
+  when the server image changes), at most 3 per program.
 - The new request buttons (« Redemander », « Demander d'autres épisodes ») and Administration at 4:3
   (`1024×768`, `800×600`) were visually verified on a simulated server (2026-12-08). « Demander d'autres
   épisodes » verified for real on PULSE (2026-12-14); « Redemander » on an incomplete title not yet.
 - « Retirer » after the fix has not been clicked on a real download yet.
-- A real one-click update end to end, and « Mettre à jour les programmes ».
+- A real one-click update of Kino end to end (« Mettre à jour les programmes » verified 2026-12-14).
+  Note: the Kino update refuses to start (`fail modified`) while tracked files have uncommitted
+  changes, so commit AGENTS.md notes before testing it.
 
 Known issues and ideas:
 - **9-1-1 in `/media/serie/9-1-1`**: verified on 2026-12-09 that `/media/serie/9-1-1/Saison 10` holds 6 readable `.mkv` episodes (`S10E01`–`S10E06`), Jellyfin's `Séries` library points to `/media/serie`, and Sonarr's `Kino serveur` refresh hook is active (5 other series folders are also present). If `9-1-1` still needs a refresh on Windows Docker bind mounts, triggering « Analyser la bibliothèque » picks it up.
@@ -203,6 +215,70 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Programmes: number of the available version (v2026.12.14.1, uncommitted)
+- What: new `services/updater/registry.mjs` (+ `registry.test.mjs`): `remoteVersion(ref, platform)` asks the
+  registry (anonymous token from its https challenge, the tag's manifest, the platform's manifest, then the image
+  config blob, JSON capped at 1 MB) and reads the number with `versionOf`; nothing is downloaded. `checkNewer` does
+  it only for programs with a newer image; `GET /programs` returns `newVersion`. The badge reads « Nouvelle
+  version : 7.1.0 », or « Mise à jour disponible » when the number is unknown or unchanged (a rebuilt package).
+- Why: the owner: « il faudrait, si possible, ajouter le numéro de la version disponible ».
+- Verified: 267/267 tests; from inside `kino-updater`, the 9 real registries (lscr.io, Docker Hub) give the right
+  numbers in ~0.7–1.3 s each; badges on stubs. `kino-updater` restarted. Not verified: a real « Nouvelle version »
+  (everything is up to date today; the next one shows up within 12 h of its release).
+- State: uncommitted.
+- Next: the owner reloads the page; commit.
+
+### 2026-12-14 · Claude · Programmes: « Nouvelle version disponible » checked every 12 h (v2026.12.14.1, uncommitted)
+- What: `server.mjs checkNewer` asks each registry for the digest of each program's tag (Docker
+  `/distribution/{ref}/json`, no download) a minute after start, then every 12 h (retried after 15 min when no
+  registry answers); `programs.mjs isNewer` compares it with the installed image's `RepoDigests`, so the answer is
+  right again as soon as a program is updated or rolled back. `GET /programs` returns `newer` and `checkedAt`;
+  the page shows « Nouvelle version disponible » (button highlighted) or « À jour », the count and the last check.
+- Why: the owner: « il faudrait que Kino fasse un check pour vérifier si il y a une version disponible… un check
+  toutes les 12H est suffisant ».
+- Verified: 262/262 tests; the real check from inside `kino-updater`: all 9 registries answer (~1 s each), every
+  program up to date (updated this morning); page on stubs (badges, count, last check). Seen in the log: the owner
+  updated nginx from the page at 11:05: `KINO_SAME`, nothing changed, kino-web 200 (first real use of the page).
+- State: uncommitted; `kino-updater` restarted.
+- Next: the owner reloads Administration › Programmes; commit.
+
+### 2026-12-14 · Claude · Per-program versions, update and rollback (v2026.12.14.1, uncommitted)
+- What: new `services/updater/programs.mjs` (program list, version from image labels/env, kept versions, the
+  update/rollback script) and routes `GET /programs`, `POST /programs/:key/update`, `POST /programs/:key/rollback
+  {to}` in `server.mjs`; `lib.mjs updateScript` now keeps each program whose image changed (step `save`) before
+  `up -d`. New page Administration › Programmes (`prototype/admin/programs.js`, CSS in `admin.css`): version and
+  date of each program, « Mettre à jour » (not for Jellyfin), kept versions with « Revenir à celle-ci »;
+  `update.js` links to it and follows a program run. Tests: `programs.test.mjs`, `updater.test.mjs`,
+  `prototype/tests/admin-programs.test.mjs`. Docs: TECHNICAL §9, FONCTIONNALITES, README.
+- Why: the owner asked « ajouter dans le panel admin, les versions des programmes installés individuellement,
+  permettre de les mettre à jour individuellement, permettre un roll-back individuellement ».
+- Verified: 258/258 tests; both scripts pass `sh -n` in `docker:cli`; end to end in a throwaway project
+  (`kinosbx`, own rollback prefix, removed afterwards): update kept the old image and settings, rollback restored
+  both and kept the version left, a missing stamp failed without stopping anything, only the last 3 stayed. The
+  real listing read from inside `kino-updater` shows 10 programs with right versions. Page checked on stubs in a
+  separate tab (list, confirmations, POST bodies, progress, buttons disabled while running). `kino-updater`
+  restarted: `/update-api/health` 200, `/programs` answers 401 without a session. Not verified: the page on the
+  signed-in server, a real update or rollback of one of the owner's programs (owner's clicks).
+- State: uncommitted; `kino-updater` restarted with the new code; page live after a reload.
+- Next: the owner opens Administration › Programmes and, when wanted, updates one program; commit.
+
+### 2026-12-14 · Claude · « Mettre à jour les programmes » checked on the real server
+- What: the owner clicked « Mettre à jour les programmes » at 11:45. `kino-update-run` exited 0 (steps
+  pull, start, restart): all images pulled; ratings, qbittorrent, duckdns, prowlarr, keys, radarr,
+  sonarr, backup, updater, cleanup and requests recreated on newer images; Jellyfin, Caddy, gluetun and
+  nginx had nothing newer (kino-web restarted).
+- Why: open check in §8; the owner asked to verify it.
+- Verified (read-only): every route on `:8080` answers 200 (page, `/server/`, all `*-api/health`);
+  `kino-requests` relinked (`link: done`); `kino-vpn` and `kino` healthy; Radarr, Sonarr and Prowlarr
+  answer with no health warning; HTTPS answers 200 locally and through the public address. qBittorrent
+  kept its settings (VPN interface `tun0`, subnet whitelist); its log line « password was not set » is
+  by design (`link.mjs QBIT_CONF`: no password, whitelist only, UI bound to 127.0.0.1). The only Caddy
+  error is the page polling `/update-api/update` while kino-web restarted. Not verified: a real
+  download after the update.
+- State: nothing changed by Claude; AGENTS.md uncommitted.
+- Next: remaining checks: « Retirer » on a real download, the Kino one-click update at the next release
+  (commit first), phone/TV features.
 
 ### 2026-12-14 · Claude · « Demander d'autres épisodes » reachable from the series page (v2026.12.14, uncommitted)
 - What: the form existed on `#/decouvrir/tv/<tmdbId>` (`pages-requests.js actionHTML`) but no link led
@@ -222,6 +298,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   the owner added as a second requester, not approved, nothing downloading: « Demander d'autres
   épisodes » works end to end. (A separate new Bluey request was created and refused by the owner at
   10:38–10:39.)
+- Later: committed `ca33086`, pushed; release run `49267824184` green (tag + android-apk), release
+  `v2026.12.14` published.
 - Next: the owner chooses « Valider » (Sonarr looks only for what is missing) or « Refuser » for PULSE.
 
 ### 2026-12-14 · Claude · Pending real-world checks: server state (read-only)

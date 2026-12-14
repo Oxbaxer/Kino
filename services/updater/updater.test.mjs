@@ -79,6 +79,27 @@ test("the update container mounts only Docker and the Kino folder, and keeps .en
   assert.match(script, /prototype\/tv\/version\.json/);
 });
 
+test("updating the programs keeps each one that changes before it starts again", () => {
+  const radarr = { key: "radarr", imageId: `sha256:${"1".repeat(64)}`, image: "lscr.io/linuxserver/radarr:latest", services: ["radarr"], dataVolume: "kino_kino-radarr" };
+  const spec = runSpec(planOf(labels), "docker:cli", "programs", [radarr], new Date("2026-12-14T11:45:27Z"));
+  assert.ok(spec.Env.includes(`KINO_PROGRAMS=radarr ${radarr.imageId} lscr.io/linuxserver/radarr:latest radarr kino_kino-radarr`));
+  assert.ok(spec.Env.includes("KINO_STAMP=20261214-114527"));
+  assert.ok(spec.Env.includes("KINO_RUN_IMAGE=docker:cli"));
+  const script = updateScript();
+  assert.ok(script.indexOf("step pull") < script.indexOf("step save") && script.indexOf("step save") < script.indexOf("step start"));
+  assert.match(script, /forget_old/);
+  assert.match(runSpec(planOf(labels), "docker:cli").Env.find((e) => e.startsWith("KINO_PROGRAMS=")), /^KINO_PROGRAMS=$/);
+});
+
+test("a program's own job is read back like an update", () => {
+  const view = runView({ State: { Running: false, ExitCode: 0 }, Config: { Labels: { "kino.version": "program:radarr:rollback" } } }, "KINO_STEP save\nKINO_STEP rollback\nKINO_DONE\n");
+  assert.deepEqual([view.state, view.target], ["done", "program:radarr:rollback"]);
+  const same = runView({ State: { Running: false, ExitCode: 0 }, Config: { Labels: { "kino.version": "program:radarr:update" } } }, "KINO_STEP pull\nKINO_SAME\nKINO_DONE\n");
+  assert.equal(same.same, true);
+  assert.equal(runView({ State: { Running: false, ExitCode: 1 }, Config: { Labels: { "kino.version": "program:x;y:update" } } }, "KINO_FAIL save\n").target, "latest");
+  assert.equal(runView({ State: { Running: false, ExitCode: 1 } }, "KINO_STEP save\nKINO_FAIL missing\n").reason, "missing");
+});
+
 test("the run's state is read from its container and log", () => {
   assert.equal(runView(null, "").state, "idle");
   const running = runView({ State: { Running: true, StartedAt: "2026-12-06T10:00:00Z" } }, "KINO_STEP files\nKINO_STEP pull\n");

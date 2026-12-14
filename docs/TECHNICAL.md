@@ -208,6 +208,20 @@ are managed from Administration › Sources (`indexers.mjs`); downloads from Adm
   installs one (archive of the tag, or a detached checkout for git). « Mettre à jour maintenant » returns to `main`.
 - **Programs only**: `POST /update {programs: true}` skips step 1: newer images within each tag (`latest` for the
   linuxserver images, `2` for Caddy, `v3` for gluetun…). The server image stays pinned.
+- **One program at a time** (`services/updater/programs.mjs`, Administration › Programmes): `GET /programs` lists
+  each program from Kino's containers (version from the image's OCI label or its `*_VERSION` env, packager suffixes
+  dropped) with the versions kept aside. `POST /programs/:key/update` pulls that program's image only;
+  `POST /programs/:key/rollback {to}` goes back to a kept version. `key` is one of a fixed list and `to` a
+  `YYYYMMDD-HHMMSS` stamp the service checks against what is kept. The server (`jellyfin`) is never updated alone.
+- **Newer versions**: a minute after start and then every 12 hours, the updater asks each registry for the digest of
+  each program's tag (Docker's `GET /distribution/{ref}/json`, nothing downloaded). `GET /programs` reports
+  `newer: true` when that digest is not among the installed image's `RepoDigests` (`null` when unknown). For each
+  newer one, `registry.mjs remoteVersion` reads its number from the registry API (anonymous token, the tag's
+  manifest, then the image config blob of a few KB with its version label or `*_VERSION` env): `newVersion`.
+- **Kept aside**: before any program changes (its own update, « Mettre à jour les programmes », a Kino update that
+  brings a newer image, or a rollback), its image is tagged `kino-rollback/<key>:<stamp>` and, program stopped, its
+  settings volume is copied to `kino-rollback-<key>-<stamp>` (label `kino.rollback`). A rollback copies that volume
+  back, retags the image to the compose reference and runs `up -d --pull never`. The last 3 per program are kept.
 
 ## 10. Remote access
 

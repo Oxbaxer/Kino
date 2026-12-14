@@ -8,11 +8,17 @@
 //   POST /update   (admin) { version? } starts an update: to the latest, or to one published version (going back);
 //                  { programs: true } only fetches the newer images (qBittorrent, Radarr…), Kino's files unchanged
 //   GET  /versions (admin) the versions published on GitHub (tags v…), newest first
+//   GET  /programs (admin) each program Kino installs: its version, whether a newer one is out and its number (registries asked
+//                  every 12 h, nothing downloaded) and the versions kept aside (programs.mjs)
+//   POST /programs/:key/update   (admin) newer version of that one program, the current one kept aside first
+//   POST /programs/:key/rollback (admin) { to: stamp } back to a version kept aside
 import { createServer, request } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { createAdminGate } from "../keys/auth.mjs";
 import { HttpError } from "../keys/lib.mjs";
 import { PROGRAMS, REPO, RUN_NAME, VERSION, demuxLogs, gitHead, planOf, runSpec, runView, splitImage, versionsOf } from "./lib.mjs";
+import { remoteVersion } from "./registry.mjs";
+import { CHECK_EVERY_MS, ROLLBACK_REPO, checkDue, isNewer, isPinned, isProgram, isStamp, jobEnv, programSpec, programsOf, rollbacksOf } from "./programs.mjs";
 
 const PORT = Number(process.env.UPDATER_PORT) || 8094;
 const KINO_URL = (process.env.KINO_URL || "http://kino:8096").replace(/\/+$/, "");
@@ -112,19 +118,55 @@ function readBody(req) {
   });
 }
 
-async function start(version) {
-  if ((await currentRun()).state === "running") return;   // never stop a run under way
+const q = (filters) => encodeURIComponent(JSON.stringify(filters));
+
+async function currentPlan() {
   const self = await dockerJson("GET", `/containers/${SELF}/json`);
-  const plan = planOf(self?.Config?.Labels || {});
+  return planOf(self?.Config?.Labels || {});
+}
+
+/** The programs installed: Kino's containers and, once per image, what that image says about itself. */
+async function installedPrograms(plan) {
+  const containers = await dockerJson("GET", `/containers/json?all=1&filters=${q({ label: [`com.docker.compose.project=${plan.project}`] })}`);
+  const images = {};
+  for (const id of new Set(containers.map((c) => c.ImageID))) {
+    images[id] = await dockerJson("GET", `/images/${encodeURIComponent(id)}/json`, undefined, [200, 404]);
+  }
+  // A program whose names would not pass the script's checks is shown nowhere rather than block every update.
+  return programsOf(containers, images).filter((p) => {
+    try { return jobEnv([p]) !== ""; } catch { return false; }
+  });
+}
+
+/** What the page shows: each program with the versions kept aside for it. */
+async function programsView() {
+  const plan = await currentPlan();
+  const kept = await dockerJson("GET", `/images/json?filters=${q({ reference: [`${ROLLBACK_REPO}/*`] })}`);
+  const images = kept.map((i) => ({ Id: i.Id, RepoTags: i.RepoTags, Config: { Labels: i.Labels || {} } }));
+  const volumes = ((await dockerJson("GET", `/volumes?filters=${q({ label: ["kino.rollback"] })}`))?.Volumes || []).map((v) => v.Name);
+  return (await installedPrograms(plan)).map((p) => ({
+    key: p.key, label: p.label, what: p.what, image: p.image, version: p.version, created: p.created,
+    containers: p.containers, saved: rollbacksOf(p.key, images, volumes),
+    newer: isPinned(p.key) ? null : isNewer(p.image, { RepoDigests: p.repoDigests }, latest.digests[p.image] || null),
+    newVersion: latest.versions[p.image] || "",
+    checkedAt: latest.at,
+  }));
+}
+
+/** Starts the job built by spec(plan, programs) in kino-update-run. */
+async function start(spec, what) {
+  if ((await currentRun()).state === "running") return;   // never stop a run under way
+  const plan = await currentPlan();
+  const programs = await installedPrograms(plan);
   try {
     await ensureImage();
   } catch (err) {
     throw Object.assign(err, { reason: "network" });
   }
   await dockerJson("DELETE", `/containers/${RUN_NAME}`, undefined, [204, 404]);
-  await dockerJson("POST", `/containers/create?name=${RUN_NAME}`, runSpec(plan, IMAGE, version), [201]);
+  await dockerJson("POST", `/containers/create?name=${RUN_NAME}`, spec(plan, programs), [201]);
   await dockerJson("POST", `/containers/${RUN_NAME}/start`, undefined, [204, 304]);
-  console.log(`updater: update started (project ${plan.project}, ${version || "latest"})`);
+  console.log(`updater: update started (project ${plan.project}, ${what})`);
 }
 
 async function status() {
@@ -133,22 +175,11 @@ async function status() {
   return currentRun();
 }
 
-async function route(req, url) {
-  if (req.method === "GET" && url.pathname === "/health") return { up: true };
-  const known = (req.method === "GET" && url.pathname === "/versions") || (url.pathname === "/update" && ["GET", "POST"].includes(req.method));
-  if (!known) throw new HttpError(404, "Adresse inconnue.");
-  await admin(req);
-  if (url.pathname === "/versions") return { versions: await versions() };
-  const install = existsSync("/kino/.git") ? "git" : "zip";
-  if (req.method === "GET") return { install, installed: installed(), run: await status() };
-  const body = await readBody(req);
-  const asked = body?.programs === true ? PROGRAMS : body?.version ?? null;
-  if (asked !== null && asked !== PROGRAMS && (typeof asked !== "string" || !VERSION.test(asked) || !(await versions()).includes(asked))) {
-    throw new HttpError(400, "Cette version n’est pas publiée.");
-  }
-  // Checked and claimed before any wait, so two clicks at once start one update.
+/** Claims the one run slot, then starts the job in the background. Checked and claimed before any wait, so two
+ * clicks at once start one job. */
+async function launch(target, spec) {
   if (preparing && !preparing.failed) throw new HttpError(409, "Une mise à jour est déjà en cours.");
-  const claim = { at: new Date().toISOString(), failed: null, reason: null, target: asked || "latest" };
+  const claim = { at: new Date().toISOString(), failed: null, reason: null, target };
   preparing = claim;
   try {
     if ((await currentRun()).state === "running") throw new HttpError(409, "Une mise à jour est déjà en cours.");
@@ -156,10 +187,48 @@ async function route(req, url) {
     preparing = null;
     throw err;
   }
-  start(asked).then(() => { preparing = null; }, (err) => {
-    console.error(`updater: could not start the update (${err.message})`);
+  start(spec, target).then(() => { preparing = null; }, (err) => {
+    console.error(`updater: could not start ${target} (${err.message})`);
     preparing = { ...claim, failed: new Date().toISOString(), reason: err.reason || "prepare" };
   });
+}
+
+/** POST /programs/:key/(update|rollback): one program, checked against what is installed and kept. */
+async function programRoute(req, key, action) {
+  if (!isProgram(key)) throw new HttpError(404, "Ce programme n’est pas installé par Kino.");
+  if (action === "update" && isPinned(key)) throw new HttpError(400, "Le serveur Kino change avec une nouvelle version de Kino : utilise la page Mise à jour.");
+  const body = await readBody(req);
+  const to = action === "rollback" ? body?.to : null;
+  if (action === "rollback" && !isStamp(to)) throw new HttpError(400, "Choisis une version gardée de côté.");
+  const view = (await programsView()).find((p) => p.key === key);
+  if (!view) throw new HttpError(404, "Ce programme n’est pas installé sur ce serveur.");
+  if (action === "rollback" && !view.saved.some((s) => s.stamp === to)) throw new HttpError(404, "Cette version n’est plus gardée de côté.");
+  await launch(`program:${key}:${action}`, (plan, programs) => {
+    const program = programs.find((p) => p.key === key);
+    if (!program) throw new Error("program gone");
+    return programSpec(plan, IMAGE, program, action, to, new Date());
+  });
+  return { run: await status() };
+}
+
+async function route(req, url) {
+  if (req.method === "GET" && url.pathname === "/health") return { up: true };
+  const program = /^\/programs\/([a-z]+)\/(update|rollback)$/.exec(url.pathname);
+  const known = (req.method === "GET" && ["/versions", "/programs"].includes(url.pathname))
+    || (url.pathname === "/update" && ["GET", "POST"].includes(req.method)) || (req.method === "POST" && program);
+  if (!known) throw new HttpError(404, "Adresse inconnue.");
+  await admin(req);
+  if (url.pathname === "/versions") return { versions: await versions() };
+  if (url.pathname === "/programs") return { programs: await programsView(), run: await status() };
+  if (program) return programRoute(req, program[1], program[2]);
+  const install = existsSync("/kino/.git") ? "git" : "zip";
+  if (req.method === "GET") return { install, installed: installed(), run: await status() };
+  const body = await readBody(req);
+  const asked = body?.programs === true ? PROGRAMS : body?.version ?? null;
+  if (asked !== null && asked !== PROGRAMS && (typeof asked !== "string" || !VERSION.test(asked) || !(await versions()).includes(asked))) {
+    throw new HttpError(400, "Cette version n’est pas publiée.");
+  }
+  await launch(asked || "latest", (plan, programs) => runSpec(plan, IMAGE, asked, programs));
   return { install, installed: installed(), run: await status() };
 }
 
@@ -181,4 +250,45 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`updater: listening on ${PORT}`));
+// Newer versions: the registries are asked for the digest of each program's tag (Docker's distribution
+// endpoint, no download), at start and every 12 hours. The page compares it with the installed image.
+let latest = { at: null, digests: {}, versions: {} };
+let checking = false;
+const CHECK_TICK_MS = 15 * 60_000;
+const FIRST_CHECK_MS = 60_000;
+
+async function checkNewer() {
+  if (checking || !checkDue(latest.at)) return;
+  checking = true;
+  try {
+    const programs = (await installedPrograms(await currentPlan())).filter((p) => !isPinned(p.key));
+    const refs = [...new Set(programs.map((p) => p.image))];
+    const digests = {};
+    for (const ref of refs) {
+      const res = await docker("GET", `/distribution/${encodeURIComponent(ref)}/json`).catch(() => null);
+      const digest = res?.status === 200 ? JSON.parse(res.body.toString("utf8"))?.Descriptor?.digest : null;
+      if (/^sha256:[0-9a-f]{64}$/.test(digest || "")) digests[ref] = digest;
+    }
+    // Nobody answered (no Internet?): try again at the next tick rather than in 12 hours.
+    if (refs.length && !Object.keys(digests).length) throw new Error("no registry answered");
+    // For each newer one, its version number, read from the registry's description of it (a few kilobytes).
+    const versions = {};
+    for (const p of programs) {
+      if (versions[p.image] === undefined && isNewer(p.image, { RepoDigests: p.repoDigests }, digests[p.image] || null)) {
+        versions[p.image] = await remoteVersion(p.image, p.platform);
+      }
+    }
+    latest = { at: new Date().toISOString(), digests, versions };
+    console.log(`updater: newer versions checked (${Object.keys(digests).length}/${refs.length} answered)`);
+  } catch (err) {
+    console.error(`updater: could not check for newer versions (${err.code || err.message})`);
+  } finally {
+    checking = false;
+  }
+}
+
+server.listen(PORT, () => {
+  console.log(`updater: listening on ${PORT}`);
+  setTimeout(checkNewer, FIRST_CHECK_MS).unref();
+  setInterval(checkNewer, Math.min(CHECK_TICK_MS, CHECK_EVERY_MS)).unref();
+});

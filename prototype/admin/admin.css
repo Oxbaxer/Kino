@@ -186,6 +186,23 @@
 .adm-update-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; line-height: 1.5; }
 .adm-update-command { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--line) 25%, transparent); }
 .adm-update-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Programmes (programs.js): one row per program, its version, and the versions kept aside. */
+.adm-programs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-program { padding: 14px 0; border-top: 1px solid var(--line); }
+.adm-program:first-child { border-top: 0; padding-top: 0; }
+.adm-program-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, max-content) max-content; align-items: center; gap: 8px 20px; }
+.adm-program-name { margin: 0 0 2px; font-size: 16px; }
+.adm-program-head .adm-hint { margin: 0; }
+.adm-program-version { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; overflow-wrap: anywhere; }
+.adm-program-saved { margin-top: 8px; }
+.adm-program-saved summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.adm-program-saved ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.adm-program-saved li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .adm-program-head { grid-template-columns: minmax(0, 1fr) max-content; }
+  .adm-program-head > div:first-child { grid-column: 1 / -1; }
+  .adm-program-version { align-items: flex-start; text-align: left; }
+}
 .adm-backup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .adm-backup-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .adm-backup-row:first-child { border-top: 0; padding-top: 0; }

@@ -127,6 +127,11 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
   en un clic.
 - **Mettre à jour les programmes** : qBittorrent, Prowlarr, Radarr, Sonarr, le VPN, Caddy… se mettent à jour d'un
   bouton, même quand Kino est déjà à jour.
+- **Programmes, un par un** : Administration › Programmes montre la version de chaque programme (Jellyfin, Radarr,
+  Sonarr, Prowlarr, qBittorrent, le VPN, Caddy, nginx, Node.js…), met à jour celui que vous voulez, et garde de côté
+  les 3 dernières versions de chacun avec leurs réglages : si une mise à jour pose problème, un clic le ramène à la
+  version d'avant. Kino vérifie toutes les 12 heures si une nouvelle version de chaque programme est sortie et
+  l'indique à côté de sa version, avec le numéro de la nouvelle version.
 - **Accès depuis l'extérieur** : une adresse gratuite (DuckDNS) avec un certificat HTTPS automatique, et une limite
   de débit pour ne pas saturer la connexion de la maison.
 - **Ce qui demande votre attention** : un point sur le bouton Administration le signale (demandes en attente, mise à

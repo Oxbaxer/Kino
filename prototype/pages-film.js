@@ -321,6 +321,7 @@
         ${byline ? `<p class="byline">${byline}</p>` : ''}
         ${f.owned ? '' : `<p class="missing-note">Ce titre n'est pas dans ta collection. Kino le connaît grâce à la filmographie de ${esc(d.name)}.</p>`}
         <div class="actions"><div class="actions-play" id="film-play">${playActionsHTML(f)}</div>${personalHTML(f)}</div>
+        ${f.owned && !serie && S.isServer() ? '<div class="film-versions" id="film-versions" hidden></div>' : ''}
         <p class="personal-status" id="personal-status" role="status"></p>
         ${f.owned ? `<p class="jr-film-line" id="film-journal" data-film="${esc(f.id)}" hidden></p>` : ''}
         ${f.owned && UI.featureOn('map') ? `<a class="map-link" href="#/map/film/${esc(f.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte des liens avec le reste de ta collection</a>` : ''}
@@ -478,6 +479,7 @@
     fillRatings(f);
     if (f.owned && UI.featureOn('journal')) window.KinoJournalPage?.mountFilm(f);
     if (document.querySelector('[data-download]')) window.KinoDownloadsPage.mountFilm(f);
+    if (f.owned && !serie && S.isServer()) window.KinoVersions?.mountFilm(f);
     if (serverSeries) window.KinoSeriesPage.mount(f).then((data) => refineAskMore(f, data)).catch(() => {});
   }
 

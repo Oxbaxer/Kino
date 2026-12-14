@@ -15,6 +15,9 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   jaquettes ; un geste, une flèche ou la télécommande suffit pour passer d'un film à l'autre.
 - **Une vraie fiche de cinéphile** pour chaque film : résumé, réalisateur, distribution, durée, notes IMDb et Rotten
   Tomatoes, format de l'image et du son (4K, HDR, Dolby Vision, Atmos…), films de la même saga.
+- **Plusieurs versions d'un même film** (4K et 1080p, version longue, version du réalisateur…) : un seul film dans la
+  collection, et sur sa fiche le choix de la version à lire, avec son image, son son et sa taille. Le choix est retenu
+  sur chaque appareil (navigateur, application Android et TV, Cast, films emportés).
 - **Les séries** saison par saison, avec l'épisode à reprendre en évidence.
 - **Les personnes** : la fiche d'un acteur ou d'un réalisateur montre ce que vous avez de lui dans votre collection.
 - **La recherche** dans toute la collection, et au-delà pour demander un film qu'on n'a pas encore.

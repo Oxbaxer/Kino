@@ -398,7 +398,21 @@
    * @param {{startTicks?: number, audioIndex?: number, subtitleIndex?: number, maxBitrate?: number,
    *   profile?: 'cast'}} [options] subtitleIndex -1 turns subtitles off; profile 'cast': for a Chromecast
    */
-  async function getPlaybackInfo(itemId, {
+  async function getPlaybackInfo(itemId, options = {}) {
+    // The version chosen on the film page (versions.js), unless the caller names one.
+    const chosen = options.mediaSourceId ? '' : window.KinoVersions?.chosen(itemId) || '';
+    if (!chosen) return playbackInfoOf(itemId, { ...options, mediaSourceId: options.mediaSourceId || itemId });
+    try {
+      return await playbackInfoOf(itemId, { ...options, mediaSourceId: chosen });
+    } catch (err) {
+      if (err?.kind === 'auth' || err?.kind === 'network') throw err;
+      // That version is gone (file deleted or renamed): forgotten, the server's default plays.
+      window.KinoVersions.choose(itemId, '');
+      return playbackInfoOf(itemId, { ...options, mediaSourceId: itemId });
+    }
+  }
+
+  async function playbackInfoOf(itemId, {
     startTicks = 0, audioIndex, subtitleIndex, mediaSourceId = itemId, maxBitrate = DEFAULT_MAX_BITRATE, profile,
   } = {}) {
     const s = session();

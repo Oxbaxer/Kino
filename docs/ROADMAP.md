@@ -14,9 +14,6 @@ Not done yet, most useful first.
       files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
       folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
       untouched by the Android / TV app (v2026.12.14.3).
-- [ ] **Editions and versions of the same film** (4K / 1080p, Director's Cut, extended): one title in the library,
-      a clear choice of version before playing. Kino shows the edition of a file today; grouping and choosing are
-      to check.
 - [ ] **Simple invitations**: a link or code to send to family and friends, instead of creating each account by
       hand.
 - [ ] **English**, translatable: the interface is French only today.
@@ -49,6 +46,8 @@ Not done yet, most useful first.
 
 ### Cinephile interface
 
+- [x] Editions and versions of one film (4K / 1080p, Director's Cut, extended…): one title, the version chosen on
+      the film page before playing, remembered per device (`versions.js`); how to name the files in README.md.
 - [x] Director and actor pages with filmographies (owned and missing films), sagas, map of links between films.
 - [x] Filters by decade, country, genre and format; search; ratings (IMDb, Rotten Tomatoes…); journal; « Ce soir ».
 

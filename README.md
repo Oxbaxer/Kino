@@ -182,6 +182,22 @@ D:\Bibliotheque
 >   chaque épisode, son code : `S01E02` veut dire *saison 1, épisode 2*.
 > - Pas besoin d'être parfait : vous pourrez corriger plus tard un film mal reconnu.
 
+> [!TIP]
+> **Plusieurs versions d'un même film** (4K et 1080p, version longue, version du réalisateur…) : mettez-les
+> **dans le dossier du film**, chacune nommée comme le dossier, suivie d'un **tiret entouré d'espaces** et du nom
+> de la version :
+>
+> ```
+> Film
+> └── Blade Runner (1982)
+>     ├── Blade Runner (1982) - 4K.mkv
+>     ├── Blade Runner (1982) - Director's Cut.mkv
+>     └── Blade Runner (1982) - Final Cut.mkv
+> ```
+>
+> Kino montre alors un seul film, et sur sa fiche un choix **Version** (avec l'image, le son et la taille de
+> chacune) juste sous le bouton **Lecture**. Votre choix est retenu sur chaque appareil.
+
 5. **Notez le chemin de votre bibliothèque**, vous en aurez besoin à l'étape suivante. Pour le connaître : ouvrez
    le dossier `Bibliotheque` dans l'Explorateur, puis cliquez **une fois** dans la **barre d'adresse** en haut :
    le chemin s'affiche en texte, par exemple **`D:\Bibliotheque`**.

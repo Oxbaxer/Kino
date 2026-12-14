@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.14.3",
+  "version": "2026.12.14.4",
   "history": [
+    {
+      "version": "2026.12.14.4",
+      "items": [
+        "Plusieurs versions d'un même film (4K et 1080p, version longue, version du réalisateur…) : sa fiche te laisse choisir celle à lire, avec son image, son son et sa taille. Ton choix est retenu."
+      ]
+    },
     {
       "version": "2026.12.14.3",
       "items": [

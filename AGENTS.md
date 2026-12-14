@@ -68,7 +68,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (274 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (282 tests as of 2026-12-14); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -220,6 +220,25 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Versions of one film: choice on the film page (v2026.12.14.4, released)
+- What: new `prototype/versions.js` (`KinoVersions`): `toVersions` turns the item's `MediaSources` into
+  [{ id, label, details }] (usual edition names in French, « Director's Cut » → « Version du réalisateur »…, else the
+  picture; details: picture, HDR, main sound, size; same names numbered), the choice per device in `localStorage
+  kino.versions`, `mountFilm` shows « Version » under the play buttons of a server film with 2+ versions
+  (`aria-pressed` buttons: arrows already move with `spatial-nav.js`, OK picks). `playback.js getPlaybackInfo`
+  asks for the chosen `MediaSourceId` unless the caller names one, so web, Android / TV, Cast and offline downloads
+  all play it; a version gone from the server is forgotten and the default plays. CSS in `film.css`; README
+  (Étape 3) says how to name versions; tests `versions.test.mjs`, `playback-versions.test.mjs`.
+- Why: roadmap; the owner chose « Les éditions » (they plan to rip their Blu-ray discs).
+- Verified: 282/282 tests; on the static prototype in a separate tab with 3 simulated versions: labels and details,
+  click and arrows + OK, choice kept after leaving the page, nothing shown for one version or when the server does
+  not answer (found and fixed: « 1080p » was read as a year; my own arrow handling fought `spatial-nav.js`).
+  kino-web serves `versions.js` (200) and index.html loads it. Not verified: a real film with several versions
+  (none on the server today), so not how Jellyfin names each version in practice.
+- State: uncommitted; live on the owner's server after a page reload (no APK rebuild needed: the app's player asks
+  through the page's `getPlaybackInfo`).
+- Next: when the owner files a film in two versions, check the labels and that the chosen one plays.
 
 ### 2026-12-14 · Claude · Android/TV app: audio the TV accepts over HDMI sent untouched (v2026.12.14.3, released)
 - What: `DeviceCapabilities.passthrough` asks Media3 `AudioCapabilities` what the TV / amplifier accepts over HDMI

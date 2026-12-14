@@ -157,6 +157,11 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
   HEVC, AV1, VP9, AC-3, E-AC-3, HDR display). The server answers with direct play (MP4 / WebM the browser reads),
   or an HLS stream (fMP4 with HEVC when supported, else MPEG-TS with H.264), played natively or through `hls.js`
   (pinned version, Subresource Integrity).
+- **Versions of one film** (`versions.js`): files side by side in the film's folder (« Titre (Année) - 4K.mkv »)
+  are one item with several `MediaSources`. The film page reads them (`/Items/{id}?Fields=MediaSources`), labels
+  them (usual edition names in French, else the picture) and keeps the choice per device (`localStorage`
+  `kino.versions`). `getPlaybackInfo` asks for that `MediaSourceId` unless the caller names one; a version the server
+  no longer has is forgotten and the default plays.
 - **Android / TV app** (`nativeProfile`): the app reports the decoders of the box (`DeviceCapabilities.java`) and,
   at each playback, what the TV or amplifier accepts untouched over HDMI (`passthrough`, Media3 `AudioCapabilities`:
   AC-3, E-AC-3 / Atmos, TrueHD, DTS, DTS-HD, channel count). Those codecs are direct-played and ExoPlayer sends them

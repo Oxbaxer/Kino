@@ -217,6 +217,18 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-14 · Claude · Administration › Programmes checked on the real server (read-only)
+- What: kino-web serves `admin/programs.js` (index.html loads it), `version.json` 2026.12.14.1;
+  `/update-api/health` 200, `/update-api/programs` 401 without a session; the 12 h check ran (9/9 registries).
+  What `GET /programs` returns, rebuilt read-only inside `kino-updater`: 10 programs, right versions and dates,
+  Jellyfin without badge, the 9 others « À jour », no version kept aside yet, none hidden; last run
+  `program:nginx:update` exit 0 (the page shows « nginx avait déjà sa dernière version »).
+- Why: the owner asked to check the Programmes page on the server.
+- Verified: everything above. Not verified: the page drawn while signed in (the browser pane tab is not signed in;
+  agents never sign in for the owner).
+- State: nothing changed on the server; AGENTS.md uncommitted.
+- Next: the owner looks at the page signed in.
+
 ### 2026-12-14 · Claude · Programmes: number of the available version (v2026.12.14.1, committed)
 - What: new `services/updater/registry.mjs` (+ `registry.test.mjs`): `remoteVersion(ref, platform)` asks the
   registry (anonymous token from its https challenge, the tag's manifest, the platform's manifest, then the image

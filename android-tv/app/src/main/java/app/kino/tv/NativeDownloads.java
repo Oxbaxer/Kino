@@ -56,21 +56,21 @@ final class NativeDownloads {
         return dir == null ? null : new File(dir, name);
     }
 
-    /** Starts the film's download; returns "" or what went wrong, in French. */
+    /** Starts the film's download; returns "" or what went wrong, in the phone's language. */
     String start(String id, String url, String token, String title) {
         File target = fileOf(id, id + ".mp4");
         Uri uri = url == null ? null : Uri.parse(url);
         if (target == null || uri == null || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
-            return "Ce film ne peut pas être téléchargé.";
+            return context.getString(R.string.download_cannot);
         }
-        if (!available()) return "Le téléphone n’a pas de place prévue pour garder des films.";
+        if (!available()) return context.getString(R.string.download_no_storage);
         forget(id, false);
         File dir = target.getParentFile();
-        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return "Le téléphone n’a pas pu préparer le dossier du film.";
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return context.getString(R.string.download_no_folder);
         try {
             DownloadManager.Request request = new DownloadManager.Request(uri)
                     .setTitle(title == null || title.isEmpty() ? "Kino" : title)
-                    .setDescription("Kino : à regarder sans connexion")
+                    .setDescription(context.getString(R.string.download_description))
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setAllowedOverMetered(true)
                     .setDestinationInExternalFilesDir(context, FOLDER, id + "/" + id + ".mp4");
@@ -78,7 +78,7 @@ final class NativeDownloads {
             ids.edit().putLong(id, manager.enqueue(request)).apply();
             return "";
         } catch (RuntimeException e) {
-            return "Le téléphone a refusé le téléchargement : réessaie.";
+            return context.getString(R.string.download_refused);
         }
     }
 

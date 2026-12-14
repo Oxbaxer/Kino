@@ -13,6 +13,7 @@
   const UI = window.KinoUI;
   const K = window.KinoSeries;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const TICKS_PER_MINUTE = 600_000_000;
   const BONUS = 0;
@@ -41,14 +42,14 @@
     const r = DL().list().find((x) => x.filmId === ep.id);
     const name = `${K.label(ep)}${ep.name ? ` ${ep.name}` : ''}`;
     const icons = window.KinoDownloadsPage.ICONS;
-    if (!r) return { html: icons.download, label: `Télécharger ${name}`, state: '' };
-    if (r.status === 'done') return { html: icons.done, label: `${name} : sur cet appareil`, state: 'done' };
+    if (!r) return { html: icons.download, label: t('Télécharger {name}', { name }), state: '' };
+    if (r.status === 'done') return { html: icons.done, label: t('{name} : sur cet appareil', { name }), state: 'done' };
     if (r.status === 'downloading') {
       const p = r.expected ? Math.min(99, Math.floor((r.bytes / r.expected) * 100)) : 0;
-      return { html: `<span class="series-ep-dl-pct">${p}</span>`, label: `${name} : téléchargement, ${p} %`, state: 'busy' };
+      return { html: `<span class="series-ep-dl-pct">${p}</span>`, label: t('{name} : téléchargement, {p} %', { name, p }), state: 'busy' };
     }
-    if (r.status === 'queued') return { html: icons.download, label: `${name} : en attente de téléchargement`, state: 'queued' };
-    return { html: icons.download, label: `${name} : le téléchargement a échoué`, state: 'failed' };
+    if (r.status === 'queued') return { html: icons.download, label: t('{name} : en attente de téléchargement', { name }), state: 'queued' };
+    return { html: icons.download, label: t('{name} : le téléchargement a échoué', { name }), state: 'failed' };
   }
 
   function dlButtonHTML(ep) {
@@ -63,8 +64,8 @@
     const icons = window.KinoDownloadsPage.ICONS;
     const mine = new Set(DL().list().map((r) => r.filmId));
     const left = season.episodes.filter((ep) => !mine.has(ep.id)).length;
-    if (!left) return `<button class="btn" type="button" data-series-dl-season="${season.number}" data-all>${icons.done} Saison téléchargée</button>`;
-    const text = left === season.episodes.length ? 'Télécharger la saison' : `Télécharger les ${left} autres`;
+    if (!left) return `<button class="btn" type="button" data-series-dl-season="${season.number}" data-all>${icons.done} ${t('Saison téléchargée')}</button>`;
+    const text = left === season.episodes.length ? t('Télécharger la saison') : t('Télécharger les {left} autres', { left });
     return `<button class="btn" type="button" data-series-dl-season="${season.number}">${icons.download} ${text}</button>`;
   }
 
@@ -116,29 +117,29 @@
 
   function shuffleAllHTML(data) {
     if (wholeSeries(data).length < 2) return '';
-    return `<button class="btn" type="button" data-series-shuffle="all" title="Toute la série, dans un ordre au hasard">${SHUFFLE_ICON} Lecture aléatoire</button>`;
+    return `<button class="btn" type="button" data-series-shuffle="all" title="${t('Toute la série, dans un ordre au hasard')}">${SHUFFLE_ICON} ${t('Lecture aléatoire')}</button>`;
   }
 
   function playHTML(next, data) {
-    if (!next) return '<p class="small">Aucun épisode de cette série n’est encore sur le serveur.</p>';
+    if (!next) return `<p class="small">${t('Aucun épisode de cette série n’est encore sur le serveur.')}</p>`;
     const { episode: ep, mode } = next;
     const at = Math.round(ep.positionTicks / TICKS_PER_MINUTE);
     const text = {
-      resume: `Reprendre ${K.label(ep)} à ${S.duration(at)}`,
-      next: `Regarder ${K.label(ep)}`,
-      start: `Regarder ${K.label(ep)}`,
-      again: `Revoir depuis ${K.label(ep)}`,
+      resume: t('Reprendre {label} à {time}', { label: K.label(ep), time: S.duration(at) }),
+      next: t('Regarder {label}', { label: K.label(ep) }),
+      start: t('Regarder {label}', { label: K.label(ep) }),
+      again: t('Revoir depuis {label}', { label: K.label(ep) }),
     }[mode];
     const restart = mode === 'resume'
-      ? `<button class="btn" type="button" data-series-ep="${esc(ep.id)}" data-from-start>${esc(K.label(ep))} depuis le début</button>` : '';
+      ? `<button class="btn" type="button" data-series-ep="${esc(ep.id)}" data-from-start>${esc(t('{label} depuis le début', { label: K.label(ep) }))}</button>` : '';
     return `<button class="btn btn-primary" type="button" data-series-ep="${esc(ep.id)}"${mode === 'again' ? ' data-from-start' : ''}>${UI.ICONS.play} ${esc(text)}</button>${restart}${shuffleAllHTML(data)}`;
   }
 
   function statusOf(ep) {
-    if (ep.played) return '<span class="series-ep-seen">✓ Vu</span>';
+    if (ep.played) return `<span class="series-ep-seen">✓ ${t('Vu')}</span>`;
     if (!ep.positionTicks || !ep.runtime) return '';
     const left = Math.max(1, ep.runtime - Math.round(ep.positionTicks / TICKS_PER_MINUTE));
-    return `<span class="series-ep-left">Reste ${esc(S.duration(left))}</span>`;
+    return `<span class="series-ep-left">${esc(t('Reste {time}', { time: S.duration(left) }))}</span>`;
   }
 
   function episodeHTML(ep, currentId) {
@@ -147,10 +148,10 @@
       ? `<img src="${esc(ep.image)}" alt="" loading="lazy">`
       : `<span class="series-ep-pic-icon" aria-hidden="true">${UI.ICONS.play}</span>`;
     const current = ep.id === currentId;
-    const meta = [ep.runtime ? esc(S.duration(ep.runtime)) : '', statusOf(ep), current ? '<span class="series-ep-now">À regarder</span>' : '']
+    const meta = [ep.runtime ? esc(S.duration(ep.runtime)) : '', statusOf(ep), current ? `<span class="series-ep-now">${t('À regarder')}</span>` : '']
       .filter(Boolean).join(' · ');
     const mark = `<button class="series-ep-mark" type="button" data-series-mark="${esc(ep.id)}" aria-pressed="${ep.played}"
-      title="${ep.played ? 'Vu : cliquer pour le marquer comme non vu' : 'Marquer comme vu'}">${CHECK_ICON}<span class="visually-hidden">Vu : ${esc(K.label(ep))} ${esc(ep.name || '')}</span></button>`;
+      title="${ep.played ? t('Vu : cliquer pour le marquer comme non vu') : t('Marquer comme vu')}">${CHECK_ICON}<span class="visually-hidden">${esc(t('Vu : {label} {name}', { label: K.label(ep), name: ep.name || '' }))}</span></button>`;
     const dl = dlButtonHTML(ep);
     return `<li class="series-ep-row${dl ? ' has-dl' : ''}"><button class="series-ep${current ? ' is-current' : ''}${ep.played ? ' is-seen' : ''}" type="button" data-series-ep="${esc(ep.id)}">
       <span class="series-ep-pic">${pic}${ratio ? `<span class="series-ep-bar" aria-hidden="true"><span style="width:${(ratio * 100).toFixed(1)}%"></span></span>` : ''}</span>
@@ -164,29 +165,28 @@
 
   /** « 6 saisons · 416 épisodes · 32 bonus », counted from the episodes themselves. */
   function summaryHTML(data) {
-    const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
     const regular = data.seasons.filter((s) => s.number !== 0);
     const count = regular.reduce((sum, s) => sum + s.episodes.length, 0);
     const bonus = data.seasons.find((s) => s.number === 0)?.episodes.length || 0;
-    const parts = [regular.length ? plural(regular.length, 'saison', 'saisons') : '', count ? plural(count, 'épisode', 'épisodes') : '', bonus ? `${bonus} bonus` : ''];
+    const parts = [regular.length ? n(regular.length, '{n} saison', '{n} saisons') : '', count ? n(count, '{n} épisode', '{n} épisodes') : '', bonus ? t('{bonus} bonus', { bonus }) : ''];
     return `<p class="muted series-summary">${parts.filter(Boolean).join(' · ')}</p>`;
   }
 
   function seasonsHTML(data, season, currentId) {
-    if (!data.seasons.length) return '<p class="muted">Aucun épisode pour l’instant.</p>';
+    if (!data.seasons.length) return `<p class="muted">${t('Aucun épisode pour l’instant.')}</p>`;
     const shown = data.seasons.find((s) => s.number === season) || data.seasons[0];
     const tabs = data.seasons.length > 1
-      ? `<div class="chips" role="group" aria-label="Saisons">${data.seasons.map((s) =>
+      ? `<div class="chips" role="group" aria-label="${t('Saisons')}">${data.seasons.map((s) =>
         `<button class="chip" type="button" data-series-season="${s.number}" aria-pressed="${s.number === shown.number}">${esc(s.name)}</button>`).join('')}</div>`
       : '';
     const seen = shown.episodes.filter((ep) => ep.played).length;
     const shuffleBtn = shown.episodes.length > 1
-      ? `<button class="btn series-shuffle" type="button" data-series-shuffle="season" data-season="${shown.number}">${SHUFFLE_ICON} Aléatoire : ${esc(shown.name)}</button>` : '';
+      ? `<button class="btn series-shuffle" type="button" data-series-shuffle="season" data-season="${shown.number}">${SHUFFLE_ICON} ${esc(t('Aléatoire : {name}', { name: shown.name }))}</button>` : '';
     const allSeen = seen === shown.episodes.length;
-    const markSeason = `<button class="btn" type="button" data-series-mark-season="${shown.number}" data-seen="${!allSeen}">${CHECK_ICON} ${allSeen ? 'Tout marquer non vu' : 'Tout marquer vu'}</button>`;
+    const markSeason = `<button class="btn" type="button" data-series-mark-season="${shown.number}" data-seen="${!allSeen}">${CHECK_ICON} ${allSeen ? t('Tout marquer non vu') : t('Tout marquer vu')}</button>`;
     return `${summaryHTML(data)}${tabs}
       <div class="series-tools">
-        <p class="small series-count">${shown.episodes.length} épisode${shown.episodes.length > 1 ? 's' : ''}${seen ? ` · ${seen} vu${seen > 1 ? 's' : ''}` : ''}</p>
+        <p class="small series-count">${n(shown.episodes.length, '{n} épisode', '{n} épisodes')}${seen ? ` · ${n(seen, '{n} vu', '{n} vus')}` : ''}</p>
         <span class="series-tools-actions">${markSeason}${shuffleBtn}${dlSeasonHTML(shown)}</span>
       </div>`
       + `<ol class="series-eps">${shown.episodes.map((ep) => episodeHTML(ep, currentId)).join('')}</ol>`;
@@ -194,7 +194,7 @@
 
   // ---------- Playing ----------
 
-  const epLabel = (ep, random) => `${random ? 'Au hasard · ' : ''}${K.label(ep)}${ep.name ? ` · ${ep.name}` : ''}`;
+  const epLabel = (ep, random) => `${random ? `${t('Au hasard')} · ` : ''}${K.label(ep)}${ep.name ? ` · ${ep.name}` : ''}`;
 
   /**
    * The player's « Épisode précédent » / « Épisode suivant » (dock buttons, end card) for `ep`.
@@ -264,7 +264,7 @@
     } catch (e) {
       view.data = before;
       if (document.contains(document.getElementById('seasons'))) repaint(view, focusSel);
-      if (status) status.textContent = `Le serveur n’a pas enregistré ce changement. ${e.message || ''}`;
+      if (status) status.textContent = `${t('Le serveur n’a pas enregistré ce changement.')} ${e.message || ''}`;
     }
   }
 
@@ -273,16 +273,19 @@
     if (!ep) return;
     const seen = !ep.played;
     mark(series, view, [id], seen, `[data-series-mark="${CSS.escape(id)}"]`,
-      `${K.label(ep)} marqué comme ${seen ? 'vu' : 'non vu'}.`);
+      seen ? t('{label} marqué comme vu.', { label: K.label(ep) }) : t('{label} marqué comme non vu.', { label: K.label(ep) }));
   }
 
   function markSeason(series, view, number, seen) {
     const season = view.data.seasons.find((x) => x.number === number);
     const ids = (season?.episodes || []).filter((ep) => ep.played !== seen).map((ep) => ep.id);
     if (!ids.length) return;
-    const n = ids.length;
-    mark(series, view, ids, seen, `[data-series-mark-season="${number}"]`,
-      `${season.name} : ${n} épisode${n > 1 ? 's' : ''} marqué${n > 1 ? 's' : ''} comme ${seen ? 'vu' : 'non vu'}${n > 1 ? 's' : ''}.`);
+    const count = ids.length;
+    const vars = { name: season.name };
+    const message = seen
+      ? n(count, '{name} : {n} épisode marqué comme vu.', '{name} : {n} épisodes marqués comme vus.', vars)
+      : n(count, '{name} : {n} épisode marqué comme non vu.', '{name} : {n} épisodes marqués comme non vus.', vars);
+    mark(series, view, ids, seen, `[data-series-mark-season="${number}"]`, message);
   }
 
   // ---------- Page ----------
@@ -322,8 +325,8 @@
       if (location.hash !== hash) return;
       playEl.innerHTML = '';
       listEl.removeAttribute('aria-busy');
-      listEl.innerHTML = `<p class="muted" role="alert">Les épisodes n’ont pas pu être chargés. ${esc(e.message || '')}</p>
-        <button class="btn" type="button" data-series-retry>Réessayer</button>`;
+      listEl.innerHTML = `<p class="muted" role="alert">${t('Les épisodes n’ont pas pu être chargés.')} ${esc(e.message || '')}</p>
+        <button class="btn" type="button" data-series-retry>${t('Réessayer')}</button>`;
       listEl.querySelector('[data-series-retry]').addEventListener('click', () => mount(series), { once: true });
       return;
     }

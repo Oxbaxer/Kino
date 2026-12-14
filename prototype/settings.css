@@ -78,3 +78,7 @@
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
 }
 .avatar-crop-zoom input[type='range'] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+/* « Langue · Language » under Apparence: the same radio chips as « Mode léger » (light-mode.css .light-choices). */
+.settings-language { margin-top: 18px; }
+.settings-language .light-title { margin-bottom: 10px; }

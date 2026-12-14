@@ -8,6 +8,7 @@
   const PB = window.KinoPlayback;
   const V = window.KinoPlayerView;
   const T = window.KinoPlayerTracks;
+  const { t } = window.KinoI18n;
 
   const LAUNCH_MS = 700;
   const EXIT_SAFETY_MS = 650;
@@ -30,10 +31,10 @@
   const MINUS = '−';
 
   const LABELS = {
-    loading: 'Chargement…',
-    slow: 'Le serveur prend plus de temps que prévu…',
-    preparing: 'Le serveur prépare la vidéo pour cet appareil…',
-    buffering: 'Chargement de la suite…',
+    loading: t('Chargement…'),
+    slow: t('Le serveur prend plus de temps que prévu…'),
+    preparing: t('Le serveur prépare la vidéo pour cet appareil…'),
+    buffering: t('Chargement de la suite…'),
   };
 
   const noop = () => {};
@@ -110,7 +111,7 @@
           tracks: q('.player-panel:not(.player-panel--quality)'), quality: q('.player-panel--quality:not(.player-panel--cast):not(.player-panel--chapters)'),
           chapters: q('.player-panel--chapters'), cast: q('.player-panel--cast'),
         },
-        cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'),
+        cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'), pip: q('[data-player="pip"]'),
         bottom: q('.player-bottom'), dock: q('.player-dock'), stage: q('.player-stage'), mark: q('.player-mark'),
         preview: q('.player-preview'), previewTime: q('.player-preview-time'), endcard: q('.player-endcard'),
         rippleBack: q('.player-ripple--back'), rippleFwd: q('.player-ripple--fwd'),
@@ -129,7 +130,7 @@
 
   function setState(next) {
     p.root.dataset.state = next;
-    const label = next === 'playing' || next === 'buffering' ? 'Pause' : 'Lecture';
+    const label = next === 'playing' || next === 'buffering' ? t('Pause') : t('Lecture');
     p.els.toggles.forEach((b) => b.setAttribute('aria-label', label));
     if (next !== 'opening' && next !== 'buffering') setLoaderLabel(LABELS.loading);
     if (next !== 'playing') { cancel('hide'); showChrome(); }
@@ -234,7 +235,7 @@
   }
 
   function onFullscreenChange() {
-    p.els.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran');
+    p.els.fullscreen.setAttribute('aria-label', document.fullscreenElement ? t('Quitter le plein écran') : t('Plein écran'));
   }
 
   // ---------- Painting (seek bar, times, volume) ----------
@@ -255,7 +256,7 @@
     const minute = Math.floor(cur / 60);
     if (minute !== p.lastMinute) {
       p.lastMinute = minute;
-      p.els.seek.setAttribute('aria-valuetext', `${V.spoken(cur)} sur ${V.spoken(dur)}`);
+      p.els.seek.setAttribute('aria-valuetext', t('{current} sur {total}', { current: V.spoken(cur), total: V.spoken(dur) }));
     }
   }
 
@@ -297,7 +298,7 @@
     root.toggleAttribute('data-muted', silent);
     els.volume.value = String(video.volume);
     els.volume.setAttribute('aria-valuetext', `${Math.round(video.volume * 100)} %`);
-    els.mute.setAttribute('aria-label', silent ? 'Rétablir le son' : 'Couper le son');
+    els.mute.setAttribute('aria-label', silent ? t('Rétablir le son') : t('Couper le son'));
     if (!video.isRemote) T.writePrefs({ volume: video.volume }); // the TV's volume is not this device's
   }
 
@@ -319,7 +320,7 @@
     // Watching together: the group decides, and its command comes back to every player (together.js).
     if (p.group) { p.group.request(p.video.paused || state() === 'ended' ? 'play' : 'pause'); return; }
     if (state() === 'ended') { restart(); return; }
-    if (p.video.paused) { play(); announce('Lecture'); } else { p.video.pause(); announce('Pause'); }
+    if (p.video.paused) { play(); announce(t('Lecture')); } else { p.video.pause(); announce(t('Pause')); }
   }
 
   function restart() {
@@ -360,7 +361,7 @@
     label.classList.add('is-bump');
     later('ripple', () => {
       el.classList.remove('is-active');
-      announce(`${side === 'back' ? 'Reculé' : 'Avancé'} de ${total} secondes`);
+      announce(side === 'back' ? t('Reculé de {total} secondes', { total }) : t('Avancé de {total} secondes', { total }));
       p.rippleSide = null;
       p.rippleTotal = 0;
     }, RIPPLE_HOLD_MS);
@@ -524,7 +525,7 @@
       p.els.transcode.hidden = true;
       await attach(info, at, !p.group);
     } catch {
-      if (ctx === p) handleError(new PB.ServerError('Le film téléchargé est introuvable sur cet appareil : supprime-le dans Téléchargements, puis télécharge-le de nouveau.', 'other'), at);
+      if (ctx === p) handleError(new PB.ServerError(t('Le film téléchargé est introuvable sur cet appareil : supprime-le dans Téléchargements, puis télécharge-le de nouveau.'), 'other'), at);
     }
   }
 
@@ -577,19 +578,19 @@
 
   /** Shows the active text subtitle through a <track>; image subtitles are burned in by the server. */
   function applyTextSubtitle() {
-    const t = subtitleTrack(p.subActive);
-    const shown = t && t.isExternal && p.burned !== t.index ? t : null;
+    const sub = subtitleTrack(p.subActive);
+    const shown = sub && sub.isExternal && p.burned !== sub.index ? sub : null;
     if (p.video.isRemote) { p.video.showText(shown ? shown.index : null); return; } // the TV draws them
     if (!shown) { T.removeTrack(p); return; }
     const ctx = p;
-    T.showVtt(ctx, t).catch(() => { if (ctx === p) announce('Ces sous-titres ne sont pas disponibles.'); });
+    T.showVtt(ctx, sub).catch(() => { if (ctx === p) announce(t('Ces sous-titres ne sont pas disponibles.')); });
   }
 
   // ---------- Track panel ----------
 
   function chapterList() {
     return (p.info?.chapters || []).map((c, i) => ({
-      name: c.name || `Chapitre ${i + 1}`,
+      name: c.name || t('Chapitre {number}', { number: i + 1 }),
       startSec: PB.ticksToSeconds(c.startTicks),
     }));
   }
@@ -670,7 +671,7 @@
     T.writePrefs({ quality: q.mbit });
     paintQualityButton();
     swapSource(p.audioIndex, p.burned);
-    announce(`Qualité : ${q.name}`);
+    announce(t('Qualité : {name}', { name: q.name }));
   }
 
   async function swapSource(audio, sub) {
@@ -690,7 +691,7 @@
     p.audioIndex = index;
     p.subActive = effectiveSubtitle();
     swapSource(index, isBurnIn(p.subActive) ? p.subActive : -1);
-    announce(`Audio : ${V.parseLabel(audioTrack()?.label).lang}`);
+    announce(t('Audio : {name}', { name: V.parseLabel(audioTrack()?.label).lang }));
   }
 
   function selectSubtitle(index) {
@@ -701,7 +702,7 @@
     p.subActive = next;
     if (needsNewStream) swapSource(p.audioIndex, isBurnIn(next) ? next : -1);
     else { applyTextSubtitle(); report(); }
-    announce(index === -1 ? 'Sous-titres désactivés' : `Sous-titres : ${V.subtitleName(subtitleTrack(index))}`);
+    announce(index === -1 ? t('Sous-titres désactivés') : t('Sous-titres : {name}', { name: V.subtitleName(subtitleTrack(index)) }));
   }
 
   function toggleSubtitles() {
@@ -728,8 +729,8 @@
     T.syncSubs?.(p);
     if (p.panelOpen && p.panelKind === 'tracks') renderPanel();
     const val = p.subOffsetSec;
-    const label = val === 0 ? '0 s' : `${val > 0 ? '+' : '−'}${Math.abs(val).toLocaleString('fr-FR')} s`;
-    announce(`Décalage sous-titres : ${label}`);
+    const label = val === 0 ? '0 s' : `${val > 0 ? '+' : '−'}${Math.abs(val).toLocaleString(window.KinoI18n.locale)} s`;
+    announce(t('Décalage sous-titres : {value}', { value: label }));
   }
 
   function selectTrack(option) {
@@ -796,7 +797,7 @@
     if (e.kind === 'network') { networkLost(); return; }
     if (e.kind === 'server') { showDialog('server'); return; }
     if (e.kind === 'playback' || e.kind === 'player') { showDialog('unsupported', e.kind === 'player' ? e.message : ''); return; }
-    showDialog('other', e.message || 'Le serveur a refusé la lecture.');
+    showDialog('other', e.message || t('Le serveur a refusé la lecture.'));
   }
 
   const waitFor = (ms) => new Promise((resolve) => later('retry', resolve, ms));
@@ -926,7 +927,7 @@
     actions.querySelector('[data-player="next"]')?.remove();   // watched again to the end
     actions.querySelector('.player-action--primary')?.classList.remove('player-action--primary');
     actions.insertAdjacentHTML('afterbegin', `<button class="player-action player-action--primary player-action--next" type="button" data-player="next">
-      <span class="player-next-kicker">Épisode suivant<span class="player-next-count"></span></span>
+      <span class="player-next-kicker">${t('Épisode suivant')}<span class="player-next-count"></span></span>
       <span class="player-next-title"></span></button>`);
     const btn = actions.querySelector('[data-player="next"]');
     btn.querySelector('.player-next-title').textContent = p.next.label;
@@ -934,7 +935,7 @@
     let left = NEXT_COUNTDOWN_SECONDS;
     const tick = () => {
       if (left <= 0) { playNext(); return; }
-      count.textContent = ` dans ${left} s`;
+      count.textContent = ` ${t('dans {left} s', { left })}`;
       left -= 1;
       later('next', tick, 1000);
     };
@@ -946,7 +947,7 @@
     on(p.root, 'pointerdown', (e) => { if (!onNext(e)) stop(); });
     on(window, 'keydown', (e) => { if (!(onNext(e) && (e.key === 'Enter' || e.key === ' '))) stop(); }, true);
     btn.focus({ preventScroll: true });
-    announce(`Épisode suivant dans ${NEXT_COUNTDOWN_SECONDS} secondes : ${p.next.label}. Entrée pour le lancer maintenant.`);
+    announce(t('Épisode suivant dans {seconds} secondes : {title}. Entrée pour le lancer maintenant.', { seconds: NEXT_COUNTDOWN_SECONDS, title: p.next.label }));
     return true;
   }
 
@@ -965,7 +966,7 @@
 
   /** « Épisode précédent » / « Épisode suivant » in the dock, for a series (not in a shared session). */
   function paintEpisodeButtons() {
-    [['prevep', p.prev, 'Épisode précédent'], ['nextep', p.next, 'Épisode suivant']].forEach(([action, other, text]) => {
+    [['prevep', p.prev, t('Épisode précédent')], ['nextep', p.next, t('Épisode suivant')]].forEach(([action, other, text]) => {
       const btn = p.root.querySelector(`[data-player="${action}"]`);
       if (!btn) return;
       btn.hidden = !other || Boolean(p.group);
@@ -1041,7 +1042,7 @@
     const remote = CAST.createRemoteVideo();
     if (!remote) return;
     p.els.castDevice.textContent = CAST.deviceName();
-    announce(`Lecture sur ${CAST.deviceName()}`);
+    announce(t('Lecture sur {device}', { device: CAST.deviceName() }));
     switchMedia(remote, position(), true);
   }
 
@@ -1050,7 +1051,7 @@
     if (!p || !p.video.isRemote) return;
     if (p.minimized) { close({ external: true }); return; } // nothing to come back to on this page
     const at = p.video.position;
-    announce('Lecture sur cet appareil');
+    announce(t('Lecture sur cet appareil'));
     switchMedia(p.localVideo, at, false);
   }
 
@@ -1079,7 +1080,7 @@
       onOpen: restore, onStop: () => close({ external: true }),
     });
     if (hadFocus) p.mini.focus();
-    announceOnPage(`Le film continue sur ${CAST.deviceName()}.`);
+    announceOnPage(t('Le film continue sur {device}.', { device: CAST.deviceName() }));
   }
 
   /** Back from the mini bar to the full player. */
@@ -1117,7 +1118,7 @@
     // A downloaded film is a file on this device: the TV cannot read it.
     btn.hidden = !castAllowed() || p.group != null || p.local != null || !['insecure', 'available', 'connecting', 'connected'].includes(castState);
     btn.toggleAttribute('data-connected', castState === 'connected');
-    btn.setAttribute('aria-label', castState === 'connected' ? `Diffusé sur ${CAST.deviceName()} : arrêter ou changer` : 'Diffuser sur la télé');
+    btn.setAttribute('aria-label', castState === 'connected' ? t('Diffusé sur {device} : arrêter ou changer', { device: CAST.deviceName() }) : t('Diffuser sur la télé'));
   }
 
   function onCastState(castState) {
@@ -1131,7 +1132,7 @@
     if (CAST.state() === 'insecure') { openPanel('cast'); return; }
     CAST.request().then((res) => {
       if (res && !res.ok && res.reason !== 'cancel') {
-        announce('Impossible de diffuser depuis ce navigateur. Utilise Chrome sur ordinateur, ou l’application Kino sur ta télé.');
+        announce(t('Impossible de diffuser depuis ce navigateur. Utilise Chrome sur ordinateur, ou l’application Kino sur ta télé.'));
       }
     });
   }
@@ -1150,16 +1151,56 @@
     const btn = p.els.airplay;
     btn.hidden = !castAllowed() || p.group != null || p.local != null || !(available || active);
     btn.toggleAttribute('data-connected', active);
-    btn.setAttribute('aria-label', active ? 'AirPlay : arrêter ou changer d’appareil' : 'AirPlay : diffuser sur une Apple TV');
+    btn.setAttribute('aria-label', active ? t('AirPlay : arrêter ou changer d’appareil') : t('AirPlay : diffuser sur une Apple TV'));
     if (active === p.airplayActive) return;
     p.airplayActive = active;
     p.root.toggleAttribute('data-cast', active);
-    if (active) p.els.castDevice.textContent = 'l’Apple TV';
-    announce(active ? 'Lecture sur l’Apple TV' : 'Lecture sur cet appareil');
+    if (active) p.els.castDevice.textContent = t('l’Apple TV');
+    announce(active ? t('Lecture sur l’Apple TV') : t('Lecture sur cet appareil'));
     showChrome();
   }
 
   function airplayButton() { CAST.pickAirPlay(p.localVideo); }
+
+  // ---------- Small window (picture-in-picture) ----------
+
+  /** « Réduire »: shown where the browser can put the film in a small window over other apps. */
+  function bindPictureInPicture() {
+    const kind = V.pipSupport(document, p.localVideo);
+    p.els.pip.hidden = !kind;
+    if (!kind) return;
+    const paint = () => {
+      const small = document.pictureInPictureElement === p.localVideo || p.localVideo.webkitPresentationMode === 'picture-in-picture';
+      p.els.pip.setAttribute('aria-label', small ? t('Revenir en grand') : t('Réduire en petite fenêtre'));
+      p.els.pip.toggleAttribute('data-connected', small);
+    };
+    on(p.localVideo, 'enterpictureinpicture', paint);
+    on(p.localVideo, 'leavepictureinpicture', paint);
+    on(p.localVideo, 'webkitpresentationmodechanged', paint);
+    paint();
+  }
+
+  async function pipButton() {
+    const video = p.localVideo;
+    try {
+      if (V.pipSupport(document, video) === 'webkit') {
+        video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+      } else if (document.pictureInPictureElement === video) {
+        await document.exitPictureInPicture();
+      } else {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      announce(t('La petite fenêtre n’est pas disponible ici.'));
+    }
+  }
+
+  /** Leaving the player closes its small window too. */
+  function closePictureInPicture(ctx) {
+    const video = ctx.localVideo;
+    if (document.pictureInPictureElement === video) document.exitPictureInPicture?.().catch(() => {});
+    if (video?.webkitPresentationMode === 'picture-in-picture') { try { video.webkitSetPresentationMode('inline'); } catch { /* gone */ } }
+  }
 
   // ---------- Watching together (together.js) ----------
 
@@ -1185,7 +1226,7 @@
     if (!top) return;
     const badge = document.createElement('div');
     badge.className = 'player-group';
-    badge.innerHTML = '<span class="player-group-label">Ensemble</span><button class="player-group-leave" type="button">Quitter la séance</button>';
+    badge.innerHTML = `<span class="player-group-label">${t('Ensemble')}</span><button class="player-group-leave" type="button">${t('Quitter la séance')}</button>`;
     top.appendChild(badge);
     on(badge.querySelector('button'), 'click', () => close());
   }
@@ -1195,7 +1236,7 @@
   const INPUT_API = {
     on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
     close: () => close(), leave, openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo,
-    position, duration, restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton,
+    position, duration, restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton,
   };
 
   function bindControls() {
@@ -1229,6 +1270,7 @@
     T.removeTrack(ctx);
     ctx.castOff?.();
     ctx.airplayOff?.();
+    closePictureInPicture(ctx);
     // Leaving the player stops the film on the TV too; the TV stays connected for the next one.
     if (ctx.video.isRemote) ctx.video.release({ stop: true }); else ctx.video.pause();
     if (document.fullscreenElement) document.exitFullscreen().catch(noop);
@@ -1266,7 +1308,7 @@
     if (F && (!F.on('journal') || !F.option('journalAuto'))) return; // switched off by the owner
     if (!J || !ctx.played || ctx.film.episode || !(ended || (dur && at / dur >= WATCHED_RATIO))) return;
     J.recordViewing(ctx.film)
-      .then((entry) => { if (entry) announceOnPage(`${ctx.film.title} est ajouté à ton journal.`); })
+      .then((entry) => { if (entry) announceOnPage(t('{title} est ajouté à ton journal.', { title: ctx.film.title })); })
       .catch(noop); // the journal is a bonus: never in the way of leaving the player
   }
 
@@ -1275,7 +1317,7 @@
     const primary = document.querySelector('#main .actions .btn-primary');
     if (primary) primary.focus({ preventScroll: true });
     else if (ctx.opener && document.contains(ctx.opener)) ctx.opener.focus();
-    if (resume > 0) announceOnPage(`Position enregistrée à ${V.spoken(resume)}.`);
+    if (resume > 0) announceOnPage(t('Position enregistrée à {time}.', { time: V.spoken(resume) }));
   }
 
   /**
@@ -1378,7 +1420,7 @@
       const eyebrow = T.nativeEyebrow(film);
       const byline = film.episode
         ? (film.year ? String(film.year) : '')
-        : (director ? `Un film de ${director}` : '');
+        : (director ? t('Un film de {name}', { name: director }) : '');
       const theme = T.nativeTheme(document.documentElement?.dataset?.kinoTheme);
       nativeState = { film, info, next, prev, opener, profile: local ? 'local' : profile, local: Boolean(local), started: false, startAt: at, audioIndex: audio?.index ?? -1, subIndex: sub?.index ?? -1, quality };
       const payload = {
@@ -1401,7 +1443,7 @@
         audioTracks: info.audioTracks.map((t) => ({ index: t.index, label: t.label, lang: t.lang || '' })),
         allSubtitles: info.subtitleTracks.map((t) => ({ index: t.index, label: V.subtitleName(t), lang: t.lang || '' })),
         chapters: (info.chapters || []).map((c, i) => ({
-          name: c.name || `Chapitre ${i + 1}`,
+          name: c.name || t('Chapitre {number}', { number: i + 1 }),
           startMs: Math.round(PB.ticksToSeconds(c.startTicks) * 1000),
         })),
         qualities: qualityMenu.items,
@@ -1435,7 +1477,7 @@
       // The file kept on the phone does not play: say so where it is listed, rather than asking the server.
       const { film } = nativeState;
       finishNativeSession(posSec, durSec, { stay: true });
-      window.KinoDownloads.markBroken(film.id, 'Ce film gardé sur le téléphone ne se lit pas : supprime-le, puis télécharge-le de nouveau.');
+      window.KinoDownloads.markBroken(film.id, t('Ce film gardé sur le téléphone ne se lit pas : supprime-le, puis télécharge-le de nouveau.'));
       S.go('#/downloads');
     } else if (ev.type === 'no-audio') {
       const { film, next, prev, profile, startAt, audioIndex, subIndex, quality } = nativeState;
@@ -1493,12 +1535,12 @@
         try { classic = JSON.parse(window.KinoNative?.getCastDevices?.() || '[]'); } catch { classic = []; }
         const choices = [];
         if (plusTargets.length) {
-          plusTargets.forEach((t) => {
+          plusTargets.forEach((tg) => {
             choices.push({
               kind: 'cast-plus',
-              id: t.sessionId,
-              name: t.name,
-              label: `Cast+ · ${t.name} (qualité originale)`,
+              id: tg.sessionId,
+              name: tg.name,
+              label: t('Cast+ · {name} (qualité originale)', { name: tg.name }),
             });
           });
         } else {
@@ -1506,7 +1548,7 @@
             kind: 'info',
             id: '',
             name: '',
-            label: 'Cast+ · Ouvre Kino sur ta TV pour diffuser en qualité originale',
+            label: t('Cast+ · Ouvre Kino sur ta TV pour diffuser en qualité originale'),
           });
         }
         if (classic.length) {
@@ -1515,7 +1557,7 @@
               kind: 'cast-classic',
               id: c.id,
               name: c.name,
-              label: `Cast classique · ${c.name}`,
+              label: t('Cast classique · {name}', { name: c.name }),
             });
           });
         } else if (window.KinoNative?.isClassicCastAvailable?.()) {
@@ -1523,7 +1565,7 @@
             kind: 'info',
             id: '',
             name: '',
-            label: 'Cast classique · Aucun Chromecast détecté sur ce Wi-Fi',
+            label: t('Cast classique · Aucun Chromecast détecté sur ce Wi-Fi'),
           });
         }
         window.KinoNative?.showCastChoices?.(JSON.stringify(choices));
@@ -1542,8 +1584,8 @@
         subtitleIndex: subIndex,
       }).then(() => {
         window.KinoCastPlus.showRemoteBar({
-          targetName: `Cast+ · ${targetName}`,
-          title: film.title || 'Lecture',
+          targetName: t('Cast+ · {name}', { name: targetName }),
+          title: film.title || t('Lecture'),
           image: film.poster || '',
           onToggle: (pause) => window.KinoCastPlus.sendCommand(sessionId, pause ? 'Pause' : 'Unpause').catch(noop),
           onStop: () => window.KinoCastPlus.sendCommand(sessionId, 'Stop').catch(noop),
@@ -1573,8 +1615,8 @@
         };
         window.KinoNative.startClassicCast(JSON.stringify(media));
         window.KinoCastPlus?.showRemoteBar?.({
-          targetName: `Cast · ${targetName}`,
-          title: film.title || 'Lecture',
+          targetName: t('Cast · {name}', { name: targetName }),
+          title: film.title || t('Lecture'),
           image: film.poster || '',
           onToggle: (pause) => window.KinoNative?.controlClassicCast?.(pause ? 'pause' : 'play'),
           onStop: () => window.KinoNative?.controlClassicCast?.('stop'),
@@ -1631,6 +1673,7 @@
     p.els.quality.hidden = p.local != null;
     paintEpisodeButtons();
     bindCast();
+    bindPictureInPicture();
     if (remote) {
       unbindVideo();
       p.video = remote;

@@ -1,5 +1,6 @@
 // Tests of subtitle appearance & positioning (prototype/subtitle-style.js).
 // node --test prototype/tests/
+import '../i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -9,6 +9,7 @@
   const S = window.KinoStore;
   const R = window.KinoRequests;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
   const RETRY_MS = 45_000;      // the server adds a title about a minute after the download ends
   const TRIES = 4;
   const tries = new Map();      // request id → times the library was loaded again for it
@@ -16,8 +17,8 @@
   let retryTimer = 0;
 
   function line(item) {
-    if (item.type === 'episodes') return item.count > 1 ? `${item.count} nouveaux épisodes` : '1 nouvel épisode';
-    return item.kind === 'tv' ? 'La série est arrivée' : 'Le film est arrivé';
+    if (item.type === 'episodes') return n(item.count, '{n} nouvel épisode', '{n} nouveaux épisodes');
+    return item.kind === 'tv' ? t('La série est arrivée') : t('Le film est arrivé');
   }
 
   function itemHTML(item) {
@@ -28,15 +29,15 @@
     return `<li><a class="req-news-item" href="${esc(href)}">
       <span class="req-news-poster">${poster}</span>
       <span class="req-news-text"><strong>${esc(item.title)}</strong>
-        <span class="small muted">${esc(owned ? line(item) : 'Arrive dans ta bibliothèque d’un instant à l’autre')}</span></span>
+        <span class="small muted">${esc(owned ? line(item) : t('Arrive dans ta bibliothèque d’un instant à l’autre'))}</span></span>
     </a></li>`;
   }
 
   function bannerHTML(items) {
     return `<section class="req-news page-pad" aria-labelledby="req-news-t">
       <div class="req-news-head">
-        <h2 class="eyebrow" id="req-news-t">Nouveau</h2>
-        <button class="btn btn-ghost" type="button" data-news-hide>Masquer</button>
+        <h2 class="eyebrow" id="req-news-t">${t('Nouveau')}</h2>
+        <button class="btn btn-ghost" type="button" data-news-hide>${t('Masquer')}</button>
       </div>
       <ul class="req-news-list">${items.map(itemHTML).join('')}</ul>
     </section>`;

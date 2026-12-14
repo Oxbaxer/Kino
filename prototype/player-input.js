@@ -19,7 +19,7 @@
   let on; let later; let cancel; let state; let togglePlay; let jump; let showChrome; let hideChrome; let scheduleHide;
   let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusPanelStart; let toggleFullscreen;
   let leave; let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let toggleSubtitles; let nudgeSubOffset; let playNext; let playPrev;
-  let castButton; let airplayButton;
+  let castButton; let airplayButton; let pipButton;
 
   // ---------- Keyboard and remote ----------
 
@@ -256,6 +256,7 @@
     chapters: () => openPanel('chapters'),
     cast: () => castButton(),
     airplay: () => airplayButton(),
+    pip: () => pipButton(),
     'close-panel': () => closePanel(),
     restart: () => restart(),
     retry: () => retry(),
@@ -281,7 +282,7 @@
     ({
       on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close, leave,
       openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
-      restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton,
+      restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton,
     } = api);
     const { root, els } = p;
     on(window, 'keydown', onKeyDown, true);

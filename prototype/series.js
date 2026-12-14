@@ -6,6 +6,7 @@
 (function (root) {
   'use strict';
 
+  const { t } = root.KinoI18n;
   const TICKS_PER_MINUTE = 600_000_000;
   const SPECIALS = 0;   // bonus videos: the server's season 0, and anything without a season number
   const GENERIC_SEASON = /^(season|saison|staffel|temporada|stagione)\s*\d+$/i;
@@ -16,7 +17,7 @@
   /** « Pilote_01 - Le Duel.mkv » → « Pilote 01 - Le Duel ». */
   const fileTitle = (file) => file.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-  const label = (ep) => (ep.season === SPECIALS ? 'Bonus' : `S${ep.season} É${ep.number}`);
+  const label = (ep) => (ep.season === SPECIALS ? t('Bonus') : t('S{season} É{number}', { season: ep.season, number: ep.number }));
 
   /**
    * A readable title when the server kept the file name: « Kaamelott.S01E001.Heat » → « Heat »,
@@ -84,14 +85,14 @@
     const sb = b.season === SPECIALS ? Infinity : b.season;
     if (sa !== sb) return sa - sb;
     if (a.season === SPECIALS && a.folderRank !== b.folderRank) return a.folderRank - b.folderRank;
-    return a.number - b.number || a.name.localeCompare(b.name, 'fr', { numeric: true });
+    return a.number - b.number || a.name.localeCompare(b.name, root.KinoI18n.locale, { numeric: true });
   }
 
   /** The name of a season: its folder name when it has one of its own (« Livre I »), else « Saison 2 ». */
   function seasonName(number, eps, names) {
-    if (number === SPECIALS) return 'Bonus';
+    if (number === SPECIALS) return t('Bonus');
     const own = [eps.find((ep) => ep.folder)?.folder, names.get(number)].find((n) => n && !GENERIC_SEASON.test(n));
-    return own || `Saison ${number}`;
+    return own || t('Saison {number}', { number });
   }
 
   /**

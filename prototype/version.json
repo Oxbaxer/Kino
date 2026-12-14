@@ -1,6 +1,18 @@
 {
-  "version": "2026.12.14.6",
+  "version": "2026.12.14.8",
   "history": [
+    {
+      "version": "2026.12.14.8",
+      "items": [
+        "Petite fenêtre sur le téléphone : pendant un film, « Réduire » le garde dans une petite fenêtre pendant que tu utilises d’autres applis. Il y passe aussi tout seul quand tu quittes Kino pendant la lecture. Mets l’appli à jour pour en profiter."
+      ]
+    },
+    {
+      "version": "2026.12.14.7",
+      "items": [
+        "Kino parle anglais : l’interface suit la langue de l’appareil, et tu peux la choisir dans Réglages › Apparence › « Langue · Language ». L’appli Android aussi (mets-la à jour). L’Administration reste en français pour l’instant."
+      ]
+    },
     {
       "version": "2026.12.14.6",
       "items": [

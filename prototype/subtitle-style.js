@@ -10,6 +10,8 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
+
   const KEY = 'kino-subtitles';
   const FONT_SHEET = 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Lexend:wght@400;500;600&display=swap';
   const FONT_LINK_ID = 'kino-sub-fonts';
@@ -30,10 +32,10 @@
   const LIFTS = { bottom: 0, raised: 1, high: 2 };
 
   const PRESETS = [
-    { id: 'classic', label: 'Classique', look: { color: 'white', edge: 'outline', bg: 'none' } },
-    { id: 'shadow', label: 'Ombre', look: { color: 'white', edge: 'shadow', bg: 'none' } },
-    { id: 'band', label: 'Bandeau', look: { color: 'white', edge: 'shadow', bg: 'strong' } },
-    { id: 'yellow', label: 'Jaune', look: { color: 'yellow', edge: 'outline', bg: 'none' } },
+    { id: 'classic', label: t('Classique'), look: { color: 'white', edge: 'outline', bg: 'none' } },
+    { id: 'shadow', label: t('Ombre'), look: { color: 'white', edge: 'shadow', bg: 'none' } },
+    { id: 'band', label: t('Bandeau'), look: { color: 'white', edge: 'shadow', bg: 'strong' } },
+    { id: 'yellow', label: t('Jaune'), look: { color: 'yellow', edge: 'outline', bg: 'none' } },
   ];
   const DEFAULTS = Object.freeze({ color: 'white', edge: 'outline', bg: 'none', size: 'm', font: 'standard', position: 'bottom' });
   const ALLOWED = { color: COLORS, edge: EDGES, bg: BGS, size: SIZES, font: FONTS, position: LIFTS };
@@ -104,16 +106,16 @@
   const esc = (s) => (window.KinoArt && window.KinoArt.esc ? window.KinoArt.esc(s) : String(s));
 
   const GROUPS = [
-    { id: 'preset', label: 'Style', hint: 'Le bandeau reste lisible même sur une image très claire.',
+    { id: 'preset', label: t('Style'), hint: t('Le bandeau reste lisible même sur une image très claire.'),
       options: PRESETS.map((p) => ({ value: p.id, label: p.label })) },
-    { id: 'size', label: 'Taille', hint: '',
-      options: [['s', 'Petite'], ['m', 'Normale'], ['l', 'Grande'], ['xl', 'Très grande']].map(([value, label]) => ({ value, label })) },
-    { id: 'font', label: 'Police', hint: 'Atkinson et Lexend aident quand les lettres se mélangent.',
-      options: [['standard', 'Standard'], ['atkinson', 'Atkinson Hyperlegible'], ['lexend', 'Lexend'], ['serif', 'Serif']].map(([value, label]) => ({ value, label })) },
-    { id: 'bg', label: 'Fond derrière le texte', hint: '',
-      options: [['none', 'Aucun'], ['light', 'Léger'], ['strong', 'Fort']].map(([value, label]) => ({ value, label })) },
-    { id: 'position', label: 'Position', hint: 'Plus haut si ta télé coupe le bas de l’image ou si le film a déjà du texte incrusté.',
-      options: [['bottom', 'En bas'], ['raised', 'Plus haut'], ['high', 'Très haut']].map(([value, label]) => ({ value, label })) },
+    { id: 'size', label: t('Taille'), hint: '',
+      options: [['s', t('Petite')], ['m', t('Normale')], ['l', t('Grande')], ['xl', t('Très grande')]].map(([value, label]) => ({ value, label })) },
+    { id: 'font', label: t('Police'), hint: t('Atkinson et Lexend aident quand les lettres se mélangent.'),
+      options: [['standard', t('Standard')], ['atkinson', 'Atkinson Hyperlegible'], ['lexend', 'Lexend'], ['serif', 'Serif']].map(([value, label]) => ({ value, label })) },
+    { id: 'bg', label: t('Fond derrière le texte'), hint: '',
+      options: [['none', t('Aucun')], ['light', t('Léger')], ['strong', t('Fort')]].map(([value, label]) => ({ value, label })) },
+    { id: 'position', label: t('Position'), hint: t('Plus haut si ta télé coupe le bas de l’image ou si le film a déjà du texte incrusté.'),
+      options: [['bottom', t('En bas')], ['raised', t('Plus haut')], ['high', t('Très haut')]].map(([value, label]) => ({ value, label })) },
   ];
 
   function presetOf(value) {
@@ -140,18 +142,18 @@
 
   function sectionHtml(value) {
     return `<section class="section subset" aria-labelledby="subs-set">
-        <div class="section-head"><h2 id="subs-set">Sous-titres</h2></div>
-        <p class="muted">Choisis l’aspect et la position des sous-titres dans le lecteur de Kino (web, téléphone et TV).</p>
+        <div class="section-head"><h2 id="subs-set">${t('Sous-titres')}</h2></div>
+        <p class="muted">${t('Choisis l’aspect et la position des sous-titres dans le lecteur de Kino (web, téléphone et TV).')}</p>
         <div class="subset-layout">
           <div class="subset-preview" aria-hidden="true">
             <div class="subset-preview-subs">
-              <p class="player-cue">Voilà à quoi ressembleront</p>
-              <p class="player-cue">tes sous-titres.</p>
+              <p class="player-cue">${t('Voilà à quoi ressembleront')}</p>
+              <p class="player-cue">${t('tes sous-titres.')}</p>
             </div>
           </div>
           <div class="subset-controls">
             ${GROUPS.map((g) => groupHtml(g, value)).join('')}
-            <button class="btn subset-reset" type="button" data-sub-reset>Réinitialiser</button>
+            <button class="btn subset-reset" type="button" data-sub-reset>${t('Réinitialiser')}</button>
           </div>
         </div>
       </section>`;

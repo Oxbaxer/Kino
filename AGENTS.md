@@ -31,7 +31,8 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 
 - Not a developer; a cinephile with a Blu-ray collection in every format. Explain plainly, no jargon.
 - **Always answer in French, with « tu ».** Code, comments, commit messages and technical docs: English.
-  README.md and docs/FONCTIONNALITES.md: French, « vous » style. Interface text: French, « tu ».
+  README.md and docs/FONCTIONNALITES.md: French, « vous » style. Interface text: French, « tu », written in `t('…')` with its English in
+  `prototype/i18n/en-*.js` (a test fails when one is missing; Administration is still French only).
 - End each turn with what was done, what was verified, what was not, and **one** clear question when the
   next step is theirs (commit? push? restart?). Never repeat a question they passed over.
 
@@ -68,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (308 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (317 tests as of 2026-12-14); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -118,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -195,6 +196,9 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 ## 8. Open items and known issues
 
 Not verified yet (need the owner's signed-in server or a click):
+- The small window (« Réduire ») in the Android app on a real phone (v2026.12.14.8).
+- The English interface on the real server (pages that need a server: player, requests, downloads, invitations) and
+  the Android app in English (phone set to English). Checked on the demo in a separate tab, and by tests.
 - Invitations on the real server: creating a link (Administration › Utilisateurs › « Inviter quelqu'un ») and a
   real person using it (verified end to end on a fake server with the real keys service, 2026-12-14).
 - Administration › Programmes on the real signed-in server: the page, a real update of one program and a real
@@ -224,6 +228,44 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Small window (picture-in-picture) on phones (v2026.12.14.8)
+- What: Android app: new `PictureInPicture.java` (support check, aspect ratio within 1:2.39–2.39:1, enter / update with
+  one play / pause RemoteAction, private broadcast receiver), manifest `supportsPictureInPicture`, « ⧉ Réduire » pill
+  in `KinoPlayerChrome` (phones / tablets only), `NativePlayerController.enterPictureInPicture` /
+  `onPictureInPictureChanged` (controls and sheets hidden while small), `MainActivity`: leaving the app while a film
+  plays enters it (`onUserLeaveHint`), `onPause` no longer pauses in the small window, `onStop` pauses (window
+  closed). Strings in values / values-en. Web player: « Réduire en petite fenêtre » button (`player-view.js pipSupport`:
+  standard or Safari webkit; hidden while casting and with a TV remote), left when the player closes. Test in
+  `player-view.test.mjs`. FONCTIONNALITES, android-tv/README.
+- Why: the owner: « je veux que tu ajoutes un bouton Picture in picture sur le téléphone ».
+- Verified: 317/317 tests; APK built (code 6121408) with no error and served. Web player in a separate tab with a
+  generated test video: button hidden where the browser has no PiP (the pane), shown, enters, comes back and closes
+  with the player when PiP is simulated. Not verified: the Android small window on a real phone, the real PiP of a
+  phone browser.
+- State: committed with the English interface below (one commit, release v2026.12.14.8); APK live on `/tv/`.
+- Next: the owner updates the app and tries « Réduire ».
+
+### 2026-12-14 · Claude · Kino in English (v2026.12.14.7, released with v2026.12.14.8)
+- What: new `prototype/i18n.js` (`KinoI18n`: the French sentence is the key, `t(fr, vars)`, `n(count, one, many)` with
+  each language's plural rule, `locale` fr-FR / en-GB, language = choice in `localStorage kino.lang` else the device's,
+  French in Node so tests keep French) and 5 dictionaries `prototype/i18n/en-{shell,player,pages,requests,account}.js`
+  (~970 sentences). Every user-facing `prototype/*.js` converted (4 sonnet sub-agents on separate files, shared
+  vocabulary), `offline.html` (inline rule), « Langue · Language » chips in Réglages › Apparence (reloads). Android:
+  `res/values-en/strings.xml`, French hard-coded in Java moved to strings.xml (follows the phone's language). A new
+  English install sets the server's metadata language to English. Not translated: `prototype/admin/`, demo data,
+  `WATCHLIST_NAME 'À voir'` (name of the server playlist), the device name sent to Jellyfin. Docs: FONCTIONNALITES,
+  README.en, TECHNICAL, ROADMAP, DECISIONS 004.
+- Why: roadmap « English »; the owner: « Lancer l'anglais ».
+- Verified: 315/315 tests (new `i18n.test.mjs`: every `t()`/`n()` sentence has English with the same {values});
+  5 duplicated keys made identical; no shadowed `t`/`n` around a call (script check). Demo in a separate tab: 13 pages
+  in English show only demo data in French; in French no English leaks; sign-in page in English; no script error.
+  APK built (code 6121407) and served. Not verified: pages that need a server, the player, the Android app in English.
+- Owner check: « c'est fonctionnel, mais adapte le style du menu déroulant »: the language is now chosen with the same
+  radio chips as « Mode léger » (`pages.js languageHTML`, `.settings-language` in settings.css); left / right move, OK
+  chooses and reloads. Checked in the 4 themes and with real keys in a separate tab.
+- State: committed together with the small window (release v2026.12.14.8); live after a reload.
+- Next: Administration in English later.
 
 ### 2026-12-14 · Claude · Offline downloads in the Android app (v2026.12.14.6)
 - What: new `android-tv/.../NativeDownloads.java` (Android `DownloadManager`, files in `getExternalFilesDir("kino-downloads")/<id>/`,

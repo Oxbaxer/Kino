@@ -55,6 +55,10 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   s'adapte automatiquement à l'écran (tactile sur téléphone/tablette, télécommande en plein écran sur TV) et intègre
   **ExoPlayer** habillé au style cinéma Kino (lecture fluide 4K, HDR, MKV, audio natif, chapitres, sous-titres
   personnalisés et synchronisation 24p sur TV).
+- **Petite fenêtre sur le téléphone** : pendant un film, « Réduire » le garde dans une petite fenêtre au-dessus des
+  autres applications (avec un bouton lecture / pause). Le film y passe aussi tout seul quand vous quittez Kino
+  pendant la lecture. Dans le navigateur d'un téléphone ou d'un ordinateur, le lecteur propose le même bouton
+  quand le navigateur sait le faire.
 - **Le son intact jusqu'à votre télé ou votre ampli** : l'application demande à la télé (ou à l'ampli branché derrière)
   ce qu'elle accepte par le câble HDMI. Dolby Digital, Dolby Digital+ et **Dolby Atmos** lui arrivent tels quels ; avec
   un ampli, le son **sans perte** (TrueHD, DTS-HD) et le **7.1** aussi. Ce qu'elle ne sait pas lire est converti, en
@@ -77,6 +81,9 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
 
 - **Profil et avatar personnalisé** : choisissez parmi 12 avatars cinéphiles Kino ou importez votre propre photo avec
   recadrage interactif (les métadonnées personnelles de l'image sont effacées automatiquement).
+- **En français ou en anglais** : l'interface suit la langue de l'appareil ; on peut la choisir dans Réglages ›
+  Apparence › « Langue · Language ». L'application Android suit la langue du téléphone. L'Administration reste
+  en français pour l'instant.
 - **Quatre ambiances** : Palais (salle de cinéma classique), Console, Cabine (la cabine de projection) et
   Programme (le programme papier).
 - **Accessible** : utilisable au clavier et à la télécommande, contrastes soignés, animations réduites si l'appareil

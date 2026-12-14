@@ -1,4 +1,5 @@
 // Tests of the series logic (series.js): node --test prototype/tests
+import '../i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../series.js';

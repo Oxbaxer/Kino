@@ -2,6 +2,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const S = window.KinoStore;
   const UI = window.KinoUI;
   const P = window.KinoPages;
@@ -14,7 +15,7 @@
 
   /** Loads the signed-in server's library and shows it; falls back to the sign-in form. */
   async function startServer() {
-    P.renderLoading('Chargement de ta bibliothèque…');
+    P.renderLoading(t('Chargement de ta bibliothèque…'));
     try {
       // Administrator rights are re-read at every start; a failure there must not block the library.
       const [library] = await Promise.all([
@@ -37,7 +38,7 @@
       if (e.kind === 'auth') await Server.signOut();
       await probe;
       P.renderConnect({
-        error: e.kind === 'auth' ? 'Ta session a expiré : reconnecte-toi.' : e.message,
+        error: e.kind === 'auth' ? t('Ta session a expiré : reconnecte-toi.') : e.message,
         onSignedIn: startServer, attachedUrl,
       });
     }
@@ -276,7 +277,7 @@
   });
   if (Server.loadSession()) startServer();
   else {
-    P.renderLoading('Connexion à ton serveur…');
+    P.renderLoading(t('Connexion à ton serveur…'));
     probe.then(route);
   }
 })();

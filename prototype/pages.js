@@ -5,6 +5,7 @@
   const S = window.KinoStore;
   const UI = window.KinoUI;
   const { esc, spineHTML } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
   const { mountShelf } = window.KinoShelf;
   const { state } = S;
   const openTitle = (f) => S.go(`#/film/${f.id}`);
@@ -19,19 +20,19 @@
   function renderProfiles() {
     document.getElementById('app').innerHTML = `<main class="profiles" id="main" tabindex="-1">
       ${UI.logo('big')}
-      <h1 class="display">Qui regarde ?</h1>
+      <h1 class="display">${t('Qui regarde ?')}</h1>
       <div class="profile-list">
         ${S.PROFILES.map((p) => {
           const img = window.KinoAvatars?.localUrl?.(p.id) || '';
           return `<button class="profile-btn" type="button" data-profile="${p.id}">
-          <span class="profile-face${img ? ' avatar--image' : ''}" style="background:${p.color}" aria-hidden="true">${img ? `<img class="avatar-img" src="${esc(img)}" alt="" decoding="async">` : esc(p.name[0])}${p.kids ? '<span class="profile-tag">TP</span>' : ''}</span>
+          <span class="profile-face${img ? ' avatar--image' : ''}" style="background:${p.color}" aria-hidden="true">${img ? `<img class="avatar-img" src="${esc(img)}" alt="" decoding="async">` : esc(p.name[0])}${p.kids ? `<span class="profile-tag">${t('TP')}</span>` : ''}</span>
           <span class="profile-name">${esc(p.name)}</span>
         </button>`;
         }).join('')}
       </div>
-      <p class="muted">Le profil Enfants n'affiche que les titres tous publics.</p>
-      <p class="demo-note">Ces profils et ces titres sont une démonstration.
-        <a class="btn" href="#/connect">Connecter mon serveur Kino</a></p>
+      <p class="muted">${t('Le profil Enfants n\'affiche que les titres tous publics.')}</p>
+      <p class="demo-note">${t('Ces profils et ces titres sont une démonstration.')}
+        <a class="btn" href="#/connect">${t('Connecter mon serveur Kino')}</a></p>
     </main>`;
     document.querySelectorAll('[data-profile]').forEach((b) => b.addEventListener('click', () => {
       state.profile = b.dataset.profile;
@@ -51,23 +52,23 @@
         const minutes = Math.round(Math.max(0, at.runtimeTicks - at.positionTicks) / TICKS_PER_MINUTE);
         return {
           pct: at.runtimeTicks ? (at.positionTicks / at.runtimeTicks) * 100 : 0,
-          left: `${at.label} · reste ${S.duration(Math.max(1, minutes))}`,
+          left: t('{label} · reste {time}', { label: at.label, time: S.duration(Math.max(1, minutes)) }),
         };
       }
-      if (at && f.episodes) return { pct: (at.episode / f.episodes) * 100, left: `Saison ${at.season} · Épisode ${at.episode}` };
-      return { pct: (f.progress / (f.runtime || f.progress)) * 100, left: `Reste ${S.duration(f.runtime - f.progress)}` };
+      if (at && f.episodes) return { pct: (at.episode / f.episodes) * 100, left: t('Saison {season} · Épisode {episode}', { season: at.season, episode: at.episode }) };
+      return { pct: (f.progress / (f.runtime || f.progress)) * 100, left: t('Reste {time}', { time: S.duration(f.runtime - f.progress) }) };
     };
     const card = (f) => {
       const { pct, left } = where(f);
       // A server series resumes its episode straight away (bindResume); the link is the way without script.
-      const ep = f.resumeAt?.episodeId ? ` data-resume-ep="${esc(f.resumeAt.episodeId)}" aria-label="Reprendre ${esc(f.title)}, ${esc(left)}"` : '';
+      const ep = f.resumeAt?.episodeId ? ` data-resume-ep="${esc(f.resumeAt.episodeId)}" aria-label="${esc(t('Reprendre {title}, {left}', { title: f.title, left }))}"` : '';
       return `<a class="resume-card" href="#/film/${f.id}"${ep}>${UI.thumb(f)}
         <div><h3>${esc(f.title)}</h3>
-          <div class="progress" role="progressbar" aria-label="Progression" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+          <div class="progress" role="progressbar" aria-label="${t('Progression')}" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
           <p class="small">${left}</p></div></a>`;
     };
     return `<section class="row page-pad" aria-labelledby="resume-title">
-      <div class="row-head"><h2 id="resume-title">Reprendre</h2></div>
+      <div class="row-head"><h2 id="resume-title">${t('Reprendre')}</h2></div>
       <div class="resume-list">${items.map(card).join('')}</div>
     </section>`;
   }
@@ -77,13 +78,13 @@
     const card = (f) => {
       const next = f.nextUp;
       const what = `${next.label}${next.name ? ` · ${next.name}` : ''}`;
-      return `<a class="resume-card" href="#/film/${f.id}" data-resume-ep="${esc(next.episodeId)}" aria-label="Regarder ${esc(f.title)}, ${esc(what)}">${UI.thumb(f)}
+      return `<a class="resume-card" href="#/film/${f.id}" data-resume-ep="${esc(next.episodeId)}" aria-label="${esc(t('Regarder {title}, {what}', { title: f.title, what }))}">${UI.thumb(f)}
         <div><h3>${esc(f.title)}</h3>
           <p class="small">${esc(what)}</p>
-          <p class="small muted">Épisode suivant${next.runtime ? ` · ${S.duration(next.runtime)}` : ''}</p></div></a>`;
+          <p class="small muted">${t('Épisode suivant')}${next.runtime ? ` · ${S.duration(next.runtime)}` : ''}</p></div></a>`;
     };
     return `<section class="row page-pad" aria-labelledby="nextup-title">
-      <div class="row-head"><h2 id="nextup-title">À suivre</h2></div>
+      <div class="row-head"><h2 id="nextup-title">${t('À suivre')}</h2></div>
       <div class="resume-list">${items.map(card).join('')}</div>
     </section>`;
   }
@@ -117,7 +118,7 @@
       const items = S.sectionItems(id);
       if (!items.length) return '';
       const slot = `shelf-${id.replace(':', '-')}`;
-      const more = id.startsWith('kind:') ? `<a class="small" href="#/library/${id.slice(5)}">Tout voir</a>` : '';
+      const more = id.startsWith('kind:') ? `<a class="small" href="#/library/${id.slice(5)}">${t('Tout voir')}</a>` : '';
       if (!heroDone) {
         heroDone = true;
         mounts.push({ slot, items, id, label: def.label, mode: 'arc' });
@@ -134,9 +135,9 @@
       </section>`;
     }).join('');
 
-    UI.page('home', `<h1 class="visually-hidden">Accueil</h1>${parts || `<div class="page empty-home">
-      <h2 class="display">Ton accueil est vide</h2>
-      <p class="muted">Choisis les catégories à afficher dans les <a href="#/settings">Réglages</a>.</p></div>`}`);
+    UI.page('home', `<h1 class="visually-hidden">${t('Accueil')}</h1>${parts || `<div class="page empty-home">
+      <h2 class="display">${t('Ton accueil est vide')}</h2>
+      <p class="muted">${t('Choisis les catégories à afficher dans les <a href="#/settings">Réglages</a>.')}</p></div>`}`);
 
     mounts.forEach((mt, i) => {
       const memory = (S.shelfMemory[`home:${mt.id}`] ||= {});
@@ -154,7 +155,7 @@
 
   function directorCards() {
     const list = S.directors.filter((d) => d.id !== '_unknown' && S.filmsOf(d.id).length);
-    if (!list.length) return '<p class="muted">Aucun réalisateur pour l’instant.</p>';
+    if (!list.length) return `<p class="muted">${t('Aucun réalisateur pour l’instant.')}</p>`;
     return `<div class="dir-grid">${list.map((d) => {
       const fs = S.filmsOf(d.id);
       const mine = fs.filter((f) => f.owned).length;
@@ -162,7 +163,7 @@
       return `<a class="dir-card" href="#/director/${esc(d.id)}">
         ${eyebrow ? `<span class="eyebrow">${eyebrow}</span>` : ''}
         <h3>${esc(d.name)}</h3>
-        <span class="small">${mine} titre${mine > 1 ? 's' : ''} dans ta collection sur ${fs.length}</span>
+        <span class="small">${n(mine, '{n} titre dans ta collection sur {total}', '{n} titres dans ta collection sur {total}', { total: fs.length })}</span>
         <div class="spine-strip" aria-hidden="true">${fs.map((f) => `<div class="mini-spine${f.owned ? '' : ' is-missing'}"><div class="spine-wrap">${spineHTML(f, d)}</div></div>`).join('')}</div>
       </a>`;
     }).join('')}</div>`;
@@ -170,15 +171,15 @@
 
   function renderDirectors() {
     UI.page('directors', `<div class="page">
-      <header class="page-head"><h1 class="display">Réalisateurs</h1></header>
+      <header class="page-head"><h1 class="display">${t('Réalisateurs')}</h1></header>
       ${directorCards()}
     </div>`);
   }
 
   function directorHead(d, count, mine) {
     const meta = [esc(d.country), S.lifespan(d), S.isServer()
-      ? `${count} titre${count > 1 ? 's' : ''} dans ta collection`
-      : `${count} titres, ${mine} dans ta collection`].filter(Boolean).join(' · ');
+      ? n(count, '{n} titre dans ta collection', '{n} titres dans ta collection')
+      : n(count, '{n} titre, {mine} dans ta collection', '{n} titres, {mine} dans ta collection', { mine })].filter(Boolean).join(' · ');
     return `${d.original || d.country ? `<p class="eyebrow">${esc(d.original || d.country)}</p>` : ''}
       <h1 class="display">${esc(d.name)}</h1>
       <p class="meta">${meta}</p>
@@ -199,29 +200,29 @@
     const ticks = [];
     for (let y = start; y <= end; y += 5) ticks.push(y);
     UI.page('directors', `<div class="page">
-      <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
+      <button class="back" type="button" data-action="back">${UI.ICONS.back} ${t('Retour')}</button>
       <header class="director-head" id="director-head" style="margin-top:24px">${directorHead(d, fs.length, mine)}</header>
-      ${mine && UI.featureOn('map') ? `<a class="map-link" href="#/map/person/${esc(id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a>` : ''}
+      ${mine && UI.featureOn('map') ? `<a class="map-link" href="#/map/person/${esc(id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>${t('Carte de ses liens dans ta collection')}</a>` : ''}
     </div>
     <section class="row" aria-labelledby="filmo-title">
-      <div class="row-head page-pad"><h2 id="filmo-title">Filmographie</h2></div>
+      <div class="row-head page-pad"><h2 id="filmo-title">${t('Filmographie')}</h2></div>
       <div id="director-shelf"></div>
       <div class="page-pad">
-        <div class="timeline" aria-label="Frise chronologique">
+        <div class="timeline" aria-label="${t('Frise chronologique')}">
           <div class="timeline-axis"></div>
           ${ticks.map((y) => `<span class="tick" style="left:${pct(y)}%"></span>${y % 10 === 0 ? `<span class="tick-label" style="left:${pct(y)}%">${y}</span>` : ''}`).join('')}
           ${fs.filter((f) => f.year > 0).map((f) => {
             const i = fs.indexOf(f);
-            return `<button class="tl-dot${f.owned ? '' : ' is-missing'}" type="button" data-dot="${i}" style="left:${pct(f.year)}%" aria-label="${esc(f.title)}, ${f.year}${f.owned ? '' : ', absent de ta collection'}"></button>`;
+            return `<button class="tl-dot${f.owned ? '' : ' is-missing'}" type="button" data-dot="${i}" style="left:${pct(f.year)}%" aria-label="${esc(f.title)}, ${f.year}${f.owned ? '' : `, ${t('absent de ta collection')}`}"></button>`;
           }).join('')}
         </div>
-        ${S.isServer() ? '' : '<div class="legend"><span>Dans ta collection</span><span class="l-missing">Absent</span></div>'}
+        ${S.isServer() ? '' : `<div class="legend"><span>${t('Dans ta collection')}</span><span class="l-missing">${t('Absent')}</span></div>`}
       </div>
     </section>`);
     const dots = [...document.querySelectorAll('.tl-dot')];
     const memory = (S.shelfMemory[`director:${id}`] ||= {});
     const filmo = shelf(document.getElementById('director-shelf'), fs, {
-      label: `Filmographie de ${d.name}`, memory,
+      label: t('Filmographie de {name}', { name: d.name }), memory,
       onChange: (f) => {
         S.setAmbient(f.color);
         const i = fs.indexOf(f);
@@ -268,7 +269,7 @@
       const heading = section.querySelector('h2');
       if (!section.id) section.id = `settings-sec-${i}`;
       if (heading) heading.tabIndex = -1;
-      return { section, heading, label: heading ? heading.textContent.trim() : `Section ${i + 1}` };
+      return { section, heading, label: heading ? heading.textContent.trim() : t('Section {n}', { n: i + 1 }) };
     });
   }
 
@@ -327,6 +328,17 @@
     if ('IntersectionObserver' in window) highlightSettingsNav(entries, nav);
   }
 
+  /** « Langue · Language »: written in both, so someone lost in the other language still finds it. */
+  function languageHTML() {
+    const I = window.KinoI18n;
+    const chosen = I.choice();
+    const chips = [['auto', I.t('Comme l’appareil')], ['fr', 'Français'], ['en', 'English']]
+      .map(([value, label]) => `<button class="chip" type="button" role="radio" aria-checked="${chosen === value}"
+        tabindex="${chosen === value ? 0 : -1}" data-language="${value}"${value === 'auto' ? '' : ` lang="${value}"`}>${esc(label)}</button>`).join('');
+    return `<div class="settings-language"><p class="light-title" id="lang-title"><strong>Langue · Language</strong></p>
+      <div class="chips light-choices" role="radiogroup" aria-labelledby="lang-title">${chips}</div></div>`;
+  }
+
   function renderSettings() {
     const sections = state.home.map((h, i) => {
       const def = S.SECTIONS.find((s) => s.id === h.id);
@@ -334,58 +346,59 @@
         <label class="sec-label"><input type="checkbox" data-sec-toggle="${h.id}"${h.on ? ' checked' : ''}>
           <span><strong>${esc(def.label)}</strong><span class="small">${esc(def.desc)}</span></span></label>
         <span class="sec-move">
-          <button class="icon-btn" type="button" data-sec-move="${i}:-1" aria-label="Monter ${esc(def.label)}"${i === 0 ? ' disabled' : ''}>${UI.ICONS.up}</button>
-          <button class="icon-btn" type="button" data-sec-move="${i}:1" aria-label="Descendre ${esc(def.label)}"${i === state.home.length - 1 ? ' disabled' : ''}>${UI.ICONS.down}</button>
+          <button class="icon-btn" type="button" data-sec-move="${i}:-1" aria-label="${esc(t('Monter {label}', { label: def.label }))}"${i === 0 ? ' disabled' : ''}>${UI.ICONS.up}</button>
+          <button class="icon-btn" type="button" data-sec-move="${i}:1" aria-label="${esc(t('Descendre {label}', { label: def.label }))}"${i === state.home.length - 1 ? ' disabled' : ''}>${UI.ICONS.down}</button>
         </span>
       </li>`;
     }).join('');
-    const themes = S.THEMES.map((t) => `<button class="theme-card" type="button" role="radio" aria-checked="${state.theme === t.id}" data-theme-pick="${t.id}">
-        <span class="theme-preview" data-kino-theme="${t.id}" aria-hidden="true">
-          <span class="tp-word">Kino</span><span class="tp-pill">Lecture</span>
+    const themes = S.THEMES.map((th) => `<button class="theme-card" type="button" role="radio" aria-checked="${state.theme === th.id}" data-theme-pick="${th.id}">
+        <span class="theme-preview" data-kino-theme="${th.id}" aria-hidden="true">
+          <span class="tp-word">Kino</span><span class="tp-pill">${t('Lecture')}</span>
         </span>
-        <span class="theme-name">${esc(t.name)}</span>
-        <span class="small">${esc(t.desc)}</span>
+        <span class="theme-name">${esc(th.name)}</span>
+        <span class="small">${esc(th.desc)}</span>
       </button>`).join('');
     UI.page('settings', `<div class="page settings">
-      <header class="page-head"><h1 class="display">Profil et réglages</h1></header>
-      <div class="settings-search"><input id="settings-search" type="search" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off"></div>
+      <header class="page-head"><h1 class="display">${t('Profil et réglages')}</h1></header>
+      <div class="settings-search"><input id="settings-search" type="search" placeholder="${t('Rechercher un réglage')}" aria-label="${t('Rechercher un réglage')}" autocomplete="off"></div>
       <div class="settings-layout">
-      <nav id="settings-nav" class="settings-nav" aria-label="Sections des réglages"></nav>
+      <nav id="settings-nav" class="settings-nav" aria-label="${t('Sections des réglages')}"></nav>
       <div id="settings-content" class="settings-content">
-      <p id="settings-empty" class="muted" role="status" hidden>Aucun réglage ne correspond.</p>
+      <p id="settings-empty" class="muted" role="status" hidden>${t('Aucun réglage ne correspond.')}</p>
       <div id="settings-profile-slot"></div>
       <section class="section" aria-labelledby="home-set">
-        <div class="section-head"><h2 id="home-set">Écran d'accueil</h2></div>
-        <p class="muted">Choisis les catégories affichées et leur ordre. La première étagère s'affiche en grand, en arc.</p>
+        <div class="section-head"><h2 id="home-set">${t('Écran d\'accueil')}</h2></div>
+        <p class="muted">${t('Choisis les catégories affichées et leur ordre. La première étagère s\'affiche en grand, en arc.')}</p>
         <ol class="sec-list">${sections}</ol>
       </section>
       <section class="section" aria-labelledby="server-set">
-        <div class="section-head"><h2 id="server-set">Serveur</h2></div>
+        <div class="section-head"><h2 id="server-set">${t('Serveur')}</h2></div>
         ${S.isServer()
-          ? `<p>Connecté à <strong>${esc(window.KinoServer.current().serverName)}</strong> (${esc(window.KinoServer.current().url)}) en tant que <strong>${esc(window.KinoServer.current().userName)}</strong>.</p>
-             <button class="btn" type="button" data-action="signout">Se déconnecter</button>
+          ? `<p>${t('Connecté à <strong>{server}</strong> ({url}) en tant que <strong>{user}</strong>.', { server: esc(window.KinoServer.current().serverName), url: esc(window.KinoServer.current().url), user: esc(window.KinoServer.current().userName) })}</p>
+             <button class="btn" type="button" data-action="signout">${t('Se déconnecter')}</button>
              ${window.KinoServer.current().isAdmin ? `<a class="adm-entry" href="#/admin">${UI.ICONS.shield}
-               <span class="adm-entry-text"><strong>Administrer le serveur</strong>
-               <span class="small">Bibliothèques, utilisateurs, lecture et réglages du serveur, sans quitter Kino.</span></span></a>` : ''}`
-          : `<p class="muted">Tu regardes la démonstration, avec des titres inventés.</p>
-             <a class="btn btn-primary" href="#/connect">Connecter mon serveur Kino</a>`}
+               <span class="adm-entry-text"><strong>${t('Administrer le serveur')}</strong>
+               <span class="small">${t('Bibliothèques, utilisateurs, lecture et réglages du serveur, sans quitter Kino.')}</span></span></a>` : ''}`
+          : `<p class="muted">${t('Tu regardes la démonstration, avec des titres inventés.')}</p>
+             <a class="btn btn-primary" href="#/connect">${t('Connecter mon serveur Kino')}</a>`}
       </section>
       <section class="section" aria-labelledby="app-set" id="settings-app">
-        <div class="section-head"><h2 id="app-set">Application Android &amp; TV</h2></div>
+        <div class="section-head"><h2 id="app-set">${t('Application Android &amp; TV')}</h2></div>
         ${window.KinoNative?.isNativePlayerAvailable?.()
-          ? `<p>Application Kino <strong>${esc(window.KinoNative.getAppVersion?.() || '')}</strong> · lecteur natif ExoPlayer actif.</p>
+          ? `<p>${t('Application Kino <strong>{version}</strong> · lecteur natif ExoPlayer actif.', { version: esc(window.KinoNative.getAppVersion?.() || '') })}</p>
              <div class="actions">
-               <button class="btn btn-primary" type="button" data-native-update>Vérifier la mise à jour</button>
-               ${window.KinoNative.isTv?.() ? '' : '<button class="btn" type="button" data-native-server>Changer de serveur</button>'}
+               <button class="btn btn-primary" type="button" data-native-update>${t('Vérifier la mise à jour')}</button>
+               ${window.KinoNative.isTv?.() ? '' : `<button class="btn" type="button" data-native-server>${t('Changer de serveur')}</button>`}
              </div>`
-          : `<p class="muted" id="settings-app-note">Regarde tes films sans saccades sur Android et Android TV grâce au lecteur natif ExoPlayer.</p>
+          : `<p class="muted" id="settings-app-note">${t('Regarde tes films sans saccades sur Android et Android TV grâce au lecteur natif ExoPlayer.')}</p>
              <div id="settings-app-download"></div>`}
       </section>
       <section class="section" aria-labelledby="look-set">
-        <div class="section-head"><h2 id="look-set">Apparence</h2></div>
-        <div class="theme-grid" role="radiogroup" aria-label="Thème">${themes}</div>
+        <div class="section-head"><h2 id="look-set">${t('Apparence')}</h2></div>
+        <div class="theme-grid" role="radiogroup" aria-label="${t('Thème')}">${themes}</div>
         <label class="switch"><input type="checkbox" data-ambient${state.ambient ? ' checked' : ''}>
-          <span><strong>Lumière d'ambiance</strong><span class="small">Le fond se teinte de la couleur du titre sélectionné.</span></span></label>
+          <span><strong>${t('Lumière d\'ambiance')}</strong><span class="small">${t('Le fond se teinte de la couleur du titre sélectionné.')}</span></span></label>
+        ${languageHTML()}
       </section>
       <div id="settings-extras"></div>
       </div>
@@ -400,20 +413,31 @@
         const box = document.getElementById('settings-app-download');
         if (!box) return;
         if (info?.apk) {
-          box.innerHTML = `<a class="btn btn-primary" href="${esc(info.apk)}" download>Télécharger l’application (${esc(info.versionName || 'APK')})</a>`;
+          box.innerHTML = `<a class="btn btn-primary" href="${esc(info.apk)}" download>${t('Télécharger l’application ({version})', { version: esc(info.versionName || 'APK') })}</a>`;
         } else {
-          box.innerHTML = '<p class="small muted">L’application n’est pas encore compilée sur ce serveur (Administration › Mise à jour).</p>';
+          box.innerHTML = `<p class="small muted">${t('L’application n’est pas encore compilée sur ce serveur (Administration › Mise à jour).')}</p>`;
         }
       }).catch(() => {});
     }
     const main = document.getElementById('main');
     main.addEventListener('change', (e) => {
-      const t = e.target;
-      if (t.dataset.secToggle) {
-        state.home = state.home.map((h) => (h.id === t.dataset.secToggle ? { ...h, on: t.checked } : h));
+      const el = e.target;
+      if (el.dataset.secToggle) {
+        state.home = state.home.map((h) => (h.id === el.dataset.secToggle ? { ...h, on: el.checked } : h));
         S.save();
       }
-      if (t.hasAttribute('data-ambient')) { state.ambient = t.checked; S.save(); S.applyLook(); }
+      if (el.hasAttribute('data-ambient')) { state.ambient = el.checked; S.save(); S.applyLook(); }
+    });
+    // Left / right move between the languages (OK chooses: choosing reloads the page). Up / down stay for the remote.
+    main.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step || !e.target.matches?.('[data-language]')) return;
+      const chips = [...main.querySelectorAll('[data-language]')];
+      const next = chips[chips.indexOf(e.target) + step];
+      if (!next) return;
+      e.preventDefault();
+      chips.forEach((c) => { c.tabIndex = c === next ? 0 : -1; });
+      next.focus();
     });
     main.addEventListener('click', (e) => {
       const move = e.target.closest('[data-sec-move]');
@@ -426,6 +450,11 @@
         renderSettings();
         document.querySelector(`[data-sec-move="${i + dir}:${dir}"]:not([disabled])`)?.focus()
           || document.querySelector(`[data-sec-move^="${i + dir}:"]`)?.focus();
+        return;
+      }
+      const language = e.target.closest('[data-language]');
+      if (language) {
+        if (language.getAttribute('aria-checked') !== 'true') { window.KinoI18n.choose(language.dataset.language); location.reload(); }
         return;
       }
       if (e.target.closest('[data-native-update]')) { window.KinoNative?.checkUpdate?.(); return; }
@@ -453,23 +482,23 @@
     const sameMachine = /^https?:$/.test(location.protocol) && location.hostname
       ? `${location.origin}/server` : 'http://localhost:8096';
     const defaultUrl = saved?.url || attachedUrl || (location.port === '8096' ? location.origin : sameMachine);
-    const urlField = `<label class="field"><span>Adresse du serveur</span>
+    const urlField = `<label class="field"><span>${t('Adresse du serveur')}</span>
           <input name="url" type="url" inputmode="url" autocomplete="url" value="${esc(defaultUrl)}" required></label>`;
     // Kino knows its own server: the address is only there for someone who wants another one.
     const urlBlock = attachedUrl && defaultUrl === attachedUrl
-      ? `<details class="connect-other"><summary class="small">Autre serveur</summary>${urlField}</details>` : urlField;
-    const demoLink = attachedUrl ? '' : '<a class="small" href="#/profiles">Revenir à la démonstration</a>';
+      ? `<details class="connect-other"><summary class="small">${t('Autre serveur')}</summary>${urlField}</details>` : urlField;
+    const demoLink = attachedUrl ? '' : `<a class="small" href="#/profiles">${t('Revenir à la démonstration')}</a>`;
     document.getElementById('app').innerHTML = `<main class="profiles connect" id="main" tabindex="-1">
       ${UI.logo('big')}
-      <h1 class="display">Connexion</h1>
+      <h1 class="display">${t('Connexion')}</h1>
       <form class="connect-form" novalidate>
-        <label class="field"><span>Nom d'utilisateur</span>
+        <label class="field"><span>${t('Nom d\'utilisateur')}</span>
           <input name="user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-        <label class="field"><span>Mot de passe</span>
+        <label class="field"><span>${t('Mot de passe')}</span>
           <input name="pw" type="password" autocomplete="current-password"></label>
         ${urlBlock}
         <p class="form-error" role="alert">${esc(error)}</p>
-        <button class="btn btn-primary" type="submit">Se connecter</button>
+        <button class="btn btn-primary" type="submit">${t('Se connecter')}</button>
         ${demoLink}
       </form>
     </main>`;
@@ -480,15 +509,15 @@
       e.preventDefault();
       const btn = form.querySelector('[type=submit]');
       btn.disabled = true;
-      btn.textContent = 'Connexion…';
+      btn.textContent = t('Connexion…');
       errorEl.textContent = '';
       try {
         await window.KinoServer.signIn(form.url.value, form.user.value, form.pw.value);
         await onSignedIn();
       } catch (err) {
-        errorEl.textContent = err.message || 'La connexion a échoué.';
+        errorEl.textContent = err.message || t('La connexion a échoué.');
         btn.disabled = false;
-        btn.textContent = 'Se connecter';
+        btn.textContent = t('Se connecter');
       }
     });
   }
@@ -499,7 +528,7 @@
   }
 
   function renderNotFound() {
-    UI.page('', '<div class="page"><h1 class="display">Introuvable</h1><p><a href="#/home">Retour à l\'accueil</a></p></div>');
+    UI.page('', `<div class="page"><h1 class="display">${t('Introuvable')}</h1><p><a href="#/home">${t('Retour à l\'accueil')}</a></p></div>`);
   }
 
   const { renderFilm } = window.KinoFilmPage;

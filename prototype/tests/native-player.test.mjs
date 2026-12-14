@@ -1,5 +1,6 @@
 // Tests of the native Android / Android TV (Media3 ExoPlayer) playback profile (playback.js).
 // node --test prototype/tests/
+import '../i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

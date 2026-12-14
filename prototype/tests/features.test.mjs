@@ -1,6 +1,8 @@
 // Tests of the features the owner switches on or off (features.js): node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
+import '../i18n.js';
 import '../features.js';
 import '../downloads.js';
 

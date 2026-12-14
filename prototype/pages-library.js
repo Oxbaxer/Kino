@@ -6,6 +6,7 @@
   const UI = window.KinoUI;
   const { FORMAT_LABEL, esc } = window.KinoArt;
   const { mountShelf } = window.KinoShelf;
+  const { t, n } = window.KinoI18n;
   const { state } = S;
   const openTitle = (f) => S.go(`#/film/${f.id}`);
 
@@ -18,15 +19,15 @@
   const pressed = (group, value) => String(state[group] ?? 'all') === String(value);
 
   const SORT_OPTIONS = [
-    ['year', 'Année'],
-    ['recent', 'Ajouts récents'],
-    ['runtime', 'Durée'],
-    ['title', 'Titre'],
+    ['year', t('Année')],
+    ['recent', t('Ajouts récents')],
+    ['runtime', t('Durée')],
+    ['title', t('Titre')],
   ];
   const QUICK_OPTIONS = [
-    ['all', 'Tous'],
-    ['unseen', 'Non vus'],
-    ['short', 'Moins d’1 h 45'],
+    ['all', t('Tous')],
+    ['unseen', t('Non vus')],
+    ['short', t('Moins d’1 h 45')],
     ['hdr', 'HDR'],
   ];
 
@@ -39,7 +40,7 @@
     const counts = new Map();
     pool.forEach((f) => new Set(S.genresOf(f)).forEach((g) => counts.set(g, (counts.get(g) || 0) + 1)));
     return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], window.KinoI18n.locale))
       .map(([g]) => g);
   }
 
@@ -55,9 +56,9 @@
     if (genres.length > TOP_GENRES_NARROW) {
       // With 5 to 8 genres, everything fits on a wide screen: the toggle is only for phones.
       const narrowOnly = !genresExpanded && genres.length <= TOP_GENRES ? ' chip-narrow-only' : '';
-      toggle = `<button class="chip chip-more${narrowOnly}" type="button" data-genre-toggle aria-expanded="${genresExpanded}">${genresExpanded ? 'Moins de genres' : 'Plus de genres'}</button>`;
+      toggle = `<button class="chip chip-more${narrowOnly}" type="button" data-genre-toggle aria-expanded="${genresExpanded}">${genresExpanded ? t('Moins de genres') : t('Plus de genres')}</button>`;
     }
-    return `<div class="chips genre-chips" role="group" aria-label="Genre">${chip('genre', 'all', 'Tous')}${chips}${toggle}</div>`;
+    return `<div class="chips genre-chips" role="group" aria-label="${t('Genre')}">${chip('genre', 'all', t('Tous'))}${chips}${toggle}</div>`;
   }
 
   function filterPool(pool) {
@@ -74,8 +75,8 @@
         return true;
       });
     if (sort === 'recent') return list.sort((a, b) => (b.added || 0) - (a.added || 0) || b.year - a.year);
-    if (sort === 'runtime') return list.sort((a, b) => (a.runtime || 9999) - (b.runtime || 9999) || a.title.localeCompare(b.title, 'fr'));
-    if (sort === 'title') return list.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+    if (sort === 'runtime') return list.sort((a, b) => (a.runtime || 9999) - (b.runtime || 9999) || a.title.localeCompare(b.title, window.KinoI18n.locale));
+    if (sort === 'title') return list.sort((a, b) => a.title.localeCompare(b.title, window.KinoI18n.locale));
     return list.sort((a, b) => a.year - b.year);
   }
 
@@ -85,15 +86,15 @@
     const quickChoices = QUICK_OPTIONS.filter(([id]) => id !== 'hdr' || hasHdr);
     return `<div class="page">
       <header class="page-head">
-        <div><h1 class="display">Bibliothèque</h1><p class="muted" style="margin:6px 0 0">${list.length} titre${list.length > 1 ? 's' : ''}</p></div>
-        <div class="chips" role="group" aria-label="Affichage">${chip('libView', 'shelf', 'Étagère')}${chip('libView', 'grid', 'Grille')}</div>
+        <div><h1 class="display">${t('Bibliothèque')}</h1><p class="muted" style="margin:6px 0 0">${n(list.length, '{n} titre', '{n} titres')}</p></div>
+        <div class="chips" role="group" aria-label="${t('Affichage')}">${chip('libView', 'shelf', t('Étagère'))}${chip('libView', 'grid', t('Grille'))}</div>
       </header>
       <div class="toolbar">
-        <div class="chips" role="group" aria-label="Catégorie">${chip('kind', 'all', 'Tout')}${S.KINDS.map((k) => chip('kind', k.id, k.label)).join('')}</div>
-        <div class="chips" role="group" aria-label="Filtre rapide">${quickChoices.map(([id, label]) => chip('libQuick', id, label)).join('')}</div>
-        <div class="chips" role="group" aria-label="Tri">${SORT_OPTIONS.map(([id, label]) => chip('libSort', id, label)).join('')}</div>
-        <div class="chips" role="group" aria-label="Décennie">${chip('decade', 'all', 'Toutes')}${decades.map((d) => chip('decade', d, `${d}s`)).join('')}</div>
-        <div class="chips" role="group" aria-label="Format">${chip('format', 'all', 'Tous formats')}${['4K', 'BD', 'DVD'].map((f) => chip('format', f, FORMAT_LABEL[f])).join('')}</div>
+        <div class="chips" role="group" aria-label="${t('Catégorie')}">${chip('kind', 'all', t('Tout'))}${S.KINDS.map((k) => chip('kind', k.id, k.label)).join('')}</div>
+        <div class="chips" role="group" aria-label="${t('Filtre rapide')}">${quickChoices.map(([id, label]) => chip('libQuick', id, label)).join('')}</div>
+        <div class="chips" role="group" aria-label="${t('Tri')}">${SORT_OPTIONS.map(([id, label]) => chip('libSort', id, label)).join('')}</div>
+        <div class="chips" role="group" aria-label="${t('Décennie')}">${chip('decade', 'all', t('Toutes'))}${decades.map((d) => chip('decade', d, `${d}s`)).join('')}</div>
+        <div class="chips" role="group" aria-label="${t('Format')}">${chip('format', 'all', t('Tous formats'))}${['4K', 'BD', 'DVD'].map((f) => chip('format', f, FORMAT_LABEL[f])).join('')}</div>
         ${genreChips(genres)}
       </div>
     </div>
@@ -124,13 +125,13 @@
     const view = document.getElementById('library-view');
     if (state.libView === 'grid') {
       view.className = 'page';
-      view.innerHTML = list.length ? `<div class="cover-grid">${list.map(UI.gridItem).join('')}</div>` : '<p class="shelf-empty">Aucun titre ne correspond.</p>';
+      view.innerHTML = list.length ? `<div class="cover-grid">${list.map(UI.gridItem).join('')}</div>` : `<p class="shelf-empty">${t('Aucun titre ne correspond.')}</p>`;
       return;
     }
     const key = `library:${state.kind}:${state.libQuick || 'all'}:${state.libSort || 'year'}:${state.decade}:${state.genre}:${state.format}`;
     mountShelf(view, list, {
       directors: S.dirById, onOpen: openTitle,
-      label: 'Bibliothèque', memory: (S.shelfMemory[key] ||= {}), onChange: (f) => S.setAmbient(f.color),
+      label: t('Bibliothèque'), memory: (S.shelfMemory[key] ||= {}), onChange: (f) => S.setAmbient(f.color),
     });
   }
 

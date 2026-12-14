@@ -1,6 +1,7 @@
 // Tests of the viewing journal logic (journal.js): node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../journal.js';
 
 const { cleanEntry, entryFromFilm, sortEntries, yearsOf, inYear, rewatchIds, stats, monthGroups, importable, today } = globalThis.KinoJournal;

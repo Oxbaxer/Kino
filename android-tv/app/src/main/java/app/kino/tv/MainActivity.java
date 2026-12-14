@@ -388,7 +388,7 @@ public class MainActivity extends AppCompatActivity {
                     JSONObject err = new JSONObject();
                     try {
                         err.put("type", "error");
-                        err.put("message", "Impossible d'ouvrir le lecteur vidéo.");
+                        err.put("message", MainActivity.this.getString(R.string.player_open_failed));
                     } catch (Exception ignored) { /* ignore */ }
                     dispatchNativeEvent(err);
                 }
@@ -423,7 +423,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String downloadStart(String id, String url, String token, String title) {
-            return downloads == null ? "Indisponible sur cet appareil." : downloads.start(id, url, token, title);
+            return downloads == null ? MainActivity.this.getString(R.string.download_unavailable) : downloads.start(id, url, token, title);
         }
 
         @JavascriptInterface
@@ -563,7 +563,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        if (nativePlayer != null && nativePlayer.isOpen()) nativePlayer.pause();
+        // In the small window (picture-in-picture) the film goes on.
+        if (nativePlayer != null && nativePlayer.isOpen() && !inPictureInPicture()) nativePlayer.pause();
         if (castManager != null) castManager.onPause();
         if (web != null) { web.evaluateJavascript(JS_PAUSE, null); web.onPause(); }
         super.onPause();
@@ -575,6 +576,30 @@ public class MainActivity extends AppCompatActivity {
         if (web != null) web.onResume();
         if (castManager != null) castManager.onResume();
         if (updater != null) updater.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        // The small window was closed (or the app left without it): the film stops where it is.
+        if (nativePlayer != null && nativePlayer.isOpen()) nativePlayer.pause();
+        super.onStop();
+    }
+
+    /** Leaving the app (home button, another app) while a film plays: it goes on in a small window. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (nativePlayer != null && nativePlayer.wantsPictureInPictureOnLeave()) nativePlayer.enterPictureInPicture();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(inPip, newConfig);
+        if (nativePlayer != null) nativePlayer.onPictureInPictureChanged(inPip);
+    }
+
+    private boolean inPictureInPicture() {
+        return android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode();
     }
 
     @Override

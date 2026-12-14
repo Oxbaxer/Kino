@@ -8,6 +8,7 @@
   'use strict';
 
   const { esc, coverHTML, spineHTML } = window.KinoArt;
+  const { t } = window.KinoI18n;
   const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ICON_LEFT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M6 1L1 6l5 5M1 6h22"/></svg>';
   const ICON_RIGHT = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M18 1l5 5-5 5M23 6H1"/></svg>';
@@ -194,9 +195,9 @@
         <div class="shelf-stage"></div>
       </div>
       <div class="shelf-caption" aria-live="polite">
-        <button class="shelf-arrow prev" type="button" aria-label="Titre précédent">${ICON_LEFT}</button>
+        <button class="shelf-arrow prev" type="button" aria-label="${t('Titre précédent')}">${ICON_LEFT}</button>
         <div class="cap-mask"></div>
-        <button class="shelf-arrow next" type="button" aria-label="Titre suivant">${ICON_RIGHT}</button>
+        <button class="shelf-arrow next" type="button" aria-label="${t('Titre suivant')}">${ICON_RIGHT}</button>
       </div>`;
 
     const viewport = el.querySelector('.shelf-viewport');
@@ -251,7 +252,7 @@
       const years = it.kind === 'serie' ? `${it.year}–${it.yearEnd ?? ''}` : it.year;
       return `<button class="cap-title" type="button" data-open>${esc(it.title)}</button>
         <span class="cap-orig">${esc(orig)}</span>
-        <span class="cap-meta">${years} — ${esc(it.genre)} · ${esc(d.name)}${it.owned ? '' : ' · absent de ta collection'}</span>`;
+        <span class="cap-meta">${years} — ${esc(it.genre)} · ${esc(d.name)}${it.owned ? '' : ` · ${t('absent de ta collection')}`}</span>`;
     }
 
     // ---- One frame ----

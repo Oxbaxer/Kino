@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
+
   // The library on display: the demo data, or the signed-in server's library.
   let lib = { directors: [], films: [], filmById: {}, dirById: {} };
   function setLibrary({ directors, films }) {
@@ -27,26 +29,26 @@
   }
 
   const KINDS = [
-    { id: 'film', label: 'Films' },
-    { id: 'serie', label: 'Séries' },
-    { id: 'doc', label: 'Documentaires' },
-    { id: 'anim', label: 'Animation' },
+    { id: 'film', label: t('Films') },
+    { id: 'serie', label: t('Séries') },
+    { id: 'doc', label: t('Documentaires') },
+    { id: 'anim', label: t('Animation') },
   ];
 
   // Home screen sections the user can show, hide and reorder in Réglages.
   const SECTIONS = [
-    { id: 'kind:film', label: 'Films', desc: 'Tous tes films, les derniers ajoutés en premier.' },
-    { id: 'resume', label: 'Reprendre', desc: 'Les films et épisodes commencés.' },
-    { id: 'nextup', label: 'À suivre', desc: 'Le prochain épisode de chaque série que tu as commencée.' },
-    { id: 'top', label: 'Les plus vus chez toi', desc: 'Les titres que tu as le plus regardés, du plus vu au moins vu.' },
-    { id: 'kind:serie', label: 'Séries', desc: 'Tes séries, en coffrets.' },
-    { id: 'kind:doc', label: 'Documentaires', desc: 'Tes documentaires.' },
-    { id: 'kind:anim', label: 'Animation', desc: "Tes films d'animation." },
-    { id: 'recent', label: 'Ajouts récents', desc: 'Les 20 derniers titres ajoutés, toutes catégories confondues.' },
-    { id: 'mood:week', label: 'Ajoutés cette semaine', desc: 'Les titres arrivés dans ta collection ces 7 derniers jours.' },
-    { id: 'mood:unseen', label: 'Jamais vus', desc: 'Les films que tu n’as encore jamais regardés.' },
-    { id: 'mood:short', label: 'Moins de 1 h 30', desc: 'Des films courts, pour un soir où il est déjà tard.' },
-    { id: 'mood:family', label: 'En famille', desc: 'Des titres tous publics, à regarder avec les enfants.' },
+    { id: 'kind:film', label: t('Films'), desc: t('Tous tes films, les derniers ajoutés en premier.') },
+    { id: 'resume', label: t('Reprendre'), desc: t('Les films et épisodes commencés.') },
+    { id: 'nextup', label: t('À suivre'), desc: t('Le prochain épisode de chaque série que tu as commencée.') },
+    { id: 'top', label: t('Les plus vus chez toi'), desc: t('Les titres que tu as le plus regardés, du plus vu au moins vu.') },
+    { id: 'kind:serie', label: t('Séries'), desc: t('Tes séries, en coffrets.') },
+    { id: 'kind:doc', label: t('Documentaires'), desc: t('Tes documentaires.') },
+    { id: 'kind:anim', label: t('Animation'), desc: t('Tes films d\'animation.') },
+    { id: 'recent', label: t('Ajouts récents'), desc: t('Les 20 derniers titres ajoutés, toutes catégories confondues.') },
+    { id: 'mood:week', label: t('Ajoutés cette semaine'), desc: t('Les titres arrivés dans ta collection ces 7 derniers jours.') },
+    { id: 'mood:unseen', label: t('Jamais vus'), desc: t('Les films que tu n’as encore jamais regardés.') },
+    { id: 'mood:short', label: t('Moins de 1 h 30'), desc: t('Des films courts, pour un soir où il est déjà tard.') },
+    { id: 'mood:family', label: t('En famille'), desc: t('Des titres tous publics, à regarder avec les enfants.') },
   ];
   const DEFAULT_HOME = [
     { id: 'kind:film', on: true }, { id: 'resume', on: true }, { id: 'nextup', on: true }, { id: 'top', on: true }, { id: 'kind:serie', on: true },
@@ -57,10 +59,10 @@
   // Each theme lives in themes/<id>.css (contract: docs/design/themes-contract.md).
   // bg, fg and accent mirror the theme file; bg also tints the browser bar (meta theme-color).
   const THEMES = [
-    { id: 'palais', name: 'Palais', desc: 'Velours rouge, laiton et carton crème : un palais du cinéma des années 30, juste avant le noir.', bg: '#1c080c', accent: '#c9a24a', fg: '#f2e4c9' },
-    { id: 'console', name: 'Console', desc: 'Ardoise, ambre et cyan : ta collection sur l’écran de bord d’un vaisseau des années 70.', bg: '#0a141b', accent: '#ffb000', fg: '#d6e4e6' },
-    { id: 'cabine', name: 'Cabine', desc: 'Noir de cabine et faisceau du projecteur : la séance vue depuis la lucarne du projectionniste.', bg: '#0c0b0a', accent: '#d8402a', fg: '#ece4d4' },
-    { id: 'programme', name: 'Programme', desc: 'Papier journal, encre noire et rouge d’imprimerie : le programme du mois d’un cinéma de répertoire.', bg: '#e8e2d1', accent: '#d3261c', fg: '#151311' },
+    { id: 'palais', name: 'Palais', desc: t('Velours rouge, laiton et carton crème : un palais du cinéma des années 30, juste avant le noir.'), bg: '#1c080c', accent: '#c9a24a', fg: '#f2e4c9' },
+    { id: 'console', name: 'Console', desc: t('Ardoise, ambre et cyan : ta collection sur l’écran de bord d’un vaisseau des années 70.'), bg: '#0a141b', accent: '#ffb000', fg: '#d6e4e6' },
+    { id: 'cabine', name: 'Cabine', desc: t('Noir de cabine et faisceau du projecteur : la séance vue depuis la lucarne du projectionniste.'), bg: '#0c0b0a', accent: '#d8402a', fg: '#ece4d4' },
+    { id: 'programme', name: 'Programme', desc: t('Papier journal, encre noire et rouge d’imprimerie : le programme du mois d’un cinéma de répertoire.'), bg: '#e8e2d1', accent: '#d3261c', fg: '#151311' },
   ];
   const DEFAULT_THEME = 'palais';
   /** Theme ids saved by earlier versions of the prototype. */
@@ -69,8 +71,8 @@
   const PROFILES = [
     { id: 'alex', name: 'Alex', color: '#c4543b' },
     { id: 'sam', name: 'Sam', color: '#2f5f8f' },
-    { id: 'invites', name: 'Invités', color: '#5d6e3a' },
-    { id: 'enfants', name: 'Enfants', color: '#a8742a', kids: true },
+    { id: 'invites', name: t('Invités'), color: '#5d6e3a' },
+    { id: 'enfants', name: t('Enfants'), color: '#a8742a', kids: true },
   ];
 
   const state = {
@@ -190,7 +192,7 @@
   function duration(min) {
     const h = Math.floor(min / 60);
     const m = min % 60;
-    return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
+    return h ? t('{h} h {m}', { h, m: String(m).padStart(2, '0') }) : t('{m} min', { m });
   }
   function years(f) {
     if (!f.year) return '';
@@ -203,14 +205,14 @@
   /** "Tous publics", "−12 ans"… from demo ratings ("TP", "-12") and server ones ("FR-12", "PG-13"). */
   function ratingLabel(f) {
     if (!f.rating) return '';
-    if (f.rating === 'TP' || /^(FR-)?(U|TP|0|ALL|G)$/i.test(f.rating)) return 'Tous publics';
+    if (f.rating === 'TP' || /^(FR-)?(U|TP|0|ALL|G)$/i.test(f.rating)) return t('Tous publics');
     const age = f.rating.match(/(\d{1,2})$/);
-    return age ? `−${age[1]} ans` : f.rating;
+    return age ? t('−{age} ans', { age: age[1] }) : f.rating;
   }
   /** "1950–2012", "né en 1970" or "" when the dates are unknown. */
   function lifespan(d) {
     if (!d.born) return '';
-    return d.died ? `${d.born}–${d.died}` : `né en ${d.born}`;
+    return d.died ? `${d.born}–${d.died}` : t('né en {year}', { year: d.born });
   }
   function normalize(text) {
     return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -218,7 +220,7 @@
   function techInfo(f) {
     if (f.tech) return f.tech;
     const lang = lib.dirById[f.dir]?.lang || '';
-    const subs = 'Français, anglais';
+    const subs = t('Français, anglais');
     if (f.format === '4K') {
       return { edition: `4K UHD · HDR10${f.year >= 2019 ? ' · Dolby Vision' : ''}`, audio: `${lang} Dolby Atmos (TrueHD 7.1)`, subs };
     }

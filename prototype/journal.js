@@ -9,11 +9,12 @@
 (function (root) {
   'use strict';
 
+  const { t } = root.KinoI18n;
   const PREFS_PATH = (userId) => `/DisplayPreferences/kino-journal?userId=${encodeURIComponent(userId)}&client=kino`;
   const KEY_PREFIX = 'kino.log.';
   const DEMO_KEY = 'kino-journal';
   /** Where a film was seen, with its French label. */
-  const WHERE = { kino: 'Sur Kino', disc: 'Blu-ray ou DVD', cinema: 'Au cinéma', other: 'Ailleurs' };
+  const WHERE = { kino: t('Sur Kino'), disc: t('Blu-ray ou DVD'), cinema: t('Au cinéma'), other: t('Ailleurs') };
   const MAX_TITLE = 200;
   const MAX_NAME = 120;
   const MAX_NOTE = 1000;
@@ -127,7 +128,7 @@
     const names = new Map(entries.map((e) => [e.dirId || e.dirName, { id: e.dirId, name: e.dirName }]));
     const directors = [...byDirector.entries()]
       .map(([key, count]) => ({ ...names.get(key), count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, root.KinoI18n.locale))
       .slice(0, TOP_DIRECTORS);
     const decades = [...countBy(entries.filter((e) => e.year), (e) => Math.floor(e.year / 10) * 10).entries()]
       .map(([decade, count]) => ({ decade, count })).sort((a, b) => a.decade - b.decade);
@@ -147,7 +148,7 @@
     };
   }
 
-  const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const monthName = new Intl.DateTimeFormat(root.KinoI18n.locale, { month: 'long', timeZone: 'UTC' });
 
   /** The entries by month, newest first: [{ key: '2026-12', label: 'décembre 2026', entries }]. */
   function monthGroups(entries) {
@@ -156,7 +157,7 @@
       const key = e.date.slice(0, 7);
       let group = groups[groups.length - 1];
       if (!group || group.key !== key) {
-        group = { key, label: `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`, entries: [] };
+        group = { key, label: `${monthName.format(new Date(Date.UTC(2000, Number(key.slice(5)) - 1, 1)))} ${key.slice(0, 4)}`, entries: [] };
         groups.push(group);
       }
       group.entries.push(e);
@@ -210,7 +211,7 @@
     try {
       localStorage.setItem(DEMO_KEY, JSON.stringify({ ...all, [S().profile()?.id || '']: items }));
     } catch {
-      throw new Error('Ce navigateur refuse d’enregistrer le journal (stockage plein ou bloqué).');
+      throw new Error(t('Ce navigateur refuse d’enregistrer le journal (stockage plein ou bloqué).'));
     }
   }
 
@@ -258,14 +259,14 @@
   }
 
   function addAll(list, entries) {
-    if (list.length + entries.length > MAX_ENTRIES) throw new Error(`Ton journal est plein (${MAX_ENTRIES} séances).`);
+    if (list.length + entries.length > MAX_ENTRIES) throw new Error(t('Ton journal est plein ({max} séances).', { max: MAX_ENTRIES }));
     return [...list, ...entries];
   }
 
   /** Adds an entry built by entryFromFilm. Resolves the new journal. */
   async function add(entry) {
     const clean = cleanEntry(entry);
-    if (!clean) throw new Error('Il manque le titre ou la date.');
+    if (!clean) throw new Error(t('Il manque le titre ou la date.'));
     return update((list) => addAll(list, [clean]));
   }
 

@@ -10,11 +10,12 @@
   const UI = window.KinoUI;
   const R = window.KinoRequests;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const LIST_HASH = '#/wishlist';
   const LIVE_MS = 30_000;   // the Souhaits page follows downloads under way
-  const KIND_LABEL = { movie: 'Film', tv: 'Série' };
-  const dateFR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const KIND_LABEL = { movie: t('Film'), tv: t('Série') };
+  const dateLong = new Intl.DateTimeFormat(window.KinoI18n.locale, { day: 'numeric', month: 'long', year: 'numeric' });
   let migrated = '';   // the user whose old list was already brought in, this session
   let liveTimer = 0;
 
@@ -34,22 +35,22 @@
   }
 
   const say = (text) => { const el = document.getElementById('req-status'); if (el) el.textContent = text; };
-  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
   function seasonsLabel(request) {
     if (request.kind !== 'tv') return '';
-    if (request.seasons === 'all') return request.airing ? 'Toute la série, et les prochains épisodes' : 'Toute la série';
+    if (request.seasons === 'all') return request.airing ? t('Toute la série, et les prochains épisodes') : t('Toute la série');
     const list = request.seasons || [];
-    return list.length === 1 ? `Saison ${list[0]}` : `Saisons ${list.join(', ')}`;
+    return list.length === 1 ? t('Saison {number}', { number: list[0] }) : t('Saisons {list}', { list: list.join(', ') });
   }
 
   function statusHTML(request) {
     const st = R.statusOf(request);
     const progress = ['downloading', 'incomplete'].includes(request.status) && request.progress ? ` · ${Math.round(request.progress)} %` : '';
+    const ready = request.ready || 0;
     const episodes = request.kind === 'tv' && request.total && request.status !== 'pending'
-      ? `${request.ready || 0} épisode${request.ready > 1 ? 's' : ''} sur ${request.total}` : '';
+      ? n(ready, '{n} épisode sur {total}', '{n} épisodes sur {total}', { total: request.total }) : '';
     const detail = request.status === 'refused' && request.reason ? request.reason
-      : request.problem ? 'Le téléchargement est bloqué pour l’instant : l’administrateur le voit.'
+      : request.problem ? t('Le téléchargement est bloqué pour l’instant : l’administrateur le voit.')
         : episodes || st.hint;
     return `<span class="req-badge req-badge--${esc(request.status)}">${esc(st.label)}${progress}</span>${detail ? ` <span class="small muted">${esc(detail)}</span>` : ''}`;
   }
@@ -61,13 +62,13 @@
   /** The page when requests do not work here: the demo, or a server without the service or the TMDb key. */
   function unavailableHTML() {
     if (!S.isServer()) {
-      return `<p class="muted">Les demandes de téléchargement fonctionnent avec un serveur Kino.</p>
-        <p><a class="btn" href="#/connect">Connecter mon serveur Kino</a></p>`;
+      return `<p class="muted">${t('Les demandes de téléchargement fonctionnent avec un serveur Kino.')}</p>
+        <p><a class="btn" href="#/connect">${t('Connecter mon serveur Kino')}</a></p>`;
     }
     const isAdmin = Boolean(window.KinoServer.current()?.isAdmin);
     return `<p class="muted">${isAdmin
-      ? 'Les demandes ne sont pas encore activées sur ce serveur. Ajoute la clé dans Administration › Clés et services et active le module de téléchargements.'
-      : 'Les demandes ne sont pas encore activées sur ce serveur. Demande à l’administrateur de les activer.'}</p>`;
+      ? t('Les demandes ne sont pas encore activées sur ce serveur. Ajoute la clé dans Administration › Clés et services et active le module de téléchargements.')
+      : t('Les demandes ne sont pas encore activées sur ce serveur. Demande à l’administrateur de les activer.')}</p>`;
   }
 
   // ---------- Title page ----------
@@ -76,12 +77,12 @@
   function seasonsFormHTML(details, asked = []) {
     if (details.kind !== 'tv' || !details.seasons.length) return '';
     const boxes = details.seasons.map((s) => `<label class="req-season"><input type="checkbox" name="season" value="${s.number}"${asked.includes(s.number) ? ' checked disabled' : ''}>
-      <span>${esc(s.name || `Saison ${s.number}`)}</span><span class="small muted">${s.episodes ? plural(s.episodes, 'épisode', 'épisodes') : ''}${s.year ? ` · ${s.year}` : ''}</span></label>`).join('');
+      <span>${esc(s.name || t('Saison {number}', { number: s.number }))}</span><span class="small muted">${s.episodes ? n(s.episodes, '{n} épisode', '{n} épisodes') : ''}${s.year ? ` · ${s.year}` : ''}</span></label>`).join('');
     return `<fieldset class="req-seasons">
-      <legend>Que veux-tu demander ?</legend>
+      <legend>${t('Que veux-tu demander ?')}</legend>
       <label class="req-choice"><input type="radio" name="scope" value="all" checked>
-        <span>Toute la série${details.airing ? ', et les prochains épisodes quand ils sortent' : ''}</span></label>
-      <label class="req-choice"><input type="radio" name="scope" value="some"><span>Certaines saisons</span></label>
+        <span>${details.airing ? t('Toute la série, et les prochains épisodes quand ils sortent') : t('Toute la série')}</span></label>
+      <label class="req-choice"><input type="radio" name="scope" value="some"><span>${t('Certaines saisons')}</span></label>
       <div class="req-season-list" hidden>${boxes}</div>
     </fieldset>`;
   }
@@ -90,47 +91,47 @@
   function askFormHTML(details, label) {
     return `<form class="req-form">${seasonsFormHTML(details)}
       <button class="btn btn-primary" type="submit">${UI.ICONS.plus} ${esc(label)}</button>
-      <p class="small muted">L’administrateur valide chaque demande. Tu suis où elle en est dans <a href="#/wishlist">Souhaits</a>.</p></form>`;
+      <p class="small muted">${t('L’administrateur valide chaque demande. Tu suis où elle en est dans {link}.', { link: `<a href="#/wishlist">${t('Souhaits')}</a>` })}</p></form>`;
   }
 
-  const ALL_THERE = '<p class="small muted req-all-there">Tu as déjà tous les épisodes : la série est terminée.</p>';
+  const ALL_THERE = `<p class="small muted req-all-there">${t('Tu as déjà tous les épisodes : la série est terminée.')}</p>`;
   let completeId = null;   // the TMDb id of a finished series the library has whole (completeSeries)
 
   function actionHTML(details, request, owned) {
     const underWay = request && ['pending', 'approved', 'downloading'].includes(request.status);
     if (owned) {
-      const open = `<p><span class="req-badge req-badge--available">Dans ta bibliothèque</span></p>
-        <p><a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} Ouvrir</a></p>`;
+      const open = `<p><span class="req-badge req-badge--available">${t('Dans ta bibliothèque')}</span></p>
+        <p><a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} ${t('Ouvrir')}</a></p>`;
       // A series already there can still be asked for more: a new season, episodes deleted or missing.
       if (details.kind !== 'tv') return open;
       if (underWay) return `${open}<p class="req-state">${statusHTML(request)}</p>`;
-      return completeId === details.tmdbId ? open + ALL_THERE : `${open}${askFormHTML(details, 'Demander d’autres épisodes')}`;
+      return completeId === details.tmdbId ? open + ALL_THERE : `${open}${askFormHTML(details, t('Demander d’autres épisodes'))}`;
     }
     if (request?.status === 'incomplete') {
-      return `<p class="req-state">${statusHTML(request)}</p>${askFormHTML(details, 'Redemander le téléchargement')}`;
+      return `<p class="req-state">${statusHTML(request)}</p>${askFormHTML(details, t('Redemander le téléchargement'))}`;
     }
     if (request && request.status !== 'refused') {
-      const cancel = request.status === 'pending' ? '<button class="btn" type="button" data-req-cancel>Annuler ma demande</button>' : '';
+      const cancel = request.status === 'pending' ? `<button class="btn" type="button" data-req-cancel>${t('Annuler ma demande')}</button>` : '';
       const more = request.status === 'pending' && details.kind === 'tv' && request.seasons !== 'all'
-        ? `<form class="req-form">${seasonsFormHTML(details, request.seasons || [])}<button class="btn" type="submit">Ajouter à ma demande</button></form>` : '';
+        ? `<form class="req-form">${seasonsFormHTML(details, request.seasons || [])}<button class="btn" type="submit">${t('Ajouter à ma demande')}</button></form>` : '';
       return `<p class="req-state">${statusHTML(request)}</p>
-        <p class="small muted">Demandé le ${esc(dateFR.format(new Date(request.createdAt)))}${request.kind === 'tv' ? ` · ${esc(seasonsLabel(request))}` : ''}</p>
+        <p class="small muted">${t('Demandé le {date}', { date: esc(dateLong.format(new Date(request.createdAt))) })}${request.kind === 'tv' ? ` · ${esc(seasonsLabel(request))}` : ''}</p>
         <div class="actions">${cancel}</div>${more}`;
     }
     const again = request?.status === 'refused' ? `<p class="req-state">${statusHTML(request)}</p>` : '';
-    return `${again}${askFormHTML(details, 'Demander le téléchargement')}`;
+    return `${again}${askFormHTML(details, t('Demander le téléchargement'))}`;
   }
 
   function titleHTML(details, request) {
     const meta = [KIND_LABEL[details.kind], details.year ? `${details.year}${details.yearEnd ? `–${details.yearEnd}` : details.airing ? '–' : ''}` : '',
-      details.kind === 'tv' && details.seasons.length ? plural(details.seasons.length, 'saison', 'saisons') : '',
+      details.kind === 'tv' && details.seasons.length ? n(details.seasons.length, '{n} saison', '{n} saisons') : '',
       details.kind === 'movie' && details.runtime ? S.duration(details.runtime) : '', details.genres.slice(0, 3).join(', ')].filter(Boolean);
     return `<div class="page req-page">
-      <p><button class="btn btn-ghost" type="button" data-back>← Retour</button></p>
+      <p><button class="btn btn-ghost" type="button" data-back>${t('← Retour')}</button></p>
       <div class="req-title">
         ${posterHTML(details.poster, details.title, 'req-title-poster')}
         <div class="req-title-main">
-          <p class="eyebrow">Hors de ta bibliothèque</p>
+          <p class="eyebrow">${t('Hors de ta bibliothèque')}</p>
           <h1 class="display">${esc(details.title)}</h1>
           ${details.original ? `<p class="muted req-original">${esc(details.original)}</p>` : ''}
           <p class="small muted">${meta.map(esc).join(' · ')}</p>
@@ -165,7 +166,7 @@
       e.preventDefault();
       const form = e.target;
       const seasons = readSeasons(form, details);
-      if (details.kind === 'tv' && !seasons) { say('Coche au moins une saison.'); form.querySelector('[name="season"]')?.focus(); return; }
+      if (details.kind === 'tv' && !seasons) { say(t('Coche au moins une saison.')); form.querySelector('[name="season"]')?.focus(); return; }
       const button = form.querySelector('[type="submit"]');
       button.disabled = true;
       try {
@@ -174,12 +175,12 @@
         // An administrator's own request skips the queue: straight to the choice of source.
         if (window.KinoServer.current()?.isAdmin && request.status === 'pending') { S.go(`#/admin/requests/${encodeURIComponent(request.id)}`); return; }
         repaint('[data-req-cancel]');
-        say(created ? `C’est demandé : l’administrateur va valider « ${details.title} ».`
-          : again ? `« ${details.title} » est redemandé : l’administrateur va choisir une source.`
-            : `« ${details.title} » était déjà demandé : ta demande y est ajoutée.`);
+        say(created ? t('C’est demandé : l’administrateur va valider « {title} ».', { title: details.title })
+          : again ? t('« {title} » est redemandé : l’administrateur va choisir une source.', { title: details.title })
+            : t('« {title} » était déjà demandé : ta demande y est ajoutée.', { title: details.title }));
       } catch (err) {
         button.disabled = false;
-        say(`La demande n’a pas pu être envoyée. ${err.message}`);
+        say(t('La demande n’a pas pu être envoyée. {reason}', { reason: err.message }));
       }
     });
     main.addEventListener('click', async (e) => {
@@ -193,10 +194,10 @@
         await R.cancel(request.id);
         if (location.hash !== hash) return;
         repaint('.req-form [type="submit"]');
-        say('Ta demande est annulée.');
+        say(t('Ta demande est annulée.'));
       } catch (err) {
         cancel.disabled = false;
-        say(`La demande n’a pas pu être annulée. ${err.message}`);
+        say(t('La demande n’a pas pu être annulée. {reason}', { reason: err.message }));
       }
     });
   }
@@ -220,9 +221,9 @@
 
   async function renderTitle(kind, id) {
     const hash = location.hash;
-    UI.page('wishlist', '<div class="page"><p class="shelf-empty" role="status">Chargement…</p></div>');
+    UI.page('wishlist', `<div class="page"><p class="shelf-empty" role="status">${t('Chargement…')}</p></div>`);
     if (!(await R.available())) {
-      if (location.hash === hash) UI.page('wishlist', `<div class="page"><h1 class="display">Titre introuvable</h1>${unavailableHTML()}</div>`);
+      if (location.hash === hash) UI.page('wishlist', `<div class="page"><h1 class="display">${t('Titre introuvable')}</h1>${unavailableHTML()}</div>`);
       return;
     }
     try {
@@ -235,8 +236,8 @@
       completeSeries(details, hash);
     } catch (err) {
       if (location.hash !== hash) return;
-      UI.page('wishlist', `<div class="page"><h1 class="display">Titre introuvable</h1>
-        <p class="muted" role="alert">${esc(err.message)}</p><p><button class="btn" type="button" data-retry>Réessayer</button></p></div>`);
+      UI.page('wishlist', `<div class="page"><h1 class="display">${t('Titre introuvable')}</h1>
+        <p class="muted" role="alert">${esc(err.message)}</p><p><button class="btn" type="button" data-retry>${t('Réessayer')}</button></p></div>`);
       document.querySelector('[data-retry]').addEventListener('click', () => renderTitle(kind, id));
     }
   }
@@ -247,9 +248,9 @@
     const owned = request.status !== 'refused' ? R.inLibrary(request) : null;
     const href = owned ? `#/film/${owned.id}` : `#/decouvrir/${request.kind}/${request.tmdbId}`;
     const action = request.status === 'pending'
-      ? `<button class="btn btn-ghost" type="button" data-req-cancel="${esc(request.id)}" aria-label="Annuler la demande : ${esc(request.title)}">Annuler</button>`
+      ? `<button class="btn btn-ghost" type="button" data-req-cancel="${esc(request.id)}" aria-label="${esc(t('Annuler la demande : {title}', { title: request.title }))}">${t('Annuler')}</button>`
       : owned
-        ? `<a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} Ouvrir</a>`
+        ? `<a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} ${t('Ouvrir')}</a>`
         : '';
     return `<li class="req-item">
       <a class="req-item-cover" href="${esc(href)}" tabindex="-1" aria-hidden="true">${posterHTML(request.poster, request.title, 'req-item-poster')}</a>
@@ -264,18 +265,18 @@
 
   function listHTML(items) {
     if (!items.length) {
-      return `<div class="req-empty"><p><strong>Aucune demande pour l’instant.</strong></p>
-        <p class="muted">Cherche un titre, coche « Chercher aussi hors de ma bibliothèque », puis demande-le.</p></div>`;
+      return `<div class="req-empty"><p><strong>${t('Aucune demande pour l’instant.')}</strong></p>
+        <p class="muted">${t('Cherche un titre, coche « Chercher aussi hors de ma bibliothèque », puis demande-le.')}</p></div>`;
     }
-    return `<p class="small muted">${plural(items.length, 'demande', 'demandes')}</p><ul class="req-list">${items.map(itemHTML).join('')}</ul>`;
+    return `<p class="small muted">${n(items.length, '{n} demande', '{n} demandes')}</p><ul class="req-list">${items.map(itemHTML).join('')}</ul>`;
   }
 
   const listPage = (body) => `<div class="page">
-    <header class="page-head"><div><h1 class="display">Souhaits</h1>
-      <p class="muted req-intro">Les films et séries que tu as demandés. L’administrateur valide chaque demande ; tu vois ici où elle en est.</p></div>
-      <button class="btn" type="button" data-action="search">${UI.ICONS.search} Chercher un titre</button></header>
+    <header class="page-head"><div><h1 class="display">${t('Souhaits')}</h1>
+      <p class="muted req-intro">${t('Les films et séries que tu as demandés. L’administrateur valide chaque demande ; tu vois ici où elle en est.')}</p></div>
+      <button class="btn" type="button" data-action="search">${UI.ICONS.search} ${t('Chercher un titre')}</button></header>
     <p class="small req-live" id="req-status" role="status"></p>
-    <section class="req-section" aria-label="Mes demandes">${body}</section>
+    <section class="req-section" aria-label="${t('Mes demandes')}">${body}</section>
   </div>`;
 
   /** Brings the old « Se procurer » list in once per user and session; says what happened. */
@@ -285,18 +286,19 @@
     const out = await R.migrateWishes();
     migrated = me;
     if (!out) return '';
-    const lost = out.notFound.length ? ` Introuvable${out.notFound.length > 1 ? 's' : ''} sur TMDb : ${out.notFound.join(', ')}.` : '';
-    return `Ta liste « Se procurer » est devenue des demandes (${plural(out.created, 'nouvelle', 'nouvelles')}).${lost}`;
+    const lost = out.notFound.length
+      ? ` ${n(out.notFound.length, 'Introuvable sur TMDb : {list}.', 'Introuvables sur TMDb : {list}.', { list: out.notFound.join(', ') })}` : '';
+    return `${n(out.created, 'Ta liste « Se procurer » est devenue des demandes ({n} nouvelle).', 'Ta liste « Se procurer » est devenue des demandes ({n} nouvelles).')}${lost}`;
   }
 
   async function renderList() {
     clearTimeout(liveTimer);
-    UI.page('wishlist', listPage('<p class="shelf-empty" role="status">Chargement…</p>'));
+    UI.page('wishlist', listPage(`<p class="shelf-empty" role="status">${t('Chargement…')}</p>`));
     S.setAmbient(null);
     const section = () => document.querySelector('#main .req-section');
     if (!(await R.available())) { if (location.hash === LIST_HASH && section()) section().innerHTML = unavailableHTML(); return; }
     try {
-      const note = await migrateOnce().catch((err) => `Ta liste « Se procurer » n’a pas pu être reprise : ${err.message}`);
+      const note = await migrateOnce().catch((err) => t('Ta liste « Se procurer » n’a pas pu être reprise : {reason}', { reason: err.message }));
       const items = await R.list();
       if (location.hash !== LIST_HASH || !section()) return;
       section().innerHTML = listHTML(items);
@@ -305,26 +307,26 @@
       if ((await R.news().catch(() => [])).length) R.markNewsSeen().catch(() => {});   // the user is looking at them
     } catch (err) {
       if (location.hash !== LIST_HASH || !section()) return;
-      section().innerHTML = `<div class="req-empty" role="alert"><p><strong>Tes demandes n’ont pas pu être chargées.</strong></p>
-        <p class="muted">${esc(err.message)}</p><p><button class="btn btn-primary" type="button" data-retry>Réessayer</button></p></div>`;
+      section().innerHTML = `<div class="req-empty" role="alert"><p><strong>${t('Tes demandes n’ont pas pu être chargées.')}</strong></p>
+        <p class="muted">${esc(err.message)}</p><p><button class="btn btn-primary" type="button" data-retry>${t('Réessayer')}</button></p></div>`;
       section().querySelector('[data-retry]').addEventListener('click', renderList);
       return;
     }
     section().addEventListener('click', async (e) => {
       const button = e.target.closest('[data-req-cancel]');
       if (!button) return;
-      const name = button.closest('.req-item')?.querySelector('.req-item-name')?.textContent || 'La demande';
+      const name = button.closest('.req-item')?.querySelector('.req-item-name')?.textContent || t('La demande');
       button.disabled = true;
       try {
         await R.cancel(button.dataset.reqCancel);
         const items = await R.list();
         if (location.hash !== LIST_HASH) return;
         section().innerHTML = listHTML(items);
-        say(`« ${name} » : demande annulée.`);
+        say(t('« {name} » : demande annulée.', { name }));
         section().querySelector('.req-item-name, .req-empty')?.focus?.({ preventScroll: true });
       } catch (err) {
         button.disabled = false;
-        say(`« ${name} » : la demande n’a pas pu être annulée. ${err.message}`);
+        say(t('« {name} » : la demande n’a pas pu être annulée. {reason}', { name, reason: err.message }));
       }
     });
   }

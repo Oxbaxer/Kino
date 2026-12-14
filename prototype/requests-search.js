@@ -7,6 +7,7 @@
 
   const R = window.KinoRequests;
   const { esc } = window.KinoArt;
+  const { t } = window.KinoI18n;
   const WAIT_MS = 400;
   const MIN_CHARS = 2;
   const REMEMBER = 'kino-search-outside';   // the box stays ticked for the rest of the visit
@@ -15,7 +16,7 @@
     const owned = R.inLibrary(result);
     const request = R.mineFor(result.kind, result.tmdbId);
     const href = owned ? `#/film/${owned.id}` : `#/decouvrir/${result.kind}/${result.tmdbId}`;
-    const badge = owned ? '<span class="req-badge req-badge--available">Dans ta bibliothèque</span>'
+    const badge = owned ? `<span class="req-badge req-badge--available">${t('Dans ta bibliothèque')}</span>`
       : request && request.status !== 'refused' ? `<span class="req-badge req-badge--${esc(request.status)}">${esc(R.statusOf(request).label)}</span>` : '';
     const poster = result.poster
       ? `<img src="${esc(result.poster)}" alt="" loading="lazy" decoding="async">`
@@ -23,7 +24,7 @@
     return `<a class="req-result" href="${esc(href)}">
       <span class="req-result-poster">${poster}</span>
       <span class="req-result-title">${esc(result.title)}</span>
-      <span class="small muted">${[result.kind === 'tv' ? 'Série' : 'Film', result.year].filter(Boolean).join(' · ')}</span>
+      <span class="small muted">${[result.kind === 'tv' ? t('Série') : t('Film'), result.year].filter(Boolean).join(' · ')}</span>
       ${badge}
     </a>`;
   }
@@ -33,8 +34,8 @@
     if (!(await R.available()) || !document.contains(input)) return;
     const top = root.querySelector('.search-top');
     top.insertAdjacentHTML('afterend', `<label class="req-search-toggle"><input type="checkbox" data-outside>
-      <span>Chercher aussi hors de ma bibliothèque</span></label>`);
-    root.querySelector('.search-results').insertAdjacentHTML('afterend', '<section class="req-search" aria-live="polite" aria-label="Hors de ta bibliothèque"></section>');
+      <span>${t('Chercher aussi hors de ma bibliothèque')}</span></label>`);
+    root.querySelector('.search-results').insertAdjacentHTML('afterend', `<section class="req-search" aria-live="polite" aria-label="${t('Hors de ta bibliothèque')}"></section>`);
     const box = root.querySelector('[data-outside]');
     const out = root.querySelector('.req-search');
     box.checked = sessionStorage.getItem(REMEMBER) === '1';
@@ -47,12 +48,12 @@
       if (!box.checked || q.length < MIN_CHARS) { out.innerHTML = ''; asked = ''; return; }
       if (q === asked) return;
       asked = q;
-      out.innerHTML = '<p class="muted small">Recherche hors de ta bibliothèque…</p>';
+      out.innerHTML = `<p class="muted small">${t('Recherche hors de ta bibliothèque…')}</p>`;
       try {
         const results = await R.search(q);
         if (asked !== q) return;
-        out.innerHTML = `<h2 class="eyebrow req-search-head">Hors de ta bibliothèque</h2>`
-          + (results.length ? `<div class="req-results">${results.map(resultHTML).join('')}</div>` : '<p class="muted">Aucun titre trouvé sur TMDb.</p>');
+        out.innerHTML = `<h2 class="eyebrow req-search-head">${t('Hors de ta bibliothèque')}</h2>`
+          + (results.length ? `<div class="req-results">${results.map(resultHTML).join('')}</div>` : `<p class="muted">${t('Aucun titre trouvé sur TMDb.')}</p>`);
       } catch (err) {
         if (asked === q) { out.innerHTML = `<p class="muted" role="alert">${esc(err.message)}</p>`; asked = ''; }
       }

@@ -9,6 +9,7 @@
   const UI = window.KinoUI;
   const G = window.KinoMapGraph;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const MAX_IN_LIST = 60;
   const RING = { rx: 41, ry: 39 };       // the ring of nodes, in % of the stage
@@ -17,7 +18,6 @@
   const ON_MAP = { min: 6, max: 12 };    // the list below always has every link
 
   const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
   // ---------- Data ----------
 
@@ -48,9 +48,9 @@
 
   /** The page of a node: a title's page, a person's page (server), a director's page (demo), or null. */
   function pageOf(kind, id) {
-    if (kind === 'film') return { href: `#/film/${id}`, label: 'Fiche' };
-    if (S.isServer()) return { href: `#/person/${id}`, label: 'Sa page' };
-    return S.dirById[id] ? { href: `#/director/${id}`, label: 'Sa filmographie' } : null;
+    if (kind === 'film') return { href: `#/film/${id}`, label: t('Fiche') };
+    if (S.isServer()) return { href: `#/person/${id}`, label: t('Sa page') };
+    return S.dirById[id] ? { href: `#/director/${id}`, label: t('Sa filmographie') } : null;
   }
 
   // ---------- Drawing ----------
@@ -116,10 +116,10 @@
   function stageHTML(center, nodes) {
     const max = capacity();
     const shown = nodes.slice(0, max);
-    return `<div class="map-stage" role="group" aria-label="Carte : ${esc(center.name)} au centre">
+    return `<div class="map-stage" role="group" aria-label="${esc(t('Carte : {name} au centre', { name: center.name }))}">
       ${linesSVG(shown)}${centerHTML(center)}${shown.map((node, i) => nodeHTML(node, i, shown.length)).join('')}
     </div>
-    ${nodes.length > max ? `<p class="muted map-more">La carte montre les ${max} liens les plus forts. La liste ci-dessous les donne tous.</p>` : ''}`;
+    ${nodes.length > max ? `<p class="muted map-more">${t('La carte montre les {max} liens les plus forts. La liste ci-dessous les donne tous.', { max })}</p>` : ''}`;
   }
 
   function listItemHTML(node) {
@@ -143,16 +143,16 @@
   }
 
   function headHTML(center, summary, pageLink) {
-    return `<button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
+    return `<button class="back" type="button" data-action="back">${UI.ICONS.back} ${t('Retour')}</button>
       <header class="map-head">
-        <p class="eyebrow">Carte des liens</p>
+        <p class="eyebrow">${t('Carte des liens')}</p>
         <h1 class="display">${esc(center.name)}</h1>
         <p class="muted">${esc(summary)}${pageLink ? ` <a href="${esc(pageLink.href)}">${esc(pageLink.label)}</a>` : ''}</p>
       </header>`;
   }
 
   function emptyHTML(text) {
-    return `<div class="map-empty"><p><strong>Aucun lien pour l'instant.</strong></p><p class="muted">${esc(text)}</p></div>`;
+    return `<div class="map-empty"><p><strong>${t('Aucun lien pour l\'instant.')}</strong></p><p class="muted">${esc(text)}</p></div>`;
   }
 
   /** Lights the line of the node under the pointer or the focus. */
@@ -170,7 +170,7 @@
   // ---------- Pages ----------
 
   function showLoading(active) {
-    UI.page(active, '<div class="page"><p class="shelf-empty" role="status">Chargement de la carte…</p></div>');
+    UI.page(active, `<div class="page"><p class="shelf-empty" role="status">${t('Chargement de la carte…')}</p></div>`);
   }
 
   async function renderFilm(id) {
@@ -183,12 +183,12 @@
     const nodes = filmNodes(links);
     const center = { kind: 'film', name: film.title, film };
     const summary = nodes.length
-      ? `${plural(nodes.length, 'titre de ta collection est lié', 'titres de ta collection sont liés')} à ce film.`
+      ? n(nodes.length, '{n} titre de ta collection est lié à ce film.', '{n} titres de ta collection sont liés à ce film.')
       : '';
     const body = nodes.length
-      ? `${stageHTML(center, nodes)}${listHTML(nodes, 'Pourquoi ces liens')}`
-      : emptyHTML("Aucun autre titre de ta collection ne partage de réalisateur, d'acteur, de scénariste, de compositeur ou de saga avec ce film. Les liens apparaîtront avec tes prochains films.");
-    UI.page('library', `<div class="page map-page">${headHTML(center, summary, { href: pageOf('film', film.id).href, label: 'Ouvrir la fiche' })}${body}</div>`);
+      ? `${stageHTML(center, nodes)}${listHTML(nodes, t('Pourquoi ces liens'))}`
+      : emptyHTML(t('Aucun autre titre de ta collection ne partage de réalisateur, d\'acteur, de scénariste, de compositeur ou de saga avec ce film. Les liens apparaîtront avec tes prochains films.'));
+    UI.page('library', `<div class="page map-page">${headHTML(center, summary, { href: pageOf('film', film.id).href, label: t('Ouvrir la fiche') })}${body}</div>`);
     S.setAmbient(film.color);
     bindHighlight();
   }
@@ -198,13 +198,13 @@
     if (!result) { window.KinoPages.renderNotFound(); return; }
     const nodes = personNodes(result);
     const center = { kind: 'person', name: result.person.name, person: result.person };
-    const parts = [plural(result.films.length, 'titre', 'titres')];
-    if (result.partners.length) parts.push(`${plural(result.partners.length, 'personne retrouvée', 'personnes retrouvées')} plusieurs fois`);
-    const summary = `Dans ta collection : ${parts.join(', ')}.`;
+    const parts = [n(result.films.length, '{n} titre', '{n} titres')];
+    if (result.partners.length) parts.push(n(result.partners.length, '{n} personne retrouvée plusieurs fois', '{n} personnes retrouvées plusieurs fois'));
+    const summary = t('Dans ta collection : {parts}.', { parts: parts.join(', ') });
     const own = pageOf('person', id);
-    const page = own && { href: own.href, label: S.isServer() ? 'Voir sa page' : 'Voir sa filmographie' };
+    const page = own && { href: own.href, label: S.isServer() ? t('Voir sa page') : t('Voir sa filmographie') };
     UI.page('directors', `<div class="page map-page">${headHTML(center, summary, page)}
-      ${stageHTML(center, nodes)}${listHTML(nodes, 'Ses titres et ses partenaires')}</div>`);
+      ${stageHTML(center, nodes)}${listHTML(nodes, t('Ses titres et ses partenaires'))}</div>`);
     bindHighlight();
   }
 

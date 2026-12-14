@@ -11,6 +11,7 @@ globalThis.localStorage = {
   removeItem: (k) => { store.delete(k); },
 };
 globalThis.KinoArt = { esc: (s) => String(s) };
+await import('../i18n.js');
 await import('../avatars.js');
 
 const A = globalThis.KinoAvatars;

@@ -5,6 +5,8 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
+
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="mini-cast-fill" d="M7 4.5v15l12-7.5z"/></svg>';
   const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>';
@@ -31,19 +33,19 @@
     const bar = document.createElement('div');
     bar.className = 'mini-cast';
     bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', `Lecture sur ${device}`);
+    bar.setAttribute('aria-label', t('Lecture sur {device}', { device }));
     bar.innerHTML = `
-      <button class="mini-cast-main" type="button" data-mini="open" aria-label="Agrandir le lecteur : ${esc(title)}">
+      <button class="mini-cast-main" type="button" data-mini="open" aria-label="${esc(t('Agrandir le lecteur : {title}', { title }))}">
         ${image ? `<img class="mini-cast-art" src="${esc(image)}" alt="">` : ''}
         <span class="mini-cast-text">
-          <span class="mini-cast-kicker">Sur ${esc(device)}</span>
+          <span class="mini-cast-kicker">${esc(t('Sur {device}', { device }))}</span>
           <span class="mini-cast-title">${esc(title)}</span>
           <span class="mini-cast-time" data-el="time"></span>
         </span>
       </button>
       <button class="mini-cast-btn" type="button" data-mini="toggle"></button>
-      <button class="mini-cast-btn" type="button" data-mini="open" aria-label="Agrandir le lecteur">${ICON_OPEN}</button>
-      <button class="mini-cast-btn" type="button" data-mini="stop" aria-label="Arrêter la lecture sur ${esc(device)}">${ICON_STOP}</button>
+      <button class="mini-cast-btn" type="button" data-mini="open" aria-label="${t('Agrandir le lecteur')}">${ICON_OPEN}</button>
+      <button class="mini-cast-btn" type="button" data-mini="stop" aria-label="${esc(t('Arrêter la lecture sur {device}', { device }))}">${ICON_STOP}</button>
       <span class="mini-cast-progress" aria-hidden="true"><span data-el="progress"></span></span>`;
     const toggle = bar.querySelector('[data-mini="toggle"]');
     const time = bar.querySelector('[data-el="time"]');
@@ -52,7 +54,7 @@
     const paint = () => {
       const paused = video.paused;
       toggle.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
-      toggle.setAttribute('aria-label', paused ? 'Reprendre sur la télé' : 'Mettre en pause sur la télé');
+      toggle.setAttribute('aria-label', paused ? t('Reprendre sur la télé') : t('Mettre en pause sur la télé'));
       const dur = video.duration;
       const at = video.currentTime;
       const known = Number.isFinite(dur) && dur > 0;

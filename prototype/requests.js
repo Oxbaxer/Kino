@@ -12,6 +12,7 @@
   'use strict';
 
   const S = window.KinoStore;
+  const { t, n } = window.KinoI18n;
   const BASE = '/requests-api';
   const HEALTH_MS = 60_000;
   const PENDING_MS = 60_000;
@@ -20,12 +21,12 @@
 
   /** French labels of a request's state, for the Souhaits page and the title page. */
   const STATUS = {
-    pending: { label: 'En attente', hint: 'L’administrateur doit la valider.' },
-    approved: { label: 'Validée', hint: 'Le téléchargement va commencer.' },
-    downloading: { label: 'En téléchargement', hint: '' },
-    incomplete: { label: 'Incomplète', hint: 'Plus rien ne se télécharge et il manque quelque chose : tu peux la redemander.' },
-    available: { label: 'Disponible', hint: 'Il est dans ta bibliothèque.' },
-    refused: { label: 'Refusée', hint: '' },
+    pending: { label: t('En attente'), hint: t('L’administrateur doit la valider.') },
+    approved: { label: t('Validée'), hint: t('Le téléchargement va commencer.') },
+    downloading: { label: t('En téléchargement'), hint: '' },
+    incomplete: { label: t('Incomplète'), hint: t('Plus rien ne se télécharge et il manque quelque chose : tu peux la redemander.') },
+    available: { label: t('Disponible'), hint: t('Il est dans ta bibliothèque.') },
+    refused: { label: t('Refusée'), hint: '' },
   };
 
   let health = null;   // { at, ok }
@@ -37,7 +38,7 @@
 
   async function call(method, path, body) {
     const session = window.KinoServer.current();
-    if (!session?.token) throw new Error('Connecte-toi à ton serveur Kino.');
+    if (!session?.token) throw new Error(t('Connecte-toi à ton serveur Kino.'));
     let res;
     try {
       res = await fetch(`${BASE}${path}`, {
@@ -46,11 +47,12 @@
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new Error('Le service des demandes ne répond pas.');
+      throw new Error(t('Le service des demandes ne répond pas.'));
     }
     const json = await res.json().catch(() => null);
-    if (!json) throw new Error(res.status === 502 ? 'Les demandes ne sont pas activées sur ce serveur.' : 'Le service des demandes ne répond pas.');
-    if (!json.ok) throw new Error(json.error || 'La demande a échoué.');
+    if (!json) throw new Error(res.status === 502 ? t('Les demandes ne sont pas activées sur ce serveur.') : t('Le service des demandes ne répond pas.'));
+    // The service answers in French: a sentence the dictionary knows is shown in the interface's language.
+    if (!json.ok) throw new Error(json.error ? t(json.error) : t('La demande a échoué.'));
     return json.data;
   }
 
@@ -219,7 +221,7 @@
       link.append(badge);
     }
     badge.textContent = count > 99 ? '99+' : String(count);
-    link.setAttribute('aria-label', `Demandes : ${count} en attente`);
+    link.setAttribute('aria-label', t('Demandes : {count} en attente', { count }));
   }
 
   /** The number on the Administration button of the top bar, and beside « Demandes » in its menu. */
@@ -227,8 +229,8 @@
     const count = await pendingCount(options);
     paintAdminMenu(count);
     // The spoken name also tells the server's health news (admin/health-alert.js) when that file is there.
-    paintCount('[data-pending-count]', count, (n) => window.KinoHealthAlert?.label(n)
-      ?? (n ? `Administration : ${n} demande${n > 1 ? 's' : ''} en attente` : 'Administration'));
+    paintCount('[data-pending-count]', count, (waiting) => window.KinoHealthAlert?.label(waiting)
+      ?? (waiting ? n(waiting, 'Administration : {n} demande en attente', 'Administration : {n} demandes en attente') : t('Administration')));
   }
 
   // ---------- What arrived (« Nouveau ») ----------
@@ -260,7 +262,7 @@
   /** The number on « Souhaits »: what arrived since the user last looked. */
   async function paintNewsBadge(options) {
     const count = (await news(options).catch(() => [])).length;
-    paintCount('[data-news-count]', count, (n) => (n ? `Souhaits : ${n} nouveauté${n > 1 ? 's' : ''}` : 'Souhaits'));
+    paintCount('[data-news-count]', count, (arrived) => (arrived ? n(arrived, 'Souhaits : {n} nouveauté', 'Souhaits : {n} nouveautés') : t('Souhaits')));
   }
 
   function paintBadges(options) {

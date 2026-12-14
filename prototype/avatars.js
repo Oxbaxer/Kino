@@ -2,6 +2,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const STORAGE_KEY = 'kino-avatars';
   const AVATAR_SIZE = 256;
   const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
@@ -16,47 +17,47 @@
 
   const PRESETS = Object.freeze([
     {
-      id: 'reel', label: 'Bobine 35 mm',
+      id: 'reel', label: t('Bobine 35 mm'),
       svg: svgWrap('#2b0d14', '#f2e4c9', '#d4a64a',
         '<circle cx="60" cy="60" r="30" fill="$A" fill-opacity=".16" stroke="$A"/><circle cx="60" cy="60" r="6" fill="$A" stroke="none"/>'
         + '<circle cx="60" cy="41" r="5.5" fill="#2b0d14"/><circle cx="78" cy="54" r="5.5" fill="#2b0d14"/><circle cx="71" cy="75" r="5.5" fill="#2b0d14"/>'
         + '<circle cx="49" cy="75" r="5.5" fill="#2b0d14"/><circle cx="42" cy="54" r="5.5" fill="#2b0d14"/>'),
     },
     {
-      id: 'clap', label: 'Clap de cinéma',
+      id: 'clap', label: t('Clap de cinéma'),
       svg: svgWrap('#1b1a19', '#f2ede4', '#d9a74a',
         '<rect x="32" y="51" width="56" height="34" rx="4" fill="$F" fill-opacity=".08"/>'
         + '<path d="M32 51l53-13 3 11-53 13z" fill="$A" fill-opacity=".22" stroke="$A"/>'
         + '<path d="M43 48l5 10M57 45l5 10M71 42l5 10" stroke="$A"/><path d="M40 65h40M40 75h24" stroke-opacity=".6"/>'),
     },
     {
-      id: 'camera', label: 'Caméra argentique',
+      id: 'camera', label: t('Caméra argentique'),
       svg: svgWrap('#102033', '#eef2f7', '#e6b24c',
         '<circle cx="44" cy="43" r="10" fill="$A" fill-opacity=".2" stroke="$A"/><circle cx="65" cy="44" r="8.5" fill="$A" fill-opacity=".2" stroke="$A"/>'
         + '<rect x="32" y="54" width="42" height="27" rx="5" fill="$F" fill-opacity=".1"/><path d="M74 61l15-8v28l-15-8z" fill="$A" fill-opacity=".25" stroke="$A"/>'),
     },
     {
-      id: 'projector', label: 'Projecteur',
+      id: 'projector', label: t('Projecteur'),
       svg: svgWrap('#14110f', '#f4ebd9', '#e0533c',
         '<path d="M62 59l30-16v36l-30-16z" fill="$A" fill-opacity=".3" stroke="none"/>'
         + '<rect x="29" y="50" width="34" height="22" rx="4" fill="$F" fill-opacity=".1"/><circle cx="38" cy="40" r="8" stroke="$A"/><circle cx="56" cy="41" r="6.5" stroke="$A"/>'
         + '<path d="M37 72l-5 14M55 72l5 14"/>'),
     },
     {
-      id: 'ticket', label: 'Billet d’or',
+      id: 'ticket', label: t('Billet d’or'),
       svg: svgWrap('#3a1019', '#f7ecd6', '#e0b354',
         '<path d="M27 45h66v9a6 6 0 0 0 0 12v9H27v-9a6 6 0 0 0 0-12z" fill="$A" fill-opacity=".22" stroke="$A"/>'
         + '<path d="M47 45v30" stroke-dasharray="3.5 4.5" stroke="$A"/><path d="M58 56h22M58 65h14"/>'),
     },
     {
-      id: 'moon', label: 'Voyage dans la Lune',
+      id: 'moon', label: t('Voyage dans la Lune'),
       svg: svgWrap('#131b3a', '#f7e9c6', '#f0c35a',
         '<circle cx="56" cy="61" r="24" fill="$A" fill-opacity=".24" stroke="$A"/>'
         + '<circle cx="48" cy="54" r="3.2" fill="$F" stroke="none"/><path d="M45 68c5 4 13 4 18 0"/>'
         + '<path d="M65 51l21-10-7 19z" fill="#d9543f" stroke="$F"/><circle cx="32" cy="36" r="2.2" fill="$A" stroke="none"/><circle cx="86" cy="82" r="2" fill="$A" stroke="none"/>'),
     },
     {
-      id: 'masks', label: 'Comédie & Tragédie',
+      id: 'masks', label: t('Comédie & Tragédie'),
       svg: svgWrap('#26142e', '#f5ecde', '#e2b55a',
         '<path d="M30 39h28v19c0 11-6 18-14 20-8-2-14-9-14-20z" fill="$A" fill-opacity=".2" stroke="$A"/>'
         + '<path d="M37 53h4M47 53h4M38 63c3 3 9 3 12 0" stroke="$A"/>'
@@ -64,34 +65,34 @@
         + '<path d="M69 58h4M79 58h4M70 70c3-3 9-3 12 0"/>'),
     },
     {
-      id: 'vhs', label: 'Cassette VHS',
+      id: 'vhs', label: t('Cassette VHS'),
       svg: svgWrap('#0c1b24', '#e0eef0', '#ffb000',
         '<rect x="27" y="40" width="66" height="40" rx="5" fill="$F" fill-opacity=".08"/>'
         + '<rect x="36" y="51" width="48" height="19" rx="3.5" stroke="$A" fill="$A" fill-opacity=".14"/>'
         + '<circle cx="48" cy="60.5" r="5.5"/><circle cx="72" cy="60.5" r="5.5"/><path d="M33 45h54" stroke="#4fd1d9"/>'),
     },
     {
-      id: 'popcorn', label: 'Pop-corn',
+      id: 'popcorn', label: t('Pop-corn'),
       svg: svgWrap('#2f1111', '#f9f1e2', '#e8b64d',
         '<path d="M38 51h44l-6 35H44z" fill="#c7382c" fill-opacity=".45" stroke="$F"/>'
         + '<path d="M50 51l2.5 35M60 51v35M70 51l-2.5 35" stroke-opacity=".65"/>'
         + '<circle cx="47" cy="44" r="7.5" fill="$A" stroke="$F"/><circle cx="60" cy="40" r="8.5" fill="$A" stroke="$F"/><circle cx="73" cy="44" r="7.5" fill="$A" stroke="$F"/>'),
     },
     {
-      id: 'seat', label: 'Fauteuil de salle',
+      id: 'seat', label: t('Fauteuil de salle'),
       svg: svgWrap('#240a10', '#f5e7cf', '#d4a64a',
         '<rect x="39" y="34" width="42" height="30" rx="8" fill="#8f1e2e" stroke="$A"/>'
         + '<rect x="35" y="63" width="50" height="13" rx="4" fill="#731624" stroke="$A"/>'
         + '<path d="M30 55v21M90 55v21M42 76v10M78 76v10"/>'),
     },
     {
-      id: 'star', label: 'Étoile de l’écran',
+      id: 'star', label: t('Étoile de l’écran'),
       svg: svgWrap('#161826', '#f5ebd8', '#e6b84f',
         '<polygon points="60,29 68.5,49 90,51 73.5,65 78.5,86 60,75 41.5,86 46.5,65 30,51 51.5,49" fill="$A" fill-opacity=".28" stroke="$A"/>'
         + '<circle cx="60" cy="60" r="5.5" fill="$F" stroke="none"/>'),
     },
     {
-      id: 'strip', label: 'Pellicule',
+      id: 'strip', label: t('Pellicule'),
       svg: svgWrap('#15261e', '#f2ece1', '#d9a74a',
         '<rect x="34" y="30" width="52" height="60" rx="4" fill="$F" fill-opacity=".08"/>'
         + '<rect x="46" y="36" width="28" height="20" rx="2" fill="$A" fill-opacity=".26" stroke="$A"/>'
@@ -272,7 +273,7 @@
       };
       img.onerror = () => {
         if (isBlob) URL.revokeObjectURL(url);
-        reject(new Error('Impossible de lire cette image.'));
+        reject(new Error(t('Impossible de lire cette image.')));
       };
       img.src = url;
     });
@@ -290,13 +291,16 @@
     ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
 
     const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion impossible.'))), mime, quality);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('Conversion impossible.')))), mime, quality);
     });
     const raw = new Uint8Array(await blob.arrayBuffer());
     const clean = stripImageMetadata(raw);
     const base64 = bytesToBase64(clean);
     return { mime, base64, dataUrl: `data:${mime};base64,${base64}` };
   }
+
+  /** « 1,5× » in French, « 1.5× » in English. */
+  const zoomText = (zoom) => `${zoom.toLocaleString(window.KinoI18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`;
 
   /** Rasterizes a built-in square SVG preset 1:1 onto 256×256 PNG (never cropped) with metadata stripped. */
   async function renderPresetPng(presetId) {
@@ -306,7 +310,7 @@
     canvas.height = AVATAR_SIZE;
     canvas.getContext('2d').drawImage(img, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
     const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion impossible.'))), 'image/png', 1);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('Conversion impossible.')))), 'image/png', 1);
     });
     const clean = stripImageMetadata(new Uint8Array(await blob.arrayBuffer()));
     const base64 = bytesToBase64(clean);
@@ -323,10 +327,10 @@
 
   function validateImageFile(file) {
     if (!file || !String(file.type || '').startsWith('image/')) {
-      throw new Error('Choisis un fichier image (JPEG, PNG ou WebP).');
+      throw new Error(t('Choisis un fichier image (JPEG, PNG ou WebP).'));
     }
     if (file.size > MAX_IMPORT_BYTES) {
-      throw new Error('Cette image est trop lourde (15 Mo maximum).');
+      throw new Error(t('Cette image est trop lourde (15 Mo maximum).'));
     }
   }
 
@@ -352,21 +356,21 @@
       let offsetY = 0;
 
       const dlg = UI.dialog((titleId) => `<div class="dlg-body avatar-crop-body">
-        <h2 class="dlg-title" id="${titleId}">Cadrer ton avatar</h2>
-        <p class="small muted">Glisse l’image pour la centrer et ajuste le zoom.</p>
+        <h2 class="dlg-title" id="${titleId}">${t('Cadrer ton avatar')}</h2>
+        <p class="small muted">${t('Glisse l’image pour la centrer et ajuste le zoom.')}</p>
         <div class="avatar-crop-stage">
-          <canvas width="${PREVIEW_SIZE}" height="${PREVIEW_SIZE}" class="avatar-crop-canvas" aria-label="Aperçu du cadrage"></canvas>
+          <canvas width="${PREVIEW_SIZE}" height="${PREVIEW_SIZE}" class="avatar-crop-canvas" aria-label="${t('Aperçu du cadrage')}"></canvas>
           <div class="avatar-crop-mask" aria-hidden="true"></div>
         </div>
         <label class="avatar-crop-zoom">
-          <span class="small muted">Zoom</span>
-          <input type="range" min="1" max="3" step="0.02" value="1" data-crop-zoom aria-label="Niveau de zoom">
-          <span class="small mono" data-crop-zoom-val>1,0×</span>
+          <span class="small muted">${t('Zoom')}</span>
+          <input type="range" min="1" max="3" step="0.02" value="1" data-crop-zoom aria-label="${t('Niveau de zoom')}">
+          <span class="small mono" data-crop-zoom-val>${zoomText(1)}</span>
         </label>
-        <p class="small muted">Toutes les métadonnées (EXIF, lieu GPS, appareil) seront supprimées à l’enregistrement.</p>
+        <p class="small muted">${t('Toutes les métadonnées (EXIF, lieu GPS, appareil) seront supprimées à l’enregistrement.')}</p>
         <div class="dlg-actions">
-          <button class="btn" type="button" data-crop-cancel>Annuler</button>
-          <button class="btn btn-primary" type="button" data-crop-save>Enregistrer l’avatar</button>
+          <button class="btn" type="button" data-crop-cancel>${t('Annuler')}</button>
+          <button class="btn btn-primary" type="button" data-crop-save>${t('Enregistrer l’avatar')}</button>
         </div>
       </div>`, 'dlg-crop');
 
@@ -383,7 +387,7 @@
         ctx.fillStyle = '#141210';
         ctx.fillRect(0, 0, PREVIEW_SIZE, PREVIEW_SIZE);
         ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, PREVIEW_SIZE, PREVIEW_SIZE);
-        zoomVal.textContent = `${zoom.toFixed(1).replace('.', ',')}×`;
+        zoomVal.textContent = zoomText(zoom);
       };
       paint();
 
@@ -474,25 +478,25 @@
       const selectedPreset = rec?.kind === 'preset' ? rec.presetId : '';
       const serverUser = S.isServer() ? window.KinoServer.current() : null;
       section.innerHTML = `
-        <div class="section-head"><h2 id="profile-set-title">Mon profil</h2></div>
+        <div class="section-head"><h2 id="profile-set-title">${t('Mon profil')}</h2></div>
         <div class="avatar-hero">
           <div class="avatar-preview${p.server ? ' avatar--server' : ''}${current ? ' avatar--image' : ''}" style="background:${p.color}" aria-hidden="true">
             ${current ? `<img class="avatar-img" src="${esc(current)}" alt="" decoding="async">` : esc(p.name[0])}
           </div>
           <div class="avatar-hero-info">
-            <p class="avatar-name"><strong>${esc(p.name)}</strong>${serverUser?.isAdmin ? ' <span class="small muted">· Administrateur</span>' : ''}</p>
+            <p class="avatar-name"><strong>${esc(p.name)}</strong>${serverUser?.isAdmin ? ` <span class="small muted">· ${t('Administrateur')}</span>` : ''}</p>
             <div class="avatar-actions">
-              <button class="btn btn-primary" type="button" data-avatar-import>Importer une image</button>
-              ${current ? '<button class="btn" type="button" data-avatar-reset>Revenir à l’initiale</button>' : ''}
-              ${S.isServer() ? '' : '<button class="btn" type="button" data-action="profiles">Changer de profil</button>'}
+              <button class="btn btn-primary" type="button" data-avatar-import>${t('Importer une image')}</button>
+              ${current ? `<button class="btn" type="button" data-avatar-reset>${t('Revenir à l’initiale')}</button>` : ''}
+              ${S.isServer() ? '' : `<button class="btn" type="button" data-action="profiles">${t('Changer de profil')}</button>`}
             </div>
             <input type="file" accept="image/*" hidden data-avatar-file>
-            <p class="small muted avatar-note">Toute image importée est recadrée en carré et vidée de toutes ses métadonnées (EXIF, lieu GPS, appareil) avant d’être enregistrée.</p>
+            <p class="small muted avatar-note">${t('Toute image importée est recadrée en carré et vidée de toutes ses métadonnées (EXIF, lieu GPS, appareil) avant d’être enregistrée.')}</p>
             ${statusMsg ? `<p class="small avatar-status${isError ? ' avatar-status--err' : ''}" role="status">${esc(statusMsg)}</p>` : ''}
           </div>
         </div>
-        <p class="small muted" style="margin:20px 0 10px">Ou choisis un avatar Kino :</p>
-        <div class="avatar-gallery" role="radiogroup" aria-label="Avatars Kino disponibles">
+        <p class="small muted" style="margin:20px 0 10px">${t('Ou choisis un avatar Kino :')}</p>
+        <div class="avatar-gallery" role="radiogroup" aria-label="${t('Avatars Kino disponibles')}">
           ${PRESETS.map((item) => `<button class="avatar-pick" type="button" role="radio" aria-checked="${selectedPreset === item.id}" data-avatar-preset="${esc(item.id)}" aria-label="${esc(item.label)}" title="${esc(item.label)}">
             <img src="${esc(presetUrl(item.id))}" alt="" width="64" height="64" decoding="async">
           </button>`).join('')}
@@ -515,10 +519,10 @@
             await window.KinoServer.deleteUserAvatar();
           }
           syncTopbarAvatar();
-          render('Avatar réinitialisé.');
+          render(t('Avatar réinitialisé.'));
         } catch (err) {
           syncTopbarAvatar();
-          render(err?.message || 'Impossible de supprimer l’avatar sur le serveur.', true);
+          render(err?.message || t('Impossible de supprimer l’avatar sur le serveur.'), true);
         }
         return;
       }
@@ -527,17 +531,17 @@
         const presetId = presetBtn.dataset.avatarPreset;
         setLocal(p.id, { kind: 'preset', presetId });
         syncTopbarAvatar();
-        render('Enregistrement de l’avatar…');
+        render(t('Enregistrement de l’avatar…'));
         try {
           if (S.isServer() && window.KinoServer?.uploadUserAvatar) {
             const clean = await renderPresetPng(presetId);
             await window.KinoServer.uploadUserAvatar(clean.base64, clean.mime);
           }
           syncTopbarAvatar();
-          render('Avatar enregistré.');
+          render(t('Avatar enregistré.'));
         } catch (err) {
           syncTopbarAvatar();
-          render(err?.message || 'Avatar appliqué sur cet appareil (synchronisation serveur indisponible).', true);
+          render(err?.message || t('Avatar appliqué sur cet appareil (synchronisation serveur indisponible).'), true);
         }
       }
     });
@@ -550,16 +554,16 @@
       try {
         const clean = await openCropDialog(file);
         if (!clean) return;
-        render('Nettoyage des métadonnées et enregistrement…');
+        render(t('Nettoyage des métadonnées et enregistrement…'));
         setLocal(p.id, { kind: 'custom', dataUrl: clean.dataUrl });
         syncTopbarAvatar();
         if (S.isServer() && window.KinoServer?.uploadUserAvatar) {
           await window.KinoServer.uploadUserAvatar(clean.base64, clean.mime);
         }
         syncTopbarAvatar();
-        render('Avatar enregistré (métadonnées supprimées).');
+        render(t('Avatar enregistré (métadonnées supprimées).'));
       } catch (err) {
-        render(err?.message || 'Impossible d’importer cette image.', true);
+        render(err?.message || t('Impossible d’importer cette image.'), true);
       }
     });
   }

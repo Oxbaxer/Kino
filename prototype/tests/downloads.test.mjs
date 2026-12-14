@@ -1,6 +1,7 @@
 // Tests of the offline downloads logic (downloads.js): node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../downloads.js';
 
 const { QUALITIES, estimateBytes, formatSize, streamParams, cleanRecord, snapshot, offlineLibrary } = globalThis.KinoDownloads;

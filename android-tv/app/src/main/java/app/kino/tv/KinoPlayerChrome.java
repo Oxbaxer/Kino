@@ -54,6 +54,8 @@ final class KinoPlayerChrome {
         void onOpenQuality();
         void onOpenTracks();
         void onOpenCast();
+        /** « Réduire »: the film goes on in a small window (picture-in-picture, phones and tablets). */
+        void onPictureInPicture();
         void onPrevEpisode();
         void onNextEpisode();
         void onChromeVisibilityChanged(boolean visible, int bottomLiftPx);
@@ -100,6 +102,7 @@ final class KinoPlayerChrome {
 
     private Insets safeInsets = Insets.NONE;
     private boolean chromeVisible = true;
+    private boolean inPictureInPicture = false;
     private boolean playing = true;
     private boolean scrubbing;
     private boolean destroyed;
@@ -193,7 +196,7 @@ final class KinoPlayerChrome {
 
         if (eyebrow != null && !eyebrow.isEmpty()) {
             TextView eye = new TextView(activity);
-            eye.setText(eyebrow.toUpperCase(Locale.FRENCH));
+            eye.setText(eyebrow.toUpperCase(Locale.getDefault()));
             eye.setTextColor(accentColor);
             eye.setTextSize(TypedValue.COMPLEX_UNIT_SP, tvMode ? 13 : 11);
             eye.setTypeface(Typeface.DEFAULT_BOLD);
@@ -228,6 +231,14 @@ final class KinoPlayerChrome {
         LinearLayout rightPills = new LinearLayout(activity);
         rightPills.setOrientation(LinearLayout.HORIZONTAL);
         rightPills.setGravity(Gravity.CENTER_VERTICAL);
+        if (PictureInPicture.supported(activity, tvMode)) {
+            Button pipBtn = kinoPill("⧉ " + activity.getString(R.string.player_pip), false);
+            pipBtn.setContentDescription(activity.getString(R.string.player_pip_description));
+            pipBtn.setOnClickListener(v -> actions.onPictureInPicture());
+            LinearLayout.LayoutParams lp = wrapContent();
+            lp.rightMargin = dp(8);
+            rightPills.addView(pipBtn, lp);
+        }
         if (!tvMode) {
             Button castBtn = kinoPill(activity.getString(R.string.player_cast), false);
             castBtn.setOnClickListener(v -> actions.onOpenCast());
@@ -321,7 +332,7 @@ final class KinoPlayerChrome {
 
         if (hasPrev) {
             Button prev = roundButton("⏮\uFE0E", dp(46), false);
-            prev.setContentDescription("Épisode précédent");
+            prev.setContentDescription(activity.getString(R.string.player_prev_episode));
             prev.setOnClickListener(v -> { scheduleAutoHide(); actions.onPrevEpisode(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
             lp.rightMargin = dp(10);
@@ -329,7 +340,7 @@ final class KinoPlayerChrome {
         }
 
         Button rewBtn = roundButton("−10", dp(46), false);
-        rewBtn.setContentDescription("Reculer de 10 secondes");
+        rewBtn.setContentDescription(activity.getString(R.string.player_back_10));
         rewBtn.setOnClickListener(v -> {
             scheduleAutoHide();
             actions.onSeekBy(-10_000L);
@@ -340,7 +351,7 @@ final class KinoPlayerChrome {
         transport.addView(rewBtn, rewLp);
 
         playBtn = roundButton("❚❚", dp(56), true);
-        playBtn.setContentDescription("Lecture / Pause");
+        playBtn.setContentDescription(activity.getString(R.string.player_play_pause));
         playBtn.setOnClickListener(v -> {
             scheduleAutoHide();
             actions.onTogglePlay();
@@ -350,7 +361,7 @@ final class KinoPlayerChrome {
         transport.addView(playBtn, playLp);
 
         Button fwdBtn = roundButton("+10", dp(46), false);
-        fwdBtn.setContentDescription("Avancer de 10 secondes");
+        fwdBtn.setContentDescription(activity.getString(R.string.player_forward_10));
         fwdBtn.setOnClickListener(v -> {
             scheduleAutoHide();
             actions.onSeekBy(10_000L);
@@ -360,7 +371,7 @@ final class KinoPlayerChrome {
 
         if (hasNext) {
             Button next = roundButton("⏭\uFE0E", dp(46), false);
-            next.setContentDescription("Épisode suivant");
+            next.setContentDescription(activity.getString(R.string.player_next_episode));
             next.setOnClickListener(v -> { scheduleAutoHide(); actions.onNextEpisode(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
             lp.leftMargin = dp(10);
@@ -474,6 +485,17 @@ final class KinoPlayerChrome {
         }
     }
 
+    /** In the small window only the picture shows: no controls, no open sheet. */
+    void setInPictureInPicture(boolean inPip) {
+        inPictureInPicture = inPip;
+        if (inPip) {
+            dismissSheet(true);
+            setChromeVisible(false, false);
+        } else {
+            setChromeVisible(true, false);
+        }
+    }
+
     void showControls() {
         setChromeVisible(true, true);
         scheduleAutoHide();
@@ -526,7 +548,7 @@ final class KinoPlayerChrome {
 
         if (eyebrow != null && !eyebrow.isEmpty()) {
             TextView eye = new TextView(activity);
-            eye.setText(eyebrow.toUpperCase(Locale.FRENCH));
+            eye.setText(eyebrow.toUpperCase(Locale.getDefault()));
             eye.setTextColor(accentColor);
             eye.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             eye.setTypeface(Typeface.DEFAULT_BOLD);
@@ -620,6 +642,7 @@ final class KinoPlayerChrome {
     // ---------- Internal helpers ----------
 
     private void setChromeVisible(boolean visible, boolean animate) {
+        if (visible && inPictureInPicture) return;
         chromeVisible = visible;
         chromeLayer.animate().cancel();
         if (visible) {
@@ -665,7 +688,7 @@ final class KinoPlayerChrome {
         if (durSec > 0) {
             Calendar cal = Calendar.getInstance();
             cal.add(Calendar.SECOND, (int) Math.min(Integer.MAX_VALUE, leftSec));
-            endTimeView.setText(String.format(Locale.FRENCH, "Fin à %d h %02d",
+            endTimeView.setText(activity.getString(R.string.player_ends_at,
                     cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)));
             endTimeView.setVisibility(View.VISIBLE);
         } else {

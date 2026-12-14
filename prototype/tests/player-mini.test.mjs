@@ -1,4 +1,5 @@
 // Tests of the mini bar shown while a film plays on the TV (player-mini.js): node --test prototype/tests
+import '../i18n.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ function setupPage() {
   const bar = { ...fakeEl(), querySelector: (sel) => parts[sel] };
   const classes = new Set();
   page = { bar, parts, classes, appended: [] };
-  globalThis.window = {};
+  globalThis.window = { KinoI18n: globalThis.KinoI18n };
   globalThis.document = {
     createElement: () => bar,
     body: { appendChild: (el) => page.appended.push(el) },

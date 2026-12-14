@@ -14,7 +14,8 @@ Not done yet, most useful first.
       files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
       folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
       untouched by the Android / TV app (v2026.12.14.3).
-- [ ] **English**, translatable: the interface is French only today.
+- [ ] **Administration in English**: everything other users see is translated (v2026.12.14.7); the owner's
+      Administration pages are still French only.
 
 ## Later
 

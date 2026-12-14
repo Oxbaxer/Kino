@@ -2,6 +2,7 @@
 // node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../setup.js';
 
 const { guessKind, libraryPlan, checkAccount } = globalThis.KinoSetup;

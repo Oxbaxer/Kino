@@ -7,6 +7,7 @@
   'use strict';
 
   const S = window.KinoStore;
+  const { t } = window.KinoI18n;
 
   const PREFS_PATH = (userId) => `/DisplayPreferences/kino-wishlist?userId=${encodeURIComponent(userId)}&client=kino`;
   const KEY_PREFIX = 'kino.wish.';
@@ -131,11 +132,11 @@
   async function add(input) {
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const wish = cleanWish({ ...input, id, addedAt: new Date().toISOString() });
-    if (!wish) throw new Error('Indique au moins un titre.');
+    if (!wish) throw new Error(t('Indique au moins un titre.'));
     let added = false;
     const items = await update((list) => {
       if (duplicateOf(list, wish)) return list;
-      if (list.length >= MAX_ITEMS) throw new Error(`Ta liste est pleine (${MAX_ITEMS} titres) : retires-en quelques-uns.`);
+      if (list.length >= MAX_ITEMS) throw new Error(t('Ta liste est pleine ({max} titres) : retires-en quelques-uns.', { max: MAX_ITEMS }));
       added = true;
       return [...list, wish];
     });

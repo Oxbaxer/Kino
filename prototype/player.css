@@ -634,6 +634,9 @@ html.player-open body::after { visibility: hidden; }
 /* ---------- Casting to a TV ---------- */
 
 .player-btn--cast[data-connected] { color: var(--pl-accent); }
+/* « Réduire » (picture-in-picture): lit while the film is in its small window; pointless while it plays on a TV. */
+.player-btn--pip[data-connected] { color: var(--pl-accent); }
+.player[data-cast] .player-btn--pip { display: none; }
 .player-cast-help { margin: 0; font-size: var(--pl-text); line-height: 1.5; }
 .player-cast-help code { font-size: .92em; }
 
@@ -818,8 +821,8 @@ html.player-open body::after { visibility: hidden; }
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(var(--pl-shade-rgb) / .95);
 }
 /* System volume and always full-screen on TV */
-[data-input='remote'] .player :is(.player-btn--mute, .player-volume, .player-btn--fullscreen),
-.player[data-input='remote'] :is(.player-btn--mute, .player-volume, .player-btn--fullscreen) { display: none; }
+[data-input='remote'] .player :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--pip),
+.player[data-input='remote'] :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--pip) { display: none; }
 
 /* Touch */
 @media (pointer: coarse) {

@@ -1,6 +1,7 @@
 // Tests of the downloads made by the Android app itself (downloads-app.js): node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../downloads.js';
 import '../downloads-app.js';
 

@@ -28,6 +28,10 @@ or a Linux machine (see 006 and [TECHNICAL.md](TECHNICAL.md) section 2).
 **Update (2026-12-14):** the interface is French only so far (written for its first household, in « tu »). Making it
 translatable, with English first, is on the [roadmap](ROADMAP.md).
 
+**Update (2026-12-14, later):** the interface is translatable (`prototype/i18n.js`): the French sentence written in the
+code is the key, English lives in `prototype/i18n/en-*.js`, French shows when a sentence has no translation yet, and a
+test fails if a marked sentence has no English. Everything but Administration is in English.
+
 ## 005: License (2026-12-03)
 
 **Decision:** GPL-2.0, inherited from Jellyfin.

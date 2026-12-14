@@ -10,6 +10,7 @@
 
   const S = window.KinoStore;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const TICKS_PER_SECOND = 10_000_000;
   const CLOCK_SAMPLES = 5;
@@ -22,7 +23,7 @@
   const BUFFER_REPORT_MS = 1000;   // a stall shorter than this is not told to the group
   const SEEK_TOLERANCE = 0.5;      // seconds off before a command moves the picture
 
-  const STATE_LABELS = { Waiting: 'en attente de tout le monde…', Paused: 'en pause', Playing: 'en lecture', Idle: '' };
+  const STATE_LABELS = { Waiting: t('en attente de tout le monde…'), Paused: t('en pause'), Playing: t('en lecture'), Idle: '' };
 
   let ws = null;
   let keepAlive = 0;
@@ -73,7 +74,8 @@
     if (!player || !group) return;
     const count = group.participants.length;
     const state = STATE_LABELS[group.state] || '';
-    player.setBadge(`Ensemble · ${count} ${count > 1 ? 'personnes' : 'personne'}${state ? ` · ${state}` : ''}`);
+    const people = n(count, '{n} personne', '{n} personnes');
+    player.setBadge(state ? t('Ensemble · {people} · {state}', { people, state }) : t('Ensemble · {people}', { people }));
   }
 
   // ---------- Clock and live connection ----------
@@ -108,7 +110,7 @@
     ws = new WebSocket(socketUrl());
     ws.opening = new Promise((resolve, reject) => {
       ws.addEventListener('open', () => resolve(), { once: true });
-      ws.addEventListener('error', () => reject(new Error('La connexion en direct avec le serveur a échoué.')), { once: true });
+      ws.addEventListener('error', () => reject(new Error(t('La connexion en direct avec le serveur a échoué.'))), { once: true });
     });
     ws.addEventListener('message', (e) => { try { onMessage(JSON.parse(e.data)); } catch { /* not for us */ } });
     ws.addEventListener('close', onSocketClosed);
@@ -120,7 +122,7 @@
     ws = null;
     if (!group || leaving) return;
     // The session lives on the server: reconnect and carry on.
-    setTimeout(() => { if (group) connect().catch(() => toast('Connexion perdue avec le serveur : la séance est en pause chez toi.')); }, RECONNECT_MS);
+    setTimeout(() => { if (group) connect().catch(() => toast(t('Connexion perdue avec le serveur : la séance est en pause chez toi.'))); }, RECONNECT_MS);
   }
 
   function onMessage(msg) {
@@ -144,7 +146,7 @@
     switch (Type) {
       case 'GroupJoined':
         group = {
-          id: GroupId, name: Data?.GroupName || 'Séance', participants: Data?.Participants || [],
+          id: GroupId, name: Data?.GroupName || t('Séance'), participants: Data?.Participants || [],
           state: Data?.State || 'Idle', playlistItemId: '', itemId: '',
         };
         joined?.resolve(group);
@@ -152,14 +154,14 @@
         paintBadge();
         break;
       case 'UserJoined':
-        if (group) { group.participants = [...group.participants, Data]; paintBadge(); toast(`${Data} a rejoint la séance.`); }
+        if (group) { group.participants = [...group.participants, Data]; paintBadge(); toast(t('{name} a rejoint la séance.', { name: Data })); }
         break;
       case 'UserLeft':
         if (group) {
           const i = group.participants.indexOf(Data);
           group.participants = group.participants.filter((_, k) => k !== i);
           paintBadge();
-          toast(`${Data} a quitté la séance.`);
+          toast(t('{name} a quitté la séance.', { name: Data }));
         }
         break;
       case 'StateUpdate':
@@ -168,13 +170,13 @@
       case 'PlayQueue': onPlayQueue(Data || {}); break;
       case 'GroupLeft':
       case 'NotInGroup':
-        endLocally(Type === 'GroupLeft' && !leaving ? 'La séance est terminée.' : '');
+        endLocally(Type === 'GroupLeft' && !leaving ? t('La séance est terminée.') : '');
         break;
       case 'GroupDoesNotExist':
-        failJoin('Cette séance n’existe plus.');
+        failJoin(t('Cette séance n’existe plus.'));
         break;
       case 'LibraryAccessDenied':
-        failJoin('Tu n’as pas accès à ce film sur le serveur.');
+        failJoin(t('Tu n’as pas accès à ce film sur le serveur.'));
         break;
       default: break;
     }
@@ -191,7 +193,7 @@
     if (!item) return;
     group.playlistItemId = item.PlaylistItemId;
     const film = S.filmById[item.ItemId];
-    if (!film) { toast('Ce film n’est pas dans ta bibliothèque : impossible de suivre la séance.'); leave(); return; }
+    if (!film) { toast(t('Ce film n’est pas dans ta bibliothèque : impossible de suivre la séance.')); leave(); return; }
     if (group.itemId === item.ItemId) return;   // already open on it (closing the player leaves the session)
     group.itemId = item.ItemId;
     const elapsed = update.IsPlaying && update.LastUpdate ? Math.max(0, serverNow() - Date.parse(update.LastUpdate)) / 1000 : 0;
@@ -268,7 +270,7 @@
       Promise.resolve(player.play()).catch((err) => {
         if (err?.name === 'NotAllowedError') {
           autoplayBlocked = true;
-          toast('Appuie sur Lecture pour rejoindre la séance.');
+          toast(t('Appuie sur Lecture pour rejoindre la séance.'));
         }
       });
     }
@@ -283,7 +285,7 @@
       const call = kind === 'play' ? ['/SyncPlay/Unpause']
         : kind === 'pause' ? ['/SyncPlay/Pause']
           : ['/SyncPlay/Seek', { PositionTicks: toTicks(seconds || 0) }];
-      send(call[0], { method: 'POST', body: call[1] }).catch(() => toast('Le serveur n’a pas transmis ta demande à la séance.'));
+      send(call[0], { method: 'POST', body: call[1] }).catch(() => toast(t('Le serveur n’a pas transmis ta demande à la séance.')));
     },
     /** The video is ready: this device can follow the group. */
     loaded(api) {
@@ -325,18 +327,18 @@
   function waitForGroup() {
     return new Promise((resolve, reject) => {
       joined = { resolve, reject };
-      setTimeout(() => { if (joined) { joined = null; reject(new Error('Le serveur n’a pas répondu.')); } }, JOIN_TIMEOUT_MS);
+      setTimeout(() => { if (joined) { joined = null; reject(new Error(t('Le serveur n’a pas répondu.'))); } }, JOIN_TIMEOUT_MS);
     });
   }
 
   async function prepare() {
-    if (!S.isServer()) throw new Error('Regarder ensemble demande un serveur Kino.');
+    if (!S.isServer()) throw new Error(t('Regarder ensemble demande un serveur Kino.'));
     await connect();
     await syncClock();
   }
 
   const refused = (e) => (e?.kind === 'forbidden' || /403/.test(e?.message || '')
-    ? new Error('Ton compte n’a pas le droit de créer ou de rejoindre une séance : demande-le à l’administrateur (Utilisateurs › Lecture).')
+    ? new Error(t('Ton compte n’a pas le droit de créer ou de rejoindre une séance : demande-le à l’administrateur (Utilisateurs › Lecture).'))
     : e);
 
   /** Opens a session on this film; everyone who joins sees it at the same moment. */
@@ -344,7 +346,7 @@
     try {
       await prepare();
       if (group) await leave();
-      const name = `Séance de ${server().current().userName} · ${film.title}`;
+      const name = t('Séance de {user} · {title}', { user: server().current().userName, title: film.title });
       const waiting = waitForGroup();
       await send('/SyncPlay/New', { method: 'POST', body: { GroupName: name } });
       await waiting;
@@ -408,12 +410,12 @@
   }
 
   function bannerHTML(groups) {
-    return `<section class="together-banner" aria-label="Séances en cours">
+    return `<section class="together-banner" aria-label="${t('Séances en cours')}">
       ${groups.slice(0, 3).map((g) => `<div class="together-row">
         <span class="together-dot" aria-hidden="true"></span>
         <span class="together-text"><strong>${esc(g.GroupName)}</strong>
           <span class="muted">${esc((g.Participants || []).join(', '))}</span></span>
-        <button class="btn btn-primary" type="button" data-together-join="${esc(g.GroupId)}">Rejoindre</button>
+        <button class="btn btn-primary" type="button" data-together-join="${esc(g.GroupId)}">${t('Rejoindre')}</button>
       </div>`).join('')}
     </section>`;
   }
@@ -430,10 +432,10 @@
     const btn = e.target.closest('[data-together-join]');
     if (!btn) return;
     btn.disabled = true;
-    btn.textContent = 'Connexion…';
+    btn.textContent = t('Connexion…');
     // Joined or not, the list may have changed: show it afresh.
     join(btn.dataset.togetherJoin)
-      .catch((err) => toast(err.message || 'Impossible de rejoindre la séance.'))
+      .catch((err) => toast(err.message || t('Impossible de rejoindre la séance.')))
       .finally(refreshBanner);
   });
 

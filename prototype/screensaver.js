@@ -8,10 +8,11 @@
 
   const S = window.KinoStore;
   const { esc } = window.KinoArt;
+  const { t } = window.KinoI18n;
 
   const KEY = 'kino-screensaver';
   const CHOICES = ['auto', '2', '5', '15', 'off'];
-  const LABELS = { auto: 'Auto', 2: '2 min', 5: '5 min', 15: '15 min', off: 'Jamais' };
+  const LABELS = { auto: 'Auto', 2: '2 min', 5: '5 min', 15: '15 min', off: t('Jamais') };
   const AUTO_TV_MINUTES = 5;
   const CHECK_EVERY_MS = 5000;     // how often the idle time is looked at
   const SLIDE_MS = 12000;          // time on each title
@@ -76,14 +77,14 @@
 
   function captionHTML(f) {
     const by = director(f);
-    const kind = S.kindOf(f) === 'serie' ? 'Une série de' : 'Un film de';
+    const kind = S.kindOf(f) === 'serie' ? t('Une série de {name}', { name: esc(by) }) : t('Un film de {name}', { name: esc(by) });
     const name = f.logo
       ? `<img class="saver-logo" src="${esc(f.logo)}" alt="${esc(f.title)}">`
       : `<span class="saver-title display">${esc(f.title)}</span>`;
     return `<div class="saver-caption">
-      <span class="saver-eyebrow">À l'affiche ce soir</span>
+      <span class="saver-eyebrow">${t('À l’affiche ce soir')}</span>
       ${name}
-      <span class="saver-meta">${[by ? `${kind} ${esc(by)}` : '', f.year ? esc(String(f.year)) : ''].filter(Boolean).join(' · ')}</span>
+      <span class="saver-meta">${[by ? kind : '', f.year ? esc(String(f.year)) : ''].filter(Boolean).join(' · ')}</span>
     </div>`;
   }
 
@@ -153,7 +154,7 @@
     root.className = 'saver';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', "Écran de veille : appuie sur une touche pour revenir");
+    root.setAttribute('aria-label', t('Écran de veille : appuie sur une touche pour revenir'));
     root.tabIndex = -1;
     root.innerHTML = `<div class="saver-stage"></div>
       <span class="saver-clock" aria-hidden="true"></span>
@@ -233,10 +234,10 @@
     const minutes = delayMinutes();
     if (choice === 'auto') {
       return minutes
-        ? `Auto : cet appareil est une TV, l'écran de veille démarre après ${minutes} min sans activité.`
-        : "Auto : l'écran de veille ne démarre que sur une TV. Cet appareil n'en est pas une.";
+        ? t('Auto : cet appareil est une TV, l’écran de veille démarre après {minutes} min sans activité.', { minutes })
+        : t('Auto : l’écran de veille ne démarre que sur une TV. Cet appareil n’en est pas une.');
     }
-    return minutes ? `L'écran de veille démarre après ${minutes} min sans activité sur cet appareil.` : "L'écran de veille ne démarre jamais sur cet appareil.";
+    return minutes ? t('L’écran de veille démarre après {minutes} min sans activité sur cet appareil.', { minutes }) : t('L’écran de veille ne démarre jamais sur cet appareil.');
   }
 
   function mount(container) {
@@ -245,13 +246,13 @@
     section.className = 'section saver-set';
     section.setAttribute('aria-labelledby', 'saver-set-title');
     section.innerHTML = `
-      <div class="section-head"><h2 id="saver-set-title">Écran de veille</h2></div>
-      <p class="muted saver-desc" id="saver-desc">Quand personne ne touche à rien, les images de tes films défilent en grand, comme dans le hall d'un cinéma. Une touche ou un clic, et tu retrouves ta page.</p>
+      <div class="section-head"><h2 id="saver-set-title">${t('Écran de veille')}</h2></div>
+      <p class="muted saver-desc" id="saver-desc">${t('Quand personne ne touche à rien, les images de tes films défilent en grand, comme dans le hall d’un cinéma. Une touche ou un clic, et tu retrouves ta page.')}</p>
       <div class="chips" role="radiogroup" aria-labelledby="saver-set-title" aria-describedby="saver-desc">
         ${CHOICES.map((c) => `<button class="chip" type="button" role="radio" aria-checked="false" data-saver-pick="${c}">${LABELS[c]}</button>`).join('')}
       </div>
       <p class="small saver-status" aria-live="polite"></p>
-      <p><button class="btn" type="button" data-saver-preview>Voir un aperçu</button></p>`;
+      <p><button class="btn" type="button" data-saver-preview>${t('Voir un aperçu')}</button></p>`;
     container.appendChild(section);
 
     const buttons = [...section.querySelectorAll('[data-saver-pick]')];
@@ -263,7 +264,7 @@
     section.addEventListener('click', (e) => {
       const pick = e.target.closest('[data-saver-pick]');
       if (pick) { set(pick.dataset.saverPick); sync(); return; }
-      if (e.target.closest('[data-saver-preview]') && !start()) status.textContent = 'Aucun titre à montrer pour le moment.';
+      if (e.target.closest('[data-saver-preview]') && !start()) status.textContent = t('Aucun titre à montrer pour le moment.');
     });
     // Left / right move and select, like a radio group; up / down stay free for the TV remote.
     section.addEventListener('keydown', (e) => {

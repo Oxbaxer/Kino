@@ -2,6 +2,7 @@ package app.kino.tv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -77,6 +78,7 @@ final class NativePlayerController {
     private int currentBottomLiftPx = 0;
     private JSONObject subtitleStyleObj;
     private boolean open;
+    private BroadcastReceiver pipReceiver; // the small window's play / pause button, while it is small
     private int sessionSeq;
     private boolean startedEmitted;
     private boolean endedEmitted;
@@ -95,7 +97,7 @@ final class NativePlayerController {
     private String wantedSubLang = "";
     private boolean subTrackAligned = false;
     private double selectedQualityMbit = 0.0;
-    private String selectedQualityShort = "Auto";
+    private String selectedQualityShort;
 
     private final Runnable progressTick = new Runnable() {
         @Override
@@ -120,6 +122,7 @@ final class NativePlayerController {
 
     NativePlayerController(Activity activity, boolean tvMode, Listener listener) {
         this.activity = activity;
+        this.selectedQualityShort = activity.getString(R.string.player_auto);
         this.tvMode = tvMode;
         this.listener = listener;
     }
@@ -234,7 +237,7 @@ final class NativePlayerController {
         selectedAudioIndex = payload.optInt("selectedAudioIndex", -1);
         selectedSubIndex = payload.optInt("selectedSubIndex", -1);
         selectedQualityMbit = payload.optDouble("selectedQualityMbit", 0.0);
-        selectedQualityShort = payload.optString("selectedQualityShort", "Auto");
+        selectedQualityShort = payload.optString("selectedQualityShort", activity.getString(R.string.player_auto));
 
         Map<String, String> headers = new HashMap<>();
         JSONObject headersObj = payload.optJSONObject("headers");
@@ -296,7 +299,7 @@ final class NativePlayerController {
                 if (sUrl.isEmpty()) continue;
                 MediaItem.SubtitleConfiguration.Builder sb = new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sUrl))
                         .setMimeType(MimeTypes.TEXT_VTT)
-                        .setLabel(s.optString("label", "Sous-titres"));
+                        .setLabel(s.optString("label", activity.getString(R.string.player_subtitles_title)));
                 String lang = s.optString("lang", "");
                 if (!lang.isEmpty()) sb.setLanguage(lang);
                 if (s.optBoolean("selected", false)) sb.setSelectionFlags(C.SELECTION_FLAG_DEFAULT);
@@ -357,6 +360,7 @@ final class NativePlayerController {
             public void onIsPlayingChanged(boolean isPlaying) {
                 if (!open) return;
                 if (chrome != null) chrome.setPlaying(isPlaying);
+                refreshPictureInPicture();
                 if (!startedEmitted) return;
                 updateSnapshot();
                 emit(isPlaying ? "playing" : "pause", null);
@@ -368,7 +372,7 @@ final class NativePlayerController {
                 JSONObject extra = new JSONObject();
                 try {
                     extra.put("code", error.errorCode);
-                    extra.put("message", error.getMessage() != null ? error.getMessage() : "Erreur de lecture");
+                    extra.put("message", error.getMessage() != null ? error.getMessage() : activity.getString(R.string.player_error));
                 } catch (Exception ignored) { /* ignore */ }
                 closeFromPlayerCallback("error", extra);
             }
@@ -444,6 +448,9 @@ final class NativePlayerController {
                     }
 
                     @Override
+                    public void onPictureInPicture() { enterPictureInPicture(); }
+
+                    @Override
                     public void onPrevEpisode() { jumpEpisode("prev"); }
 
                     @Override
@@ -484,7 +491,7 @@ final class NativePlayerController {
             JSONObject c = choices.optJSONObject(i);
             labels[i] = c != null ? c.optString("label", "") : "";
         }
-        chrome.showPicker("Cast+ & Cast classique", activity.getString(R.string.player_cast_title), labels, -1,
+        chrome.showPicker(activity.getString(R.string.player_cast_eyebrow), activity.getString(R.string.player_cast_title), labels, -1,
                 new KinoPlayerChrome.PickerCallback() {
                     @Override
                     public void onSelect(int which) {
@@ -535,7 +542,7 @@ final class NativePlayerController {
         int checked = 0;
         for (int i = 0; i < n; i++) {
             JSONObject q = serverQualities.optJSONObject(i);
-            labels[i] = q != null ? q.optString("label", "Auto") : "Auto";
+            labels[i] = q != null ? q.optString("label", activity.getString(R.string.player_auto)) : activity.getString(R.string.player_auto);
             mbits[i] = q != null ? q.optDouble("mbit", 0.0) : 0.0;
             if (Math.abs(mbits[i] - selectedQualityMbit) < 0.01) checked = i;
         }
@@ -616,11 +623,11 @@ final class NativePlayerController {
         if (serverSubTracks.length() > 0) {
             labels.add(activity.getString(R.string.player_subtitles_title));
             ids.add("subs");
-            labels.add("Position des sous-titres");
+            labels.add(activity.getString(R.string.player_subtitle_position));
             ids.add("sub-pos");
         }
         if (serverChapters.length() >= 2) {
-            labels.add("Chapitres (" + serverChapters.length() + ")");
+            labels.add(activity.getString(R.string.player_chapters_count, serverChapters.length()));
             ids.add("chapters");
         }
         if (ids.isEmpty()) {
@@ -657,11 +664,14 @@ final class NativePlayerController {
     private void openSubtitlePositionPicker() {
         if (chrome == null) return;
         String[] keys = new String[]{"bottom", "raised", "high"};
-        String[] labels = new String[]{"En bas", "Plus haut", "Très haut"};
+        String[] labels = new String[]{
+                activity.getString(R.string.player_pos_bottom),
+                activity.getString(R.string.player_pos_raised),
+                activity.getString(R.string.player_pos_high)};
         String cur = subtitleStyleObj != null ? subtitleStyleObj.optString("position", "bottom") : "bottom";
         int checked = 0;
         for (int i = 0; i < keys.length; i++) if (keys[i].equals(cur)) checked = i;
-        chrome.showPicker("Sous-titres", "Position des sous-titres", labels, checked,
+        chrome.showPicker(activity.getString(R.string.player_subtitles_title), activity.getString(R.string.player_subtitle_position), labels, checked,
                 new KinoPlayerChrome.PickerCallback() {
                     @Override
                     public void onSelect(int which) {
@@ -697,13 +707,13 @@ final class NativePlayerController {
         int active = 0;
         for (int i = 0; i < n; i++) {
             JSONObject c = serverChapters.optJSONObject(i);
-            String name = c != null ? c.optString("name", "Chapitre " + (i + 1)) : ("Chapitre " + (i + 1));
+            String name = c != null ? c.optString("name", activity.getString(R.string.player_chapter_n, i + 1)) : activity.getString(R.string.player_chapter_n, i + 1);
             long ms = c != null ? Math.max(0L, c.optLong("startMs", 0L)) : 0L;
             starts[i] = ms;
             if (ms <= pos + 1_000L) active = i;
             labels[i] = name + "  ·  " + formatChapterClock(ms);
         }
-        chrome.showPicker("Navigation", "Chapitres", labels, active,
+        chrome.showPicker(activity.getString(R.string.player_navigation), activity.getString(R.string.player_chapters_title), labels, active,
                 new KinoPlayerChrome.PickerCallback() {
                     @Override
                     public void onSelect(int which) {
@@ -737,7 +747,7 @@ final class NativePlayerController {
         int checked = 0;
         for (int i = 0; i < n; i++) {
             JSONObject t = serverAudioTracks.optJSONObject(i);
-            labels[i] = t != null ? t.optString("label", "Piste " + (i + 1)) : ("Piste " + (i + 1));
+            labels[i] = t != null ? t.optString("label", activity.getString(R.string.player_track_n, i + 1)) : activity.getString(R.string.player_track_n, i + 1);
             indices[i] = t != null ? t.optInt("index", -1) : -1;
             if (indices[i] == selectedAudioIndex) checked = i;
         }
@@ -771,11 +781,11 @@ final class NativePlayerController {
         int checked = 0;
         for (int i = 0; i < n; i++) {
             JSONObject t = serverSubTracks.optJSONObject(i);
-            labels[i + 1] = t != null ? t.optString("label", "Sous-titres " + (i + 1)) : ("Sous-titres " + (i + 1));
+            labels[i + 1] = t != null ? t.optString("label", activity.getString(R.string.player_subtitle_n, i + 1)) : activity.getString(R.string.player_subtitle_n, i + 1);
             indices[i + 1] = t != null ? t.optInt("index", -1) : -1;
             if (indices[i + 1] == selectedSubIndex) checked = i + 1;
         }
-        chrome.showPicker("Sous-titres", activity.getString(R.string.player_subtitles_title), labels, checked,
+        chrome.showPicker(activity.getString(R.string.player_subtitles_title), activity.getString(R.string.player_subtitles_title), labels, checked,
                 new KinoPlayerChrome.PickerCallback() {
                     @Override
                     public void onSelect(int which) {
@@ -809,6 +819,39 @@ final class NativePlayerController {
     private void jumpEpisode(String direction) {
         updateSnapshot();
         emit(direction, null);
+    }
+
+    // ---------- Small window (picture-in-picture, PictureInPicture.java) ----------
+
+    /** « Réduire », or leaving the app while the film plays: the film goes on in a small window. */
+    boolean enterPictureInPicture() {
+        if (!open || player == null || !PictureInPicture.supported(activity, tvMode)) return false;
+        androidx.media3.common.VideoSize size = player.getVideoSize();
+        return PictureInPicture.enter(activity, Math.round(size.width * size.pixelWidthHeightRatio), size.height, player.isPlaying());
+    }
+
+    /** Leaving the app while a film plays (not paused) goes to the small window. */
+    boolean wantsPictureInPictureOnLeave() {
+        return open && player != null && player.isPlaying() && PictureInPicture.supported(activity, tvMode);
+    }
+
+    /** Called by the activity when the window becomes small or full again. */
+    void onPictureInPictureChanged(boolean inPip) {
+        if (chrome != null) chrome.setInPictureInPicture(inPip);
+        PictureInPicture.stop(activity, pipReceiver);
+        pipReceiver = null;
+        if (inPip && open) {
+            pipReceiver = PictureInPicture.listen(activity, () -> {
+                if (player == null) return;
+                if (player.isPlaying()) player.pause(); else player.play();
+            });
+        }
+    }
+
+    private void refreshPictureInPicture() {
+        if (player == null) return;
+        androidx.media3.common.VideoSize size = player.getVideoSize();
+        PictureInPicture.update(activity, Math.round(size.width * size.pixelWidthHeightRatio), size.height, player.isPlaying());
     }
 
     void pause() {
@@ -894,6 +937,8 @@ final class NativePlayerController {
     private View closeInternal(boolean emitClosed) {
         main.removeCallbacks(progressTick);
         main.removeCallbacks(uiTick);
+        PictureInPicture.stop(activity, pipReceiver);
+        pipReceiver = null;
         boolean wasOpen = open;
         open = false;
 

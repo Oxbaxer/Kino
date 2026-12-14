@@ -7,20 +7,22 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
+
   const STORE_KEY = 'kino.versions';
   const GB = 1e9;
 
   /** Usual edition names, said in French. The owner's own words (« Version restaurée ») are kept as they are. */
   const EDITIONS = [
-    [/^director'?s?\s*cut$|^dc$|^version du r[ée]alisateur$/i, 'Version du réalisateur'],
-    [/^extended(\s+(cut|edition|version))?$|^version longue$/i, 'Version longue'],
-    [/^theatrical(\s+(cut|edition|version))?$|^version cin[ée]ma$/i, 'Version cinéma'],
-    [/^(unrated|uncut)(\s+(cut|edition|version))?$|^version int[ée]grale$/i, 'Version intégrale'],
+    [/^director'?s?\s*cut$|^dc$|^version du r[ée]alisateur$/i, t('Version du réalisateur')],
+    [/^extended(\s+(cut|edition|version))?$|^version longue$/i, t('Version longue')],
+    [/^theatrical(\s+(cut|edition|version))?$|^version cin[ée]ma$/i, t('Version cinéma')],
+    [/^(unrated|uncut)(\s+(cut|edition|version))?$|^version int[ée]grale$/i, t('Version intégrale')],
     [/^final\s*cut$/i, 'Final Cut'],
     [/^imax(\s+edition)?$/i, 'IMAX'],
-    [/^(remaster(ed)?|version remast[ée]ris[ée]e)$/i, 'Version remastérisée'],
-    [/^special\s+edition$|^[ée]dition sp[ée]ciale$/i, 'Édition spéciale'],
-    [/^ultimate(\s+(cut|edition))?$/i, 'Édition ultime'],
+    [/^(remaster(ed)?|version remast[ée]ris[ée]e)$/i, t('Version remastérisée')],
+    [/^special\s+edition$|^[ée]dition sp[ée]ciale$/i, t('Édition spéciale')],
+    [/^ultimate(\s+(cut|edition))?$/i, t('Édition ultime')],
   ];
   /** Words that only describe the file (picture, source): the details line says them better. */
   const TECH_WORDS = /^(4k|uhd|2160p|1080p|1080i|720p|576p|480p|hd|sd|fhd|blu-?ray|bd|bdrip|remux|web|web-?dl|webrip|hdr|hdr10\+?|dv|dovi|dolby|vision|sdr|hevc|x26[45]|h\.?26[45]|av1|10bit|full)$/i;
@@ -36,7 +38,7 @@
   const pictureOf = (v) => (!v ? '' : v.Width >= 3000 ? '4K' : v.Width >= 1800 ? 'HD 1080p' : v.Width >= 1200 ? '720p' : 'SD');
   const RANGES = { DOVI: 'Dolby Vision', DOVIWithHDR10: 'Dolby Vision', DOVIWithHLG: 'Dolby Vision', DOVIWithSDR: 'Dolby Vision', HDR10: 'HDR10', HDR10Plus: 'HDR10+', HLG: 'HLG' };
   const CODECS = { truehd: 'Dolby TrueHD', eac3: 'Dolby Digital+', ac3: 'Dolby Digital', dts: 'DTS', aac: 'AAC', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', pcm_s16le: 'PCM', pcm_s24le: 'PCM' };
-  const CHANNELS = { 1: 'mono', 2: 'stéréo', 6: '5.1', 8: '7.1' };
+  const CHANNELS = { 1: t('mono'), 2: t('stéréo'), 6: '5.1', 8: '7.1' };
 
   function soundOf(a) {
     if (!a) return '';
@@ -44,7 +46,7 @@
     if (/atmos/i.test(profile)) return 'Dolby Atmos';
     if (/dts:x/i.test(profile)) return 'DTS:X';
     const codec = /dts-hd ma/i.test(profile) ? 'DTS-HD MA' : /dts-hd/i.test(profile) ? 'DTS-HD' : CODECS[a.Codec] || String(a.Codec || '').toUpperCase();
-    return [codec, CHANNELS[a.Channels] || (a.Channels ? `${a.Channels} canaux` : '')].filter(Boolean).join(' ');
+    return [codec, CHANNELS[a.Channels] || (a.Channels ? t('{count} canaux', { count: a.Channels }) : '')].filter(Boolean).join(' ');
   }
 
   /** The name the server gives a version, without the film's own title in front (« Dune - 4K » → « 4K »). */
@@ -69,9 +71,9 @@
       const audios = streams.filter((x) => x.Type === 'Audio');
       const a = audios.find((x) => x.IsDefault) || audios[0];
       const picture = pictureOf(v);
-      const details = [picture, RANGES[v?.VideoRangeType] || '', soundOf(a), s.Size >= GB ? `${Math.round(s.Size / GB)} Go` : '']
+      const details = [picture, RANGES[v?.VideoRangeType] || '', soundOf(a), s.Size >= GB ? t('{size} Go', { size: Math.round(s.Size / GB) }) : '']
         .filter(Boolean).join(' · ');
-      const label = editionLabel(ownName(s.Name, item.Name)) || picture || 'Version';
+      const label = editionLabel(ownName(s.Name, item.Name)) || picture || t('Version');
       return { id: String(s.Id), label, details };
     });
     // Two versions with the same name (two 1080p files…): numbered, so they can be told apart.
@@ -120,7 +122,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function pickerHTML(versions, selected) {
-    return `<p class="versions-title" id="versions-title">Version</p>
+    return `<p class="versions-title" id="versions-title">${t('Version')}</p>
       <div class="versions" role="group" aria-labelledby="versions-title">
         ${versions.map((v) => `<button class="version" type="button" data-version="${esc(v.id)}" aria-pressed="${v.id === selected}">
           <span class="version-label">${esc(v.label)}</span>${v.details ? `<span class="version-details">${esc(v.details)}</span>` : ''}

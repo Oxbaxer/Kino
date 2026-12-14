@@ -7,6 +7,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const SDK_URL = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
   const TEXT_TRACK_TYPE = 'text/vtt';
   const ENDED_MARGIN_SECONDS = 2;
@@ -94,7 +95,7 @@
 
   /** The connected TV's name, e.g. « Salon ». */
   function deviceName() {
-    return context()?.getCurrentSession()?.getCastDevice()?.friendlyName || 'la télé';
+    return context()?.getCurrentSession()?.getCastDevice()?.friendlyName || t('la télé');
   }
 
   // ---------- RemoteVideo ----------

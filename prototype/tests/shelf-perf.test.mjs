@@ -1,5 +1,6 @@
 // Tests of the shelf's virtual window (shelf.js) and of light mode's Auto detection (light-mode.js).
 // node --test prototype/tests/
+import '../i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

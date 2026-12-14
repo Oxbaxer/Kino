@@ -6,18 +6,19 @@
 (function (root) {
   'use strict';
 
+  const { t } = root.KinoI18n;
   const POLL_MS = 2000;
   const MIN_VIDEO_BYTES = 1_000_000;   // as downloads.js: less is an error page, not a film
   // Android's DownloadManager codes (PAUSED_* and ERROR_*).
   const PAUSED_NOTES = {
-    1: 'Petite coupure : il reprend dans un instant.',
-    2: 'En attente du réseau : il reprendra tout seul.',
-    3: 'En attente du Wi-Fi : il reprendra tout seul.',
+    1: t('Petite coupure : il reprend dans un instant.'),
+    2: t('En attente du réseau : il reprendra tout seul.'),
+    3: t('En attente du Wi-Fi : il reprendra tout seul.'),
   };
   const FAILED = {
-    1006: 'Plus assez de place sur le téléphone : libère de la place, puis réessaie.',
-    1007: 'Le téléphone n’a pas pu écrire le fichier : réessaie.',
-    default: 'Le téléchargement s’est arrêté (connexion coupée ?) : réessaie.',
+    1006: t('Plus assez de place sur le téléphone : libère de la place, puis réessaie.'),
+    1007: t('Le téléphone n’a pas pu écrire le fichier : réessaie.'),
+    default: t('Le téléchargement s’est arrêté (connexion coupée ?) : réessaie.'),
   };
 
   /** The state Kino shows for what Android says of a download: { status, bytes, note } or { status, error }. */
@@ -31,11 +32,11 @@
         return { status: 'downloading', bytes, note: PAUSED_NOTES[raw.reason] || PAUSED_NOTES[2] };
       case 'done':
         return bytes >= MIN_VIDEO_BYTES ? { status: 'done', bytes, note: '' }
-          : { status: 'failed', error: 'Le serveur n’a pas envoyé le film. Réessaie un peu plus tard.' };
+          : { status: 'failed', error: t('Le serveur n’a pas envoyé le film. Réessaie un peu plus tard.') };
       case 'failed':
         return { status: 'failed', error: FAILED[raw.reason] || FAILED.default };
       case 'none':
-        return { status: 'failed', error: 'Le téléchargement a été annulé.' };
+        return { status: 'failed', error: t('Le téléchargement a été annulé.') };
       default:
         return { status: 'failed', error: FAILED.default };
     }
@@ -91,10 +92,10 @@
         if (res.ok) app().downloadSaveBase64(r.filmId, r.poster, await toBase64(await res.blob()));
       } catch { /* no poster: the cover is drawn */ }
     }
-    for (const t of r.subtitles) {
-      const res = await fetch(urls.subtitle(t)).catch(() => null);
-      if (!res?.ok || !app().downloadSaveText(r.filmId, t.file, await res.text())) {
-        throw new Error('Les sous-titres n’ont pas pu être gardés : réessaie.');
+    for (const track of r.subtitles) {
+      const res = await fetch(urls.subtitle(track)).catch(() => null);
+      if (!res?.ok || !app().downloadSaveText(r.filmId, track.file, await res.text())) {
+        throw new Error(t('Les sous-titres n’ont pas pu être gardés : réessaie.'));
       }
     }
     const refused = app().downloadStart(r.filmId, withoutToken(urls.video), urls.token, r.film.title || 'Kino');

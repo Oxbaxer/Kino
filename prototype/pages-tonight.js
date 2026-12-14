@@ -5,17 +5,18 @@
   const S = window.KinoStore;
   const UI = window.KinoUI;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const SHORT_MAX = 90;   // « Moins de 1 h 30 »
   const MEDIUM_MAX = 120; // « Moins de 2 h »
   const SYNOPSIS_MAX = 220;
   const DURATIONS = [
-    { id: 'any', label: 'Peu importe', max: Infinity },
-    { id: 'short', label: 'Moins de 1 h 30', max: SHORT_MAX },
-    { id: 'medium', label: 'Moins de 2 h', max: MEDIUM_MAX },
+    { id: 'any', label: t('Peu importe'), max: Infinity },
+    { id: 'short', label: t('Moins de 1 h 30'), max: SHORT_MAX },
+    { id: 'medium', label: t('Moins de 2 h'), max: MEDIUM_MAX },
   ];
   const DEFAULT_FILTERS = Object.freeze({ unseen: true, genre: 'all', duration: 'any', decade: 'all', only4k: false });
-  const FILTER_NAMES = { unseen: '« Pas encore vu »', genre: 'le genre', duration: 'la durée', decade: "l'époque", only4k: '« 4K seulement »' };
+  const FILTER_NAMES = { unseen: t('« Pas encore vu »'), genre: t('le genre'), duration: t('la durée'), decade: t('l\'époque'), only4k: t('« 4K seulement »') };
 
   // In memory only: filters, number of films, and the last draw (to avoid repeating it).
   let filters = { ...DEFAULT_FILTERS };
@@ -81,14 +82,14 @@
   }
 
   function filtersHTML(pool) {
-    const genres = [...new Set(pool.flatMap((f) => S.genresOf(f)))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const genres = [...new Set(pool.flatMap((f) => S.genresOf(f)))].sort((a, b) => a.localeCompare(b, window.KinoI18n.locale));
     const decades = [...new Set(pool.filter((f) => f.year).map(decadeOf))].sort();
     return `<div class="tonight-filters">
-      <div class="tonight-group">${toggle('unseen', 'Pas encore vu')}${toggle('only4k', '4K seulement')}</div>
-      ${group('Genre', chip('genre', 'all', 'Tous') + genres.map((g) => chip('genre', g, g)).join(''))}
-      ${group('Durée', DURATIONS.map((d) => chip('duration', d.id, d.label)).join(''))}
-      ${group('Époque', chip('decade', 'all', 'Toutes') + decades.map((d) => chip('decade', d, `${d}s`)).join(''))}
-      ${group('Combien', [1, 3].map((n) => `<button class="chip" type="button" data-count="${n}" aria-pressed="${count === n}">${n} film${n > 1 ? 's' : ''}</button>`).join(''))}
+      <div class="tonight-group">${toggle('unseen', t('Pas encore vu'))}${toggle('only4k', t('4K seulement'))}</div>
+      ${group(t('Genre'), chip('genre', 'all', t('Tous')) + genres.map((g) => chip('genre', g, g)).join(''))}
+      ${group(t('Durée'), DURATIONS.map((d) => chip('duration', d.id, d.label)).join(''))}
+      ${group(t('Époque'), chip('decade', 'all', t('Toutes')) + decades.map((d) => chip('decade', d, `${d}s`)).join(''))}
+      ${group(t('Combien'), [1, 3].map((num) => `<button class="chip" type="button" data-count="${num}" aria-pressed="${count === num}">${n(num, '{n} film', '{n} films')}</button>`).join(''))}
     </div>`;
   }
 
@@ -98,15 +99,15 @@
     const synopsis = (f.synopsis || '').length > SYNOPSIS_MAX ? `${f.synopsis.slice(0, SYNOPSIS_MAX).trimEnd()}…` : f.synopsis || '';
     const badges = window.KinoBadges ? window.KinoBadges.html(f, { max: 3 }) : '';
     return `<article class="tonight-card">
-      <a class="tonight-cover" href="#/film/${esc(f.id)}" aria-label="${esc(f.title)}, voir la fiche" tabindex="-1">${UI.thumb(f)}</a>
+      <a class="tonight-cover" href="#/film/${esc(f.id)}" aria-label="${esc(t('{title}, voir la fiche', { title: f.title }))}" tabindex="-1">${UI.thumb(f)}</a>
       <div class="tonight-body">
         <h3 class="display tonight-title">${esc(f.title)}</h3>
         <p class="meta">${meta}</p>
         ${badges}
         ${synopsis ? `<p class="tonight-synopsis">${esc(synopsis)}</p>` : ''}
         <div class="actions">
-          ${S.isServer() ? `<button class="btn btn-primary" type="button" data-play="${esc(f.id)}">${UI.ICONS.play}Lecture</button>` : ''}
-          <a class="btn" href="#/film/${esc(f.id)}">Voir la fiche</a>
+          ${S.isServer() ? `<button class="btn btn-primary" type="button" data-play="${esc(f.id)}">${UI.ICONS.play}${t('Lecture')}</button>` : ''}
+          <a class="btn" href="#/film/${esc(f.id)}">${t('Voir la fiche')}</a>
         </div>
       </div>
     </article>`;
@@ -115,18 +116,18 @@
   function emptyHTML(pool) {
     const hints = looseningHints(pool);
     const advice = hints.length
-      ? `Essaie de relâcher ${hints.join(' ou ')}.`
-      : 'Assouplis un ou plusieurs filtres pour élargir le choix.';
-    return `<div class="tonight-empty" role="status"><p><strong>Rien ne correspond pour ce soir.</strong></p><p class="muted">${esc(advice)}</p></div>`;
+      ? t('Essaie de relâcher {filters}.', { filters: hints.join(` ${t('ou')} `) })
+      : t('Assouplis un ou plusieurs filtres pour élargir le choix.');
+    return `<div class="tonight-empty" role="status"><p><strong>${t('Rien ne correspond pour ce soir.')}</strong></p><p class="muted">${esc(advice)}</p></div>`;
   }
 
   function resultHTML(films, pool) {
     if (!hasDrawn) return '';
     if (!films.length) return emptyHTML(pool);
-    const title = films.length > 1 ? 'Voilà tes films pour ce soir' : 'Voilà ton film pour ce soir';
+    const title = films.length > 1 ? t('Voilà tes films pour ce soir') : t('Voilà ton film pour ce soir');
     return `<h2 class="tonight-result-title display" tabindex="-1">${title}</h2>
       <div class="tonight-cards" data-count="${films.length}">${films.map(cardHTML).join('')}</div>
-      <p class="tonight-again"><button class="btn" type="button" data-draw>Relancer</button></p>`;
+      <p class="tonight-again"><button class="btn" type="button" data-draw>${t('Relancer')}</button></p>`;
   }
 
   function currentFilms() {
@@ -136,11 +137,11 @@
   function pageHTML(pool) {
     const total = matching(pool, filters).length;
     return `<div class="page tonight">
-      <header class="page-head"><div><h1 class="display">Ce soir…</h1>
-        <p class="muted" style="margin:6px 0 0">Dis-nous ce que tu as envie de voir, on tire au sort dans ta collection.</p></div></header>
+      <header class="page-head"><div><h1 class="display">${t('Ce soir…')}</h1>
+        <p class="muted" style="margin:6px 0 0">${t('Dis-nous ce que tu as envie de voir, on tire au sort dans ta collection.')}</p></div></header>
       ${filtersHTML(pool)}
-      <p class="tonight-count muted" aria-live="polite">${total} film${total > 1 ? 's' : ''} possible${total > 1 ? 's' : ''}</p>
-      <p><button class="btn btn-primary tonight-draw" type="button" data-draw>Tirer au sort</button></p>
+      <p class="tonight-count muted" aria-live="polite">${n(total, '{n} film possible', '{n} films possibles')}</p>
+      <p><button class="btn btn-primary tonight-draw" type="button" data-draw>${t('Tirer au sort')}</button></p>
       <div id="tonight-result" class="tonight-result" tabindex="-1">${resultHTML(currentFilms(), pool)}</div>
     </div>`;
   }
@@ -206,7 +207,7 @@
   function render() {
     const pool = moviePool();
     if (!pool.length) {
-      UI.page('tonight', '<div class="page"><header class="page-head"><h1 class="display">Ce soir…</h1></header><p class="shelf-empty">Ta bibliothèque ne contient pas encore de film à tirer au sort.</p></div>');
+      UI.page('tonight', `<div class="page"><header class="page-head"><h1 class="display">${t('Ce soir…')}</h1></header><p class="shelf-empty">${t('Ta bibliothèque ne contient pas encore de film à tirer au sort.')}</p></div>`);
       return;
     }
     UI.page('tonight', pageHTML(pool));

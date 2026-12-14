@@ -7,6 +7,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const KEY = 'kino-light';
   const EVENT = 'kino-light-change';
   const CHOICES = ['auto', 'on', 'off'];
@@ -94,22 +95,22 @@
 
   // ---------- Settings section ----------
 
-  const LABELS = { auto: 'Auto', on: 'Activé', off: 'Désactivé' };
+  const LABELS = { auto: t('Auto'), on: t('Activé'), off: t('Désactivé') };
   const WHY = {
-    tv: "c'est une TV.",
-    app: "c'est l'application Kino pour Android (défilement plus fluide).",
-    cpu: 'son processeur a peu de cœurs.',
-    memory: 'il a peu de mémoire.',
-    motion: "ton système demande moins d'animations.",
-    none: "aucun signe d'appareil limité.",
+    tv: t('c\'est une TV.'),
+    app: t('c\'est l\'application Kino pour Android (défilement plus fluide).'),
+    cpu: t('son processeur a peu de cœurs.'),
+    memory: t('il a peu de mémoire.'),
+    motion: t('ton système demande moins d\'animations.'),
+    none: t('aucun signe d\'appareil limité.'),
   };
 
   function statusText() {
     const why = detect();
-    const verdict = `le mode léger est ${why === 'none' ? 'désactivé' : 'activé'} : ${WHY[why]}`;
+    const verdict = t('le mode léger est {state} : {why}', { state: why === 'none' ? t('désactivé') : t('activé'), why: WHY[why] });
     return choice === 'auto'
-      ? `Sur cet appareil, ${verdict}`
-      : `Choix manuel pour ce navigateur. En Auto, sur cet appareil, ${verdict}`;
+      ? t('Sur cet appareil, {verdict}', { verdict })
+      : t('Choix manuel pour ce navigateur. En Auto, sur cet appareil, {verdict}', { verdict });
   }
 
   function mountSettings(container) {
@@ -118,9 +119,9 @@
     section.className = 'section light-set';
     section.setAttribute('aria-labelledby', 'perf-set');
     section.innerHTML = `
-      <div class="section-head"><h2 id="perf-set">Performance</h2></div>
-      <p class="light-title" id="light-title"><strong>Mode léger</strong></p>
-      <p class="muted light-desc" id="light-desc">Moins d'effets visuels pour une interface plus fluide sur TV et petits appareils. La qualité des films ne change pas.</p>
+      <div class="section-head"><h2 id="perf-set">${t('Performance')}</h2></div>
+      <p class="light-title" id="light-title"><strong>${t('Mode léger')}</strong></p>
+      <p class="muted light-desc" id="light-desc">${t('Moins d\'effets visuels pour une interface plus fluide sur TV et petits appareils. La qualité des films ne change pas.')}</p>
       <div class="chips light-choices" role="radiogroup" aria-labelledby="light-title" aria-describedby="light-desc">
         ${CHOICES.map((c) => `<button class="chip" type="button" role="radio" aria-checked="false" data-light-pick="${esc(c)}">${esc(LABELS[c])}</button>`).join('')}
       </div>

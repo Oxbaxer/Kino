@@ -4,13 +4,14 @@
 (function (root) {
   'use strict';
 
+  const { t, n } = root.KinoI18n;
   const ACTOR_TYPES = ['Actor', 'GuestStar'];
   const JOBS = {
-    Director: { label: 'réalisateur', same: 'Même réalisateur', weight: 6 },
-    Writer: { label: 'scénariste', same: 'Même scénariste', weight: 4 },
-    Composer: { label: 'compositeur', same: 'Même compositeur', weight: 3 },
-    Producer: { label: 'producteur', same: 'Même producteur', weight: 1 },
-    Actor: { label: 'acteur', same: '', weight: 1 },
+    Director: { label: t('réalisateur'), same: (name) => t('Même réalisateur : {name}', { name }), weight: 6 },
+    Writer: { label: t('scénariste'), same: (name) => t('Même scénariste : {name}', { name }), weight: 4 },
+    Composer: { label: t('compositeur'), same: (name) => t('Même compositeur : {name}', { name }), weight: 3 },
+    Producer: { label: t('producteur'), same: (name) => t('Même producteur : {name}', { name }), weight: 1 },
+    Actor: { label: t('acteur'), same: null, weight: 1 },
   };
   const SAGA_WEIGHT = 5;
   const LEAD_BILLING = 3;     // the first actors credited count more
@@ -50,11 +51,11 @@
   function personReason(name, a, b) {
     const ja = jobOf(a);
     const jb = jobOf(b);
-    if (ja === jb && ja === 'Actor') return `${name} joue dans les deux`;
-    if (ja === jb && JOBS[ja]?.same) return `${JOBS[ja].same} : ${name}`;
+    if (ja === jb && ja === 'Actor') return t('{name} joue dans les deux', { name });
+    if (ja === jb && JOBS[ja]?.same) return JOBS[ja].same(name);
     const la = JOBS[ja]?.label || ja.toLowerCase();
     const lb = JOBS[jb]?.label || jb.toLowerCase();
-    return `${name} : ${la} ici, ${lb} là`;
+    return t('{name} : {first} ici, {second} là', { name, first: la, second: lb });
   }
 
   /** Best credit of a person on a title (a director also credited as writer counts as director). */
@@ -90,24 +91,24 @@
         reasons.push({ text: personReason(a.name, a, b), weight: Math.max(weightOf(a), weightOf(b)), personId });
       });
       mySagas.filter((s) => s.memberIds.includes(film.id)).forEach((s) => {
-        reasons.push({ text: `Même saga : ${s.name}`, weight: SAGA_WEIGHT, sagaId: s.id });
+        reasons.push({ text: t('Même saga : {name}', { name: s.name }), weight: SAGA_WEIGHT, sagaId: s.id });
       });
       if (!reasons.length) return;
-      reasons.sort((x, y) => y.weight - x.weight || x.text.localeCompare(y.text, 'fr'));
+      reasons.sort((x, y) => y.weight - x.weight || x.text.localeCompare(y.text, root.KinoI18n.locale));
       links.push({ film, score: reasons.reduce((sum, r) => sum + r.weight, 0), reasons });
     });
     return links.sort((x, y) => y.score - x.score || (x.film.year || 0) - (y.film.year || 0));
   }
 
   const JOB_TITLES = {
-    Director: 'Réalisation', Writer: 'Scénario', Composer: 'Musique', Producer: 'Production',
+    Director: t('Réalisation'), Writer: t('Scénario'), Composer: t('Musique'), Producer: t('Production'),
   };
 
   /** How a person took part in a title: « Joue Cooper », « Réalisation · Scénario »… */
   function roleLine(credits) {
     const actor = credits.find((c) => jobOf(c) === 'Actor');
     const jobs = [...new Set(credits.filter((c) => jobOf(c) !== 'Actor').map((c) => JOB_TITLES[c.type] || c.type))];
-    const acting = actor ? (actor.role ? `Joue ${actor.role}` : 'Acteur') : '';
+    const acting = actor ? (actor.role ? t('Joue {role}', { role: actor.role }) : t('Acteur')) : '';
     return [...jobs, acting].filter(Boolean).join(' · ');
   }
 
@@ -133,8 +134,8 @@
     }));
     const partners = [...together.values()]
       .filter((p) => p.count >= minShared)
-      .sort((a, b) => b.count - a.count || a.person.name.localeCompare(b.person.name, 'fr'))
-      .map((p) => ({ ...p, line: `Ensemble dans ${p.count} titres` }));
+      .sort((a, b) => b.count - a.count || a.person.name.localeCompare(b.person.name, root.KinoI18n.locale))
+      .map((p) => ({ ...p, line: n(p.count, 'Ensemble dans {n} titre', 'Ensemble dans {n} titres') }));
     return {
       person,
       films: entries.sort((a, b) => (a.film.year || 0) - (b.film.year || 0)).map(({ film, line }) => ({ film, line })),

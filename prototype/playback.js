@@ -4,6 +4,8 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
+
   // Must match jellyfin.js: the access token is bound to this client, version and device.
   const CLIENT = 'Kino';
   const VERSION = '0.1.0';
@@ -39,12 +41,12 @@
     subrip: 'SRT', srt: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT', vtt: 'VTT', mov_text: 'Texte',
     pgssub: 'PGS', dvdsub: 'DVD', dvbsub: 'DVB', vobsub: 'VobSub',
   };
-  const CHANNEL_LABELS = { 1: 'Mono', 2: 'Stéréo', 6: '5.1', 8: '7.1' };
+  const CHANNEL_LABELS = { 1: t('Mono'), 2: t('Stéréo'), 6: '5.1', 8: '7.1' };
   const IMAGE_SUBTITLES = ['pgssub', 'pgs', 'dvdsub', 'dvbsub', 'vobsub', 'sub'];
   const PLAYBACK_ERRORS = {
-    NotAllowed: 'Le serveur n’autorise pas la lecture de ce titre pour ce compte.',
-    NoCompatibleStream: 'Aucun flux compatible avec cet appareil n’a pu être préparé.',
-    RateLimitExceeded: 'Le débit maximal autorisé par le serveur est dépassé.',
+    NotAllowed: t('Le serveur n’autorise pas la lecture de ce titre pour ce compte.'),
+    NoCompatibleStream: t('Aucun flux compatible avec cet appareil n’a pu être préparé.'),
+    RateLimitExceeded: t('Le débit maximal autorisé par le serveur est dépassé.'),
   };
 
   // ---------- Session and requests (minimal equivalents of jellyfin.js internals) ----------
@@ -64,7 +66,7 @@
   /** The signed-in session, or a ServerError if there is none. */
   function session() {
     const s = window.KinoServer?.current();
-    if (!s) throw new ServerError('Connecte-toi à ton serveur pour lancer la lecture.', 'auth');
+    if (!s) throw new ServerError(t('Connecte-toi à ton serveur pour lancer la lecture.'), 'auth');
     return s;
   }
 
@@ -89,10 +91,10 @@
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new ServerError('Impossible de joindre le serveur. Vérifie qu’il est bien démarré.', 'network');
+      throw new ServerError(t('Impossible de joindre le serveur. Vérifie qu’il est bien démarré.'), 'network');
     }
-    if (res.status === 401) throw new ServerError('Session refusée par le serveur.', 'auth');
-    if (!res.ok) throw new ServerError(`Le serveur a répondu par une erreur (${res.status}).`, 'server');
+    if (res.status === 401) throw new ServerError(t('Session refusée par le serveur.'), 'auth');
+    if (!res.ok) throw new ServerError(t('Le serveur a répondu par une erreur ({status}).', { status: res.status }), 'server');
     const text = await res.text();
     return text ? JSON.parse(text) : null;
   }
@@ -319,7 +321,7 @@
 
   // ---------- Track labels ----------
 
-  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
+  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([window.KinoI18n.lang], { type: 'language' }) : null;
   function langName(code) {
     if (!code || code === 'und') return '';
     const short = LANG_CODES[code] || code;
@@ -331,9 +333,9 @@
   function audioTrack(stream) {
     const channels = stream.Channels || 0;
     const label = [
-      langName(stream.Language) || 'Piste inconnue',
+      langName(stream.Language) || t('Piste inconnue'),
       AUDIO_CODECS[stream.Codec] || (stream.Codec || '').toUpperCase(),
-      CHANNEL_LABELS[channels] || (channels ? `${channels} canaux` : ''),
+      CHANNEL_LABELS[channels] || (channels ? t('{count} canaux', { count: channels }) : ''),
     ].filter(Boolean).join(' · ');
     return {
       index: stream.Index, label, lang: stream.Language || '', codec: stream.Codec || '', channels, isDefault: !!stream.IsDefault,
@@ -348,8 +350,8 @@
   function subtitleTrack(stream) {
     const codec = (stream.Codec || '').toLowerCase();
     const isImage = stream.IsTextSubtitleStream === false || IMAGE_SUBTITLES.includes(codec);
-    const extra = [stream.IsForced && 'forcés', stream.IsHearingImpaired && 'SME'].filter(Boolean).join(', ');
-    const base = [langName(stream.Language) || 'Sous-titres', SUBTITLE_CODECS[codec] || codec.toUpperCase()]
+    const extra = [stream.IsForced && t('forcés'), stream.IsHearingImpaired && t('SME')].filter(Boolean).join(', ');
+    const base = [langName(stream.Language) || t('Sous-titres'), SUBTITLE_CODECS[codec] || codec.toUpperCase()]
       .filter(Boolean).join(' · ');
     const label = extra ? `${base} (${extra})` : base;
     const isExternal = stream.DeliveryMethod === 'External' && !!stream.DeliveryUrl;
@@ -363,7 +365,7 @@
   // ---------- Playback info ----------
 
   function playbackError(code) {
-    return new ServerError(PLAYBACK_ERRORS[code] || 'Ce titre ne peut pas être lu sur cet appareil.', 'playback');
+    return new ServerError(PLAYBACK_ERRORS[code] || t('Ce titre ne peut pas être lu sur cet appareil.'), 'playback');
   }
 
   function directUrl(itemId, source) {
@@ -520,11 +522,11 @@
       script.crossOrigin = 'anonymous';
       script.async = true;
       script.onload = () => (window.Hls ? resolve(window.Hls)
-        : reject(new ServerError('Le lecteur vidéo n’a pas pu démarrer.', 'player')));
+        : reject(new ServerError(t('Le lecteur vidéo n’a pas pu démarrer.'), 'player')));
       script.onerror = () => {
         hlsPromise = null;
         script.remove();
-        reject(new ServerError('Impossible de charger le lecteur vidéo. Vérifie ta connexion à Internet.', 'network'));
+        reject(new ServerError(t('Impossible de charger le lecteur vidéo. Vérifie ta connexion à Internet.'), 'network'));
       };
       document.head.appendChild(script);
     });

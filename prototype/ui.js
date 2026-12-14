@@ -4,6 +4,7 @@
 
   const S = window.KinoStore;
   const { esc, coverHTML, motif } = window.KinoArt;
+  const { t } = window.KinoI18n;
 
   const stroke = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICONS = {
@@ -26,7 +27,7 @@
 
   function gridItem(f) {
     return `<a class="grid-item${f.owned ? '' : ' is-missing'}" href="#/film/${f.id}">${thumb(f)}
-      <h3>${esc(f.title)}</h3><span class="small">${S.years(f)} · ${esc(S.dirById[f.dir].name)}${f.owned ? '' : ' · absent'}</span></a>`;
+      <h3>${esc(f.title)}</h3><span class="small">${S.years(f)} · ${esc(S.dirById[f.dir].name)}${f.owned ? '' : ` · ${t('absent')}`}</span></a>`;
   }
 
   /**
@@ -42,7 +43,7 @@
     const imgUrl = window.KinoAvatars?.avatarUrl?.(p) || '';
     const cls = `avatar${p.server ? ' avatar--server' : ''}${imgUrl ? ' avatar--image' : ''}`;
     const inner = imgUrl ? `<img class="avatar-img" src="${esc(imgUrl)}" alt="" decoding="async">` : esc(p.name[0]);
-    return `<a class="${cls}" href="#/settings" style="background:${p.color}" aria-label="Profil et réglages (${esc(p.name)})"${active === 'settings' ? ' aria-current="page"' : ''}>${inner}</a>`;
+    return `<a class="${cls}" href="#/settings" style="background:${p.color}" aria-label="${esc(t('Profil et réglages ({name})', { name: p.name }))}"${active === 'settings' ? ' aria-current="page"' : ''}>${inner}</a>`;
   }
 
   function topbar(active) {
@@ -51,15 +52,15 @@
     const link = (hash, label, key, feature) => (feature && !featureOn(feature) ? ''
       : `<a href="${hash}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`);
     return `<header class="topbar">
-      <a class="brand" href="#/home" aria-label="Kino, accueil">${logo('small', '')}<span class="brand-sub">Vidéothèque</span></a>
-      <nav class="mainnav" aria-label="Navigation principale">
-        ${link('#/home', 'Accueil', 'home')}${link('#/library', 'Bibliothèque', 'library')}${link('#/sagas', 'Sagas', 'sagas', 'sagas')}${link('#/directors', 'Réalisateurs', 'directors')}${link('#/tonight', 'Ce soir', 'tonight', 'tonight')}${link('#/journal', 'Journal', 'journal', 'journal')}${link('#/wishlist', 'Souhaits<span class="nav-count nav-count--inline" data-news-count hidden></span>', 'wishlist', 'requests')}
+      <a class="brand" href="#/home" aria-label="${t('Kino, accueil')}">${logo('small', '')}<span class="brand-sub">${t('Vidéothèque')}</span></a>
+      <nav class="mainnav" aria-label="${t('Navigation principale')}">
+        ${link('#/home', t('Accueil'), 'home')}${link('#/library', t('Bibliothèque'), 'library')}${link('#/sagas', t('Sagas'), 'sagas', 'sagas')}${link('#/directors', t('Réalisateurs'), 'directors')}${link('#/tonight', t('Ce soir'), 'tonight', 'tonight')}${link('#/journal', t('Journal'), 'journal', 'journal')}${link('#/wishlist', `${t('Souhaits')}<span class="nav-count nav-count--inline" data-news-count hidden></span>`, 'wishlist', 'requests')}
       </nav>
       <div class="top-actions">
-        <button class="icon-btn" type="button" data-action="search" aria-label="Rechercher (raccourci /)">${ICONS.search}</button>
+        <button class="icon-btn" type="button" data-action="search" aria-label="${t('Rechercher (raccourci /)')}">${ICONS.search}</button>
         ${downloadsLink(active)}
         ${S.isServer() && window.KinoServer.current()?.isAdmin
-          ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="Administration"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
+          ? `<a class="icon-btn icon-btn--count" href="#/admin" aria-label="${t('Administration')}"${active === 'admin' ? ' aria-current="page"' : ''}>${ICONS.shield}<span class="nav-count" data-pending-count hidden></span></a>` : ''}
         ${avatarButton(p, active)}
       </div>
     </header>`;
@@ -102,14 +103,14 @@
   /** « Téléchargements », once this device keeps a film (or is downloading one). */
   function downloadsLink(active) {
     if (!S.isServer() || !window.KinoDownloads?.list().length) return '';
-    return `<a class="icon-btn" href="#/downloads" aria-label="Téléchargements"${active === 'downloads' ? ' aria-current="page"' : ''}>${ICONS.download}</a>`;
+    return `<a class="icon-btn" href="#/downloads" aria-label="${t('Téléchargements')}"${active === 'downloads' ? ' aria-current="page"' : ''}>${ICONS.download}</a>`;
   }
 
   /** Without a connection (app.js): only the films kept on this device are shown. */
-  const OFFLINE_BAND = `<div class="offline-band" role="status"><span><strong>Hors connexion.</strong> Seuls les films téléchargés sur cet appareil sont disponibles.</span>
-    <button class="btn" type="button" data-action="reconnect">Réessayer</button></div>`;
+  const OFFLINE_BAND = `<div class="offline-band" role="status"><span><strong>${t('Hors connexion.')}</strong> ${t('Seuls les films téléchargés sur cet appareil sont disponibles.')}</span>
+    <button class="btn" type="button" data-action="reconnect">${t('Réessayer')}</button></div>`;
 
-  const DEMO_FOOTER = '<footer class="footer">Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.</footer>';
+  const DEMO_FOOTER = `<footer class="footer">${t('Prototype Kino · titres, réalisateurs et jaquettes fictifs, générés pour la démonstration.')}</footer>`;
   let badgeObserver = null;
 
   /** Renders a page inside the shell. `body` is HTML built with escaped values. */
@@ -181,11 +182,11 @@
     const app = document.getElementById('app');
     if (app) app.inert = true;
     const root = document.getElementById('overlay-root');
-    root.innerHTML = `<div class="overlay search" role="dialog" aria-modal="true" aria-label="Recherche">
+    root.innerHTML = `<div class="overlay search" role="dialog" aria-modal="true" aria-label="${t('Recherche')}">
       <div class="search-top">
-        <label class="visually-hidden" for="search-input">Rechercher un titre ou un réalisateur</label>
-        <input id="search-input" type="search" autocomplete="off" placeholder="Titre, titre original, réalisateur…">
-        <button class="icon-btn" type="button" data-close aria-label="Fermer la recherche">${ICONS.close}</button>
+        <label class="visually-hidden" for="search-input">${t('Rechercher un titre ou un réalisateur')}</label>
+        <input id="search-input" type="search" autocomplete="off" placeholder="${t('Titre, titre original, réalisateur…')}">
+        <button class="icon-btn" type="button" data-close aria-label="${t('Fermer la recherche')}">${ICONS.close}</button>
       </div>
       <div class="search-results" aria-live="polite"></div>
     </div>`;
@@ -193,12 +194,12 @@
     const results = root.querySelector('.search-results');
     const update = () => {
       const q = S.normalize(input.value.trim());
-      if (!q) { results.innerHTML = '<p class="muted">Essaie « phare », « Arakawa », « Svart is » ou « série ».</p>'; return; }
+      if (!q) { results.innerHTML = `<p class="muted">${t('Essaie « phare », « Arakawa », « Svart is » ou « série ».')}</p>`; return; }
       const fs = S.visible(S.films).filter((f) => S.normalize([f.title, f.original || '', f.script || '', S.dirById[f.dir].name, f.genre].join(' ')).includes(q));
       const ds = S.directors.filter((d) => S.normalize(d.name + ' ' + (d.original || '')).includes(q));
       results.innerHTML = (ds.length ? `<div class="search-dirs">${ds.map((d) => `<a class="pill" href="#/director/${d.id}">${esc(d.name)}</a>`).join('')}</div>` : '')
         + (fs.length ? `<div class="cover-grid small">${fs.map(gridItem).join('')}</div>` : '')
-        + (!fs.length && !ds.length ? '<p class="muted">Aucun résultat.</p>' : '');
+        + (!fs.length && !ds.length ? `<p class="muted">${t('Aucun résultat.')}</p>` : '');
     };
     input.addEventListener('input', update);
     results.addEventListener('click', (e) => { if (e.target.closest('a')) closeOverlay(); });
@@ -223,9 +224,9 @@
     const d = S.dirById[f.dir];
     const at = restart ? 0 : (episode ? 0 : f.progress || 0);
     const tech = S.techInfo(f);
-    const sub = episode ? `Saison ${episode.season} · Épisode ${episode.episode}` : `${esc(d.name)} · ${f.year}`;
+    const sub = episode ? t('Saison {season} · Épisode {episode}', episode) : `${esc(d.name)} · ${f.year}`;
     const root = document.getElementById('overlay-root');
-    root.innerHTML = `<div class="overlay demo-player" role="dialog" aria-modal="true" aria-label="Lecteur : ${esc(f.title)}">
+    root.innerHTML = `<div class="overlay demo-player" role="dialog" aria-modal="true" aria-label="${esc(t('Lecteur : {title}', { title: f.title }))}">
       <div class="demo-player-screen" style="background:${f.color}">
         <svg viewBox="0 0 100 100" aria-hidden="true">${motif(f)}</svg>
       </div>
@@ -235,18 +236,18 @@
         <div class="progress"><span style="width:${(at / f.runtime) * 100}%"></span></div>
         <div class="demo-player-times"><span>${S.duration(at)}</span><span>${S.duration(f.runtime)}</span></div>
         <div class="demo-player-controls">
-          <button class="icon-btn" type="button" data-pause>${ICONS.pause}<span>Pause</span></button>
-          <button class="icon-btn" type="button">Audio : ${esc(tech.audio)}</button>
-          <button class="icon-btn" type="button">Sous-titres : Français</button>
-          <button class="icon-btn" type="button" data-close>${ICONS.close}<span>Fermer</span></button>
+          <button class="icon-btn" type="button" data-pause>${ICONS.pause}<span>${t('Pause')}</span></button>
+          <button class="icon-btn" type="button">${esc(t('Audio : {audio}', { audio: tech.audio }))}</button>
+          <button class="icon-btn" type="button">${t('Sous-titres : Français')}</button>
+          <button class="icon-btn" type="button" data-close>${ICONS.close}<span>${t('Fermer')}</span></button>
         </div>
-        <p class="demo-player-note">Prototype : aucune vidéo n'est lue. <kbd>Échap</kbd> pour fermer.</p>
+        <p class="demo-player-note">${t('Prototype : aucune vidéo n’est lue. <kbd>Échap</kbd> pour fermer.')}</p>
       </div>
     </div>`;
     const pause = root.querySelector('[data-pause]');
     pause.addEventListener('click', () => {
-      const paused = pause.textContent.includes('Lecture');
-      pause.innerHTML = paused ? `${ICONS.pause}<span>Pause</span>` : `${ICONS.play}<span>Lecture</span>`;
+      const paused = pause.textContent.includes(t('Lecture'));
+      pause.innerHTML = paused ? `${ICONS.pause}<span>${t('Pause')}</span>` : `${ICONS.play}<span>${t('Lecture')}</span>`;
     });
     root.querySelector('[data-close]').addEventListener('click', closeOverlay);
     pause.focus();

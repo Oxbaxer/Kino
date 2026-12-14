@@ -3,6 +3,7 @@
   'use strict';
 
   const V = window.KinoPlayerView;
+  const { t } = window.KinoI18n;
 
   const PREFS_KEY = 'kino-player';
   const MAX_REMEMBERED_FILMS = 200;
@@ -16,10 +17,10 @@
    * up to 6 Mbit/s 720p, up to 3 Mbit/s 540p.
    */
   const QUALITIES = Object.freeze([
-    { mbit: 0, name: 'Auto', short: 'Auto', detail: 'La meilleure que permet la connexion' },
-    { mbit: 10, name: 'Haute', short: '1080p', detail: '1080p · 10 Mbit/s' },
-    { mbit: 4, name: 'Moyenne', short: '720p', detail: '720p · 4 Mbit/s' },
-    { mbit: 1.5, name: 'Économie', short: 'Éco', detail: 'Petit écran ou connexion faible · 1,5 Mbit/s' },
+    { mbit: 0, name: t('Auto'), short: t('Auto'), detail: t('La meilleure que permet la connexion') },
+    { mbit: 10, name: t('Haute'), short: '1080p', detail: '1080p · 10 Mbit/s' },
+    { mbit: 4, name: t('Moyenne'), short: '720p', detail: '720p · 4 Mbit/s' },
+    { mbit: 1.5, name: t('Économie'), short: t('Éco'), detail: t('Petit écran ou connexion faible · 1,5 Mbit/s') },
   ]);
 
   /** The file's picture in words, from its width (a wide film is less tall): « 4K », « 1080p », « 720p », « SD ». */
@@ -43,11 +44,11 @@
     const picture = pictureLabel(limited ? maxWidth : source);
     const height = { '4K': 2160, '1080p': 1080, '720p': 720, SD: 480 }[picture] || Infinity;
     const heights = { 10: 1080, 4: 720, 1.5: 0 };
-    const detail = limited ? `Jusqu’à ${picture} (la limite choisie par l’administrateur), quand la connexion le permet`
-      : `L’image d’origine (${picture}), quand la connexion le permet`;
+    const detail = limited ? t('Jusqu’à {picture} (la limite choisie par l’administrateur), quand la connexion le permet', { picture })
+      : t('L’image d’origine ({picture}), quand la connexion le permet', { picture });
     return QUALITIES
       .filter((q) => !q.mbit || heights[q.mbit] < height)
-      .map((q) => (q.mbit || !picture ? q : { ...q, short: `Auto · ${picture}`, detail }));
+      .map((q) => (q.mbit || !picture ? q : { ...q, short: t('Auto · {picture}', { picture }), detail }));
   }
 
   /** The quality offered for `mbit`; Auto when it is not one of them. */
@@ -89,7 +90,7 @@
       const isObj = typeof ep === 'object';
       const epNum = isObj ? ep.number : ep;
       const season = (isObj ? ep.season : film.season) ?? 1;
-      const code = epNum != null ? `S${season} · É${epNum}` : '';
+      const code = epNum != null ? t('S{season} · É{episode}', { season, episode: epNum }) : '';
       return [film.seriesTitle || '', code].filter(Boolean).join(' · ');
     }
     return [film.original && film.original !== film.title ? film.original : '', film.year || ''].filter(Boolean).join(' · ');
@@ -103,12 +104,12 @@
   function nativeQualities(sourceWidth, maxWidth = 0, selectedMbit = 0) {
     const items = qualitiesFor(sourceWidth, maxWidth).map((q) => ({
       mbit: q.mbit,
-      short: q.mbit ? q.short : 'Auto',
+      short: q.mbit ? q.short : t('Auto'),
       label: q.mbit ? `${q.name} · ${q.detail}` : `${q.short} — ${q.detail}`,
     }));
     const active = items.find((q) => q.mbit === qualityOf(selectedMbit).mbit)
       || items[0]
-      || { mbit: 0, short: 'Auto', label: 'Auto' };
+      || { mbit: 0, short: t('Auto'), label: t('Auto') };
     return { items, selectedMbit: active.mbit, selectedShort: active.short };
   }
 

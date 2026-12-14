@@ -17,6 +17,7 @@ Kino must always be **usable and intuitive for as many people as possible**: no 
 - **A cinephile interface**: rich film pages, directors and filmographies, sagas, curated collections, and a library you actually enjoy browsing.
 - **Easy sharing**: profiles, parental controls, simple invitations and secure remote access for family and friends.
 - **Turnkey installation**: one Docker command on a NAS or any server.
+- **In English or French**: the interface follows the device's language, or the one chosen in Settings › Appearance › “Langue · Language” (Administration is still French only).
 - **Everywhere**: web browser first, then Android / Google TV, then more platforms.
 - **Compatible**: Kino keeps Jellyfin's API, so existing Jellyfin apps keep working with a Kino server.
 

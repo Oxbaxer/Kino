@@ -8,13 +8,14 @@
 (function (root) {
   'use strict';
 
+  const { t } = root.KinoI18n;
   const FOLDER = 'kino-downloads';
   const INDEX_KEY = 'kino-downloads';
   /** What each quality asks of the server: width, video and audio bit rates (bits per second). */
   const QUALITIES = {
-    eco: { label: 'Économique', detail: '720p', maxWidth: 1280, video: 1_500_000, audio: 128_000 },
-    good: { label: 'Bonne', detail: '1080p', maxWidth: 1920, video: 4_000_000, audio: 192_000 },
-    high: { label: 'Haute', detail: '1080p', maxWidth: 1920, video: 8_000_000, audio: 256_000 },
+    eco: { label: t('Économique'), detail: '720p', maxWidth: 1280, video: 1_500_000, audio: 128_000 },
+    good: { label: t('Bonne'), detail: '1080p', maxWidth: 1920, video: 4_000_000, audio: 192_000 },
+    high: { label: t('Haute'), detail: '1080p', maxWidth: 1920, video: 8_000_000, audio: 256_000 },
   };
   const DEFAULT_QUALITY = 'good';
   const STATUSES = ['queued', 'downloading', 'done', 'failed'];
@@ -32,11 +33,11 @@
     return Math.round(((q.video + q.audio) / 8) * (minutes || 0) * 60 * CONTAINER_OVERHEAD);
   }
 
-  const decimalFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-  /** « 1,8 Go », « 450 Mo ». */
+  const decimal = new Intl.NumberFormat(root.KinoI18n.locale, { maximumFractionDigits: 1 });
+  /** « 1,8 Go », « 450 Mo » (« 1.8 GB », « 450 MB »). */
   function formatSize(bytes) {
-    if (bytes >= 1e9) return `${decimalFR.format(Math.round(bytes / 1e8) / 10)} Go`;
-    return `${Math.max(1, Math.round(bytes / 1e6))} Mo`;
+    if (bytes >= 1e9) return t('{size} Go', { size: decimal.format(Math.round(bytes / 1e8) / 10) });
+    return t('{size} Mo', { size: Math.max(1, Math.round(bytes / 1e6)) });
   }
 
   /** `quality`, or the highest the owner allows when it is above it (features.js downloadsMaxQuality). */
@@ -120,7 +121,7 @@
     return JSON.parse(JSON.stringify({ ...rest, owned: true, people: (people || []).filter((p) => p.type === 'Director') }));
   }
 
-  const UNKNOWN_DIRECTOR = { id: '_unknown', name: 'Réalisateur inconnu', country: '', original: '', born: null, died: null, bio: '', regulars: [] };
+  const UNKNOWN_DIRECTOR = { id: '_unknown', name: t('Réalisateur inconnu'), country: '', original: '', born: null, died: null, bio: '', regulars: [] };
 
   /**
    * The library Kino shows without a connection: the downloaded films and their directors.
@@ -149,7 +150,7 @@
   function byEpisode(a, b) {
     const sa = a.series.season || Infinity;
     const sb = b.series.season || Infinity;
-    return sa - sb || a.series.number - b.series.number || a.series.name.localeCompare(b.series.name, 'fr', { numeric: true });
+    return sa - sb || a.series.number - b.series.number || a.series.name.localeCompare(b.series.name, root.KinoI18n.locale, { numeric: true });
   }
 
   /**
@@ -216,7 +217,7 @@
     Object.values(isObject(mine) ? mine : {}).map(cleanRecord).filter(Boolean).forEach((r) => {
       // The app's downloads go on without the page (pump() follows them again); the browser's stop with it.
       const interrupted = r.status === 'downloading' && r.store !== 'app' && active?.filmId !== r.filmId;
-      records[r.filmId] = interrupted ? { ...r, status: 'failed', error: 'Le téléchargement a été interrompu (Kino fermé ou appareil en veille).' } : r;
+      records[r.filmId] = interrupted ? { ...r, status: 'failed', error: t('Le téléchargement a été interrompu (Kino fermé ou appareil en veille).') } : r;
     });
     return records;
   }
@@ -226,7 +227,7 @@
     try {
       localStorage.setItem(INDEX_KEY, JSON.stringify({ ...all, [owner()]: records }));
     } catch {
-      throw new Error('Ce navigateur refuse d’enregistrer la liste des téléchargements.');
+      throw new Error(t('Ce navigateur refuse d’enregistrer la liste des téléchargements.'));
     }
     listeners.forEach((fn) => fn());
   }
@@ -267,6 +268,21 @@
 
   // ---------- The worker ----------
 
+  // The worker has no translation of its own: it writes French, shown here in the interface's language.
+  const WORKER_STATUS = /^Le serveur a répondu par une erreur \((\d+)\)\.$/;
+  function workerMessage(message) {
+    const status = WORKER_STATUS.exec(message);
+    if (status) return t('Le serveur a répondu par une erreur ({status}).', { status: status[1] });
+    const known = {
+      'Le serveur a refusé le téléchargement : reconnecte-toi.': t('Le serveur a refusé le téléchargement : reconnecte-toi.'),
+      'Ce compte n’a pas le droit de télécharger ce titre.': t('Ce compte n’a pas le droit de télécharger ce titre.'),
+      'Plus assez de place sur cet appareil.': t('Plus assez de place sur cet appareil.'),
+      'La connexion au serveur a été perdue pendant le téléchargement.': t('La connexion au serveur a été perdue pendant le téléchargement.'),
+      'Cet appareil ne peut pas enregistrer de film (stockage indisponible).': t('Cet appareil ne peut pas enregistrer de film (stockage indisponible).'),
+    };
+    return Object.hasOwn(known, message) ? known[message] : message;
+  }
+
   const pendingJobs = new Map(); // job id -> { resolve, reject, onProgress }
   const cancelWaiters = new Map(); // job id -> resolve() once the worker closed its file handle
 
@@ -283,7 +299,7 @@
       if (!job) return;
       if (type === 'progress') job.onProgress?.(bytes);
       if (type === 'done') { pendingJobs.delete(id); cancelWaiters.get(id)?.(); cancelWaiters.delete(id); job.resolve(bytes); }
-      if (type === 'error') { pendingJobs.delete(id); cancelWaiters.get(id)?.(); cancelWaiters.delete(id); job.reject(new Error(message)); }
+      if (type === 'error') { pendingJobs.delete(id); cancelWaiters.get(id)?.(); cancelWaiters.delete(id); job.reject(new Error(workerMessage(message))); }
       if (type === 'cancelled') { pendingJobs.delete(id); job.reject(new Error('cancelled')); }
     });
     return worker;
@@ -356,7 +372,7 @@
     } catch (err) {
       if (still()) {
         await removeFiles(get(r.filmId) || r);
-        patch(r.filmId, { status: 'failed', note: '', error: err.message || 'Le téléchargement a échoué.' });
+        patch(r.filmId, { status: 'failed', note: '', error: err.message || t('Le téléchargement a échoué.') });
       }
     } finally {
       delete live[r.filmId];
@@ -387,12 +403,12 @@
       const job = fetchToFile(videoUrl(r), `${r.filmId}.mp4`, (bytes) => { live[r.filmId] = bytes; listeners.forEach((fn) => fn()); });
       active.job = job.id;
       const bytes = await job.done;
-      if (bytes < MIN_VIDEO_BYTES) throw new Error('Le serveur n’a pas envoyé le film. Réessaie un peu plus tard.');
+      if (bytes < MIN_VIDEO_BYTES) throw new Error(t('Le serveur n’a pas envoyé le film. Réessaie un peu plus tard.'));
       patch(r.filmId, { status: 'done', bytes, doneAt: new Date().toISOString() });
     } catch (err) {
       if (active?.filmId === r.filmId) {
         await removeFiles(get(r.filmId) || r);
-        patch(r.filmId, { status: 'failed', error: err.message || 'Le téléchargement a échoué.' });
+        patch(r.filmId, { status: 'failed', error: err.message || t('Le téléchargement a échoué.') });
       }
     } finally {
       delete live[r.filmId];
@@ -421,7 +437,7 @@
   /** Refuses (with the sizes) when the device lacks room for `expected` bytes, with a margin. */
   async function checkSpace(expected) {
     const free = await freeSpace();
-    if (free != null && free < expected * 1.1) throw new Error(`Pas assez de place : il faut environ ${formatSize(expected)}, il reste ${formatSize(free)}.`);
+    if (free != null && free < expected * 1.1) throw new Error(t('Pas assez de place : il faut environ {need}, il reste {free}.', { need: formatSize(expected), free: formatSize(free) }));
     if (!APP()) navigator.storage.persist?.().catch(() => {});
   }
 
@@ -460,7 +476,7 @@
 
   /** Adds a film (or one episode) to the downloads; it starts when it is its turn. */
   async function start(film, info, choice, extra = {}) {
-    if (!supported()) throw new Error('Ce navigateur ne sait pas garder de films sur l’appareil.');
+    if (!supported()) throw new Error(t('Ce navigateur ne sait pas garder de films sur l’appareil.'));
     const record = buildRecord(film, info, choice, extra);
     await checkSpace(record.expected);
     enqueue([record]);
@@ -473,7 +489,7 @@
    * @returns {number} how many were added
    */
   async function startAll(entries) {
-    if (!supported()) throw new Error('Ce navigateur ne sait pas garder de films sur l’appareil.');
+    if (!supported()) throw new Error(t('Ce navigateur ne sait pas garder de films sur l’appareil.'));
     const base = Date.now();
     const records = entries.map((e, i) => buildRecord(e.film, e.info, e.choice, { series: e.series, addedAt: new Date(base + i).toISOString() }));
     await checkSpace(records.reduce((sum, r) => sum + r.expected, 0));

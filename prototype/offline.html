@@ -27,9 +27,25 @@
 <body>
 <main>
   <img src="icons/icon-192.png" alt="">
-  <h1>Pas de connexion</h1>
-  <p>Kino n'arrive pas à joindre ton serveur. Vérifie le Wi-Fi ou les données mobiles, puis réessaie.</p>
-  <button type="button" onclick="location.reload()" autofocus>Réessayer</button>
+  <h1 id="title">Pas de connexion</h1>
+  <p id="text">Kino n'arrive pas à joindre ton serveur. Vérifie le Wi-Fi ou les données mobiles, puis réessaie.</p>
+  <button type="button" id="retry" onclick="location.reload()" autofocus>Réessayer</button>
 </main>
+<script>
+  // English when the interface is chosen in English, or left on "auto" with a device that does not speak French
+  // (the same rule as i18n.js pick()).
+  (function () {
+    var choice = 'auto';
+    try { choice = localStorage.getItem('kino.lang') || 'auto'; } catch (e) { /* private mode: like the device */ }
+    var first = String((navigator.languages && navigator.languages[0]) || navigator.language || 'fr').toLowerCase();
+    var english = choice === 'en' || (choice !== 'fr' && first.indexOf('fr') !== 0);
+    if (!english) return;
+    document.documentElement.lang = 'en';
+    document.title = 'Kino · No connection';
+    document.getElementById('title').textContent = 'No connection';
+    document.getElementById('text').textContent = 'Kino can’t reach your server. Check your Wi-Fi or mobile data, then try again.';
+    document.getElementById('retry').textContent = 'Try again';
+  })();
+</script>
 </body>
 </html>

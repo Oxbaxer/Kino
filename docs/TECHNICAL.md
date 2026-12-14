@@ -94,7 +94,12 @@ Conventions:
 
 - **Pure parts are testable without a browser**: each module that holds logic exposes its pure functions on its
   global, and `prototype/tests/*.test.mjs` imports the file under Node with a minimal `window`.
-- **Text**: the interface is French (informal « tu »); code, comments and technical docs are English.
+- **Text**: the interface is written in French (informal « tu ») and translated into English: `i18n.js` (`KinoI18n`,
+  `t('French sentence {value}', vars)`, `n(count, singular, plural)`, `locale`) and one dictionary per area in
+  `i18n/en-*.js`; the French sentence is the key, so an untranslated sentence shows in French. The language follows the
+  device or the choice in Settings (`localStorage kino.lang`); the Android app follows the phone (`res/values-en`).
+  `tests/i18n.test.mjs` fails when a sentence marked `t()` / `n()` has no English. Administration is French only.
+  Code, comments and technical docs are English.
 - **Themes**: four looks (`themes/palais.css`, `console.css`, `cabine.css`, `programme.css`), switched by a class on
   `<html>`, plus a light mode for weak devices.
 - **Accessibility**: keyboard and remote first (every control focusable, visible focus, `aria-*` on custom

@@ -1,5 +1,6 @@
 // Tests of player view formatting & markup helpers (prototype/player-view.js).
 // node --test prototype/tests/
+import '../i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -59,4 +60,18 @@ test('panelColumns includes live position and offset controls when a text subtit
   assert.match(html, /data-kind="sub-pos" data-index="raised"/);
   assert.match(html, /aria-checked="true" data-kind="sub-pos" data-index="raised"/);
   assert.match(html, /−0,5 s/);
+});
+
+test('the small window (picture-in-picture) is offered where the browser has it', () => {
+  const video = (more = {}) => ({ disablePictureInPicture: false, ...more });
+  assert.equal(V.pipSupport({ pictureInPictureEnabled: true }, video()), 'standard', 'Chrome, Android');
+  assert.equal(V.pipSupport({ pictureInPictureEnabled: true }, video({ disablePictureInPicture: true })), '');
+  assert.equal(V.pipSupport({}, video({ webkitSupportsPresentationMode: (m) => m === 'picture-in-picture' })), 'webkit', 'Safari on iPhone');
+  assert.equal(V.pipSupport({}, video()), '', 'Firefox: no button');
+  assert.equal(V.pipSupport({ pictureInPictureEnabled: true }, null), '');
+});
+
+test('the player has a hidden « Réduire » button until the browser says it can', () => {
+  const html = V.template({ id: 'f1', title: 'Heat', year: 1995 }, { name: 'Michael Mann' });
+  assert.match(html, /data-player="pip"[^>]*hidden/);
 });

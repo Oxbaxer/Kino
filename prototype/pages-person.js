@@ -5,10 +5,11 @@
   const S = window.KinoStore;
   const UI = window.KinoUI;
   const { esc } = window.KinoArt;
+  const { t } = window.KinoI18n;
 
   const TYPE_LABELS = {
-    Actor: 'Acteur', GuestStar: 'Acteur', Director: 'Réalisateur', Writer: 'Scénariste',
-    Composer: 'Compositeur', Producer: 'Producteur',
+    Actor: t('Acteur'), GuestStar: t('Acteur'), Director: t('Réalisateur'), Writer: t('Scénariste'),
+    Composer: t('Compositeur'), Producer: t('Producteur'),
   };
 
   /** Titles of the collection where the person appears, oldest first, each with their entries. */
@@ -49,8 +50,8 @@
         <h1 class="display" id="person-title">${esc(person.name)}</h1>
         <p class="small" id="person-life">${esc(life)}</p>
         <p class="person-bio" id="person-bio">${esc(info?.bio || '')}</p>
-        ${isDirector ? `<a class="person-link" href="#/director/${esc(person.id)}">Voir sa filmographie de réalisateur</a>` : ''}
-        <p${UI.featureOn('map') ? '' : ' hidden'}><a class="map-link" href="#/map/person/${esc(person.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>Carte de ses liens dans ta collection</a></p>
+        ${isDirector ? `<a class="person-link" href="#/director/${esc(person.id)}">${t('Voir sa filmographie de réalisateur')}</a>` : ''}
+        <p${UI.featureOn('map') ? '' : ' hidden'}><a class="map-link" href="#/map/person/${esc(person.id)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="5" r="2"/><circle cx="19" cy="19.5" r="2"/><path d="M6 6.4l3.8 3.8M18 6.4l-3.8 3.8M17.6 18l-3.5-3.7"/></svg>${t('Carte de ses liens dans ta collection')}</a></p>
       </div>
     </div>`;
   }
@@ -60,10 +61,10 @@
     if (!entries.length) { window.KinoPages.renderNotFound(); return; }
     const person = entries[0].credits[0];
     UI.page('directors', `<div class="page">
-      <button class="back" type="button" data-action="back">${UI.ICONS.back} Retour</button>
+      <button class="back" type="button" data-action="back">${UI.ICONS.back} ${t('Retour')}</button>
       ${headHTML(person, entries, null)}
       <section class="section" aria-labelledby="person-films">
-        <div class="section-head"><h2 id="person-films">Dans ta collection</h2></div>
+        <div class="section-head"><h2 id="person-films">${t('Dans ta collection')}</h2></div>
         <div class="cover-grid small">${entries.map(gridCard).join('')}</div>
       </section>
     </div>`);

@@ -4,6 +4,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const FORMAT_LABEL = { '4K': '4K UHD', BD: 'BLU-RAY', DVD: 'DVD' };
   const FORMAT_SHORT = { '4K': '4K', BD: 'BD', DVD: 'DVD' };
 
@@ -68,7 +69,7 @@
   }
 
   const KICKER = {
-    film: 'Un film de', serie: 'Une série de', doc: 'Un documentaire de', anim: "Un film d'animation de",
+    film: t('Un film de'), serie: t('Une série de'), doc: t('Un documentaire de'), anim: t('Un film d\'animation de'),
   };
 
   /** The disc format in the corner; none when it is not known (a series whose episodes have no streams). */

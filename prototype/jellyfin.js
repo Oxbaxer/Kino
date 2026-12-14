@@ -3,6 +3,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const CLIENT = 'Kino';
   const VERSION = '0.1.0';
   const SESSION_KEY = 'kino-server';
@@ -21,6 +22,9 @@
     Sweden: 'Suède', Denmark: 'Danemark', Norway: 'Norvège', Finland: 'Finlande', Ireland: 'Irlande',
     Netherlands: 'Pays-Bas', Poland: 'Pologne', Russia: 'Russie', India: 'Inde', Iran: 'Iran', Taiwan: 'Taïwan',
   };
+  // The server names countries in English: in English they are shown as they are, apart from these short forms.
+  const ENGLISH_COUNTRIES = { USA: 'United States', US: 'United States', 'United States of America': 'United States', UK: 'United Kingdom', Korea: 'South Korea' };
+  const countryName = (name) => (window.KinoI18n.lang === 'en' ? ENGLISH_COUNTRIES[name] || name : COUNTRIES[name] || name);
   const LANG_CODES = {
     fra: 'fr', fre: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', jpn: 'ja', kor: 'ko',
     chi: 'zh', zho: 'zh', por: 'pt', rus: 'ru', dut: 'nl', nld: 'nl', swe: 'sv', dan: 'da', nor: 'no',
@@ -98,22 +102,22 @@
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new ServerError('Impossible de joindre le serveur à cette adresse. Vérifie qu’il est bien démarré.', 'network');
+      throw new ServerError(t('Impossible de joindre le serveur à cette adresse. Vérifie qu’il est bien démarré.'), 'network');
     }
-    if (res.status === 401) throw new ServerError('Session refusée par le serveur.', 'auth');
-    if (!res.ok) throw new ServerError(`Le serveur a répondu par une erreur (${res.status}).`, 'server');
+    if (res.status === 401) throw new ServerError(t('Session refusée par le serveur.'), 'auth');
+    if (!res.ok) throw new ServerError(t('Le serveur a répondu par une erreur ({status}).', { status: res.status }), 'server');
     return res.status === 204 ? null : res.json();
   }
 
   async function signIn(address, username, password) {
     const url = normalizeUrl(address);
-    if (!url) throw new ServerError('Adresse du serveur invalide.', 'input');
-    if (!username.trim()) throw new ServerError('Indique ton nom d’utilisateur.', 'input');
+    if (!url) throw new ServerError(t('Adresse du serveur invalide.'), 'input');
+    if (!username.trim()) throw new ServerError(t('Indique ton nom d’utilisateur.'), 'input');
     let info;
     try {
       info = await request('/System/Info/Public', { base: url, token: null });
     } catch (e) {
-      throw e.kind === 'network' ? e : new ServerError('Cette adresse ne répond pas comme un serveur Kino.', 'server');
+      throw e.kind === 'network' ? e : new ServerError(t('Cette adresse ne répond pas comme un serveur Kino.'), 'server');
     }
     let auth;
     try {
@@ -121,7 +125,7 @@
         method: 'POST', base: url, token: null, body: { Username: username.trim(), Pw: password },
       });
     } catch (e) {
-      throw e.kind === 'auth' ? new ServerError('Nom d’utilisateur ou mot de passe incorrect.', 'auth') : e;
+      throw e.kind === 'auth' ? new ServerError(t('Nom d’utilisateur ou mot de passe incorrect.'), 'auth') : e;
     }
     session = {
       url, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || 'Kino',
@@ -169,7 +173,7 @@
 
   /** Uploads a metadata-stripped base64 image (image/jpeg or image/png) as the signed-in user's avatar. */
   async function uploadUserAvatar(base64Data, contentType = 'image/jpeg') {
-    if (!session) throw new ServerError('Non connecté au serveur.', 'auth');
+    if (!session) throw new ServerError(t('Non connecté au serveur.'), 'auth');
     let res;
     try {
       res = await fetch(`${session.url}/UserImage?userId=${encodeURIComponent(session.userId)}`, {
@@ -178,9 +182,9 @@
         body: base64Data,
       });
     } catch {
-      throw new ServerError('Impossible de joindre le serveur pour enregistrer l’avatar.', 'network');
+      throw new ServerError(t('Impossible de joindre le serveur pour enregistrer l’avatar.'), 'network');
     }
-    if (!res.ok) throw new ServerError(`Le serveur a refusé l’avatar (${res.status}).`, 'server');
+    if (!res.ok) throw new ServerError(t('Le serveur a refusé l’avatar ({status}).', { status: res.status }), 'server');
     await refreshMe().catch(() => {});
   }
 
@@ -221,7 +225,7 @@
     return lum > 0.55 ? '#141210' : '#f4efe6';
   }
 
-  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], { type: 'language' }) : null;
+  const langNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([window.KinoI18n.lang], { type: 'language' }) : null;
   function langName(code) {
     if (!code || code === 'und') return '';
     const short = LANG_CODES[code] || code;
@@ -239,10 +243,10 @@
       video?.Codec ? video.Codec.toUpperCase() : '',
     ].filter(Boolean).join(' · ');
     const audio = unique(streams.filter((s) => s.Type === 'Audio').map((s) => [
-      langName(s.Language) || 'Piste', s.ChannelLayout, AUDIO_CODECS[s.Codec] ? `(${AUDIO_CODECS[s.Codec]})` : '',
+      langName(s.Language) || t('Piste'), s.ChannelLayout, AUDIO_CODECS[s.Codec] ? `(${AUDIO_CODECS[s.Codec]})` : '',
     ].filter(Boolean).join(' '))).join(' · ');
     const subs = unique(streams.filter((s) => s.Type === 'Subtitle').map((s) => langName(s.Language))).join(', ');
-    return { edition: edition || 'Inconnue', audio: audio || 'Inconnu', subs: subs || 'Aucun' };
+    return { edition: edition || t('Inconnue'), audio: audio || t('Inconnu'), subs: subs || t('Aucun') };
   }
 
   /**
@@ -275,7 +279,7 @@
     return 'film';
   }
 
-  const UNKNOWN_DIRECTOR = { id: '_unknown', name: 'Réalisateur inconnu', country: '', original: '', born: null, died: null, bio: '', regulars: [] };
+  const UNKNOWN_DIRECTOR = { id: '_unknown', name: t('Réalisateur inconnu'), country: '', original: '', born: null, died: null, bio: '', regulars: [] };
 
   /** A cast or crew member of a title, with an absolute photo URL when the server has one. */
   function personOf(p, base) {
@@ -303,7 +307,7 @@
         title: item.Name,
         original: item.OriginalTitle && item.OriginalTitle !== item.Name ? item.OriginalTitle : '',
         script: '',
-        country: country ? COUNTRIES[country] || country : '',
+        country: country ? countryName(country) : '',
         year: item.ProductionYear || (item.PremiereDate ? new Date(item.PremiereDate).getFullYear() : 0),
         yearEnd: item.EndDate ? new Date(item.EndDate).getFullYear() : null,
         genre: item.Genres?.[0] || '',
@@ -401,7 +405,7 @@
     return {
       born: p.PremiereDate ? new Date(p.PremiereDate).getFullYear() : null,
       died: p.EndDate ? new Date(p.EndDate).getFullYear() : null,
-      country: placeCountry ? COUNTRIES[placeCountry] || placeCountry : '',
+      country: placeCountry ? countryName(placeCountry) : '',
       bio: p.Overview || '',
     };
   }

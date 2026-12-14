@@ -9,31 +9,33 @@
 (function (root) {
   'use strict';
 
+  const { t } = root.KinoI18n;
+
   /** The features, in the order the admin page shows them. Each is on unless the owner switched it off. */
   const FEATURES = [
-    { id: 'tonight', label: 'Ce soir', hint: 'La page qui propose un film à regarder ce soir, selon l’humeur et le temps qu’on a.' },
-    { id: 'sagas', label: 'Sagas', hint: 'Les films regroupés par saga, dans l’ordre.' },
-    { id: 'map', label: 'Carte des liens', hint: 'La carte qui relie un film ou une personne au reste de la collection.' },
-    { id: 'journal', label: 'Journal de visionnage', hint: 'Chacun note les films qu’il a vus, avec ses statistiques de l’année.' },
-    { id: 'requests', label: 'Souhaits et demandes', hint: 'Chacun peut demander un film ou une série absente de la bibliothèque ; tu valides chaque demande.' },
-    { id: 'ratings', label: 'Notes des critiques', hint: 'Les notes (IMDb, Rotten Tomatoes…) sur les jaquettes et les fiches.' },
-    { id: 'downloads', label: 'Téléchargements hors-ligne', hint: 'Garder un film ou une série sur son téléphone ou son ordinateur, pour le regarder sans connexion. Le droit « Télécharger » de chaque utilisateur compte aussi.' },
-    { id: 'together', label: 'Séance commune', hint: 'Regarder le même film en même temps, chacun chez soi. Le droit « Séance commune » de chaque utilisateur compte aussi.' },
-    { id: 'cast', label: 'Diffuser sur la télé', hint: 'Envoyer le film sur une télé (Chromecast, Android TV, Apple TV).' },
-    { id: 'screensaver', label: 'Écran de veille', hint: 'Les images des films défilent quand personne ne touche à rien (sur les télés).' },
+    { id: 'tonight', label: t('Ce soir'), hint: t('La page qui propose un film à regarder ce soir, selon l’humeur et le temps qu’on a.') },
+    { id: 'sagas', label: t('Sagas'), hint: t('Les films regroupés par saga, dans l’ordre.') },
+    { id: 'map', label: t('Carte des liens'), hint: t('La carte qui relie un film ou une personne au reste de la collection.') },
+    { id: 'journal', label: t('Journal de visionnage'), hint: t('Chacun note les films qu’il a vus, avec ses statistiques de l’année.') },
+    { id: 'requests', label: t('Souhaits et demandes'), hint: t('Chacun peut demander un film ou une série absente de la bibliothèque ; tu valides chaque demande.') },
+    { id: 'ratings', label: t('Notes des critiques'), hint: t('Les notes (IMDb, Rotten Tomatoes…) sur les jaquettes et les fiches.') },
+    { id: 'downloads', label: t('Téléchargements hors-ligne'), hint: t('Garder un film ou une série sur son téléphone ou son ordinateur, pour le regarder sans connexion. Le droit « Télécharger » de chaque utilisateur compte aussi.') },
+    { id: 'together', label: t('Séance commune'), hint: t('Regarder le même film en même temps, chacun chez soi. Le droit « Séance commune » de chaque utilisateur compte aussi.') },
+    { id: 'cast', label: t('Diffuser sur la télé'), hint: t('Envoyer le film sur une télé (Chromecast, Android TV, Apple TV).') },
+    { id: 'screensaver', label: t('Écran de veille'), hint: t('Les images des films défilent quand personne ne touche à rien (sur les télés).') },
   ];
 
   /** Finer choices, shown under their feature; `feature: null` ones live on another admin page. */
   const OPTIONS = {
     // Admin « Lecture et conversion »: the most any player gets, at home and away (the server converts above it).
     playMaxQuality: {
-      feature: null, label: 'Qualité maximale de lecture', kind: 'select', value: 'original',
-      choices: [['original', 'Originale (4K quand le film l’est)'], ['1080', '1080p au plus'], ['720', '720p au plus']],
+      feature: null, label: t('Qualité maximale de lecture'), kind: 'select', value: 'original',
+      choices: [['original', t('Originale (4K quand le film l’est)')], ['1080', t('1080p au plus')], ['720', t('720p au plus')]],
     },
-    journalAuto: { feature: 'journal', label: 'Ajouter tout seul les films vus jusqu’au bout', hint: 'Sinon, chacun ajoute ses films lui-même depuis la fiche.', kind: 'toggle', value: true },
+    journalAuto: { feature: 'journal', label: t('Ajouter tout seul les films vus jusqu’au bout'), hint: t('Sinon, chacun ajoute ses films lui-même depuis la fiche.'), kind: 'toggle', value: true },
     downloadsMaxQuality: {
-      feature: 'downloads', label: 'Qualité la plus haute permise', hint: 'Une qualité plus basse prend moins de place et fait moins travailler le serveur.',
-      kind: 'select', value: 'high', choices: [['eco', 'Économique (720p)'], ['good', 'Bonne (1080p)'], ['high', 'Haute (1080p, plus fidèle)']],
+      feature: 'downloads', label: t('Qualité la plus haute permise'), hint: t('Une qualité plus basse prend moins de place et fait moins travailler le serveur.'),
+      kind: 'select', value: 'high', choices: [['eco', t('Économique (720p)')], ['good', t('Bonne (1080p)')], ['high', t('Haute (1080p, plus fidèle)')]],
     },
   };
 

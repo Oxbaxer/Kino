@@ -10,6 +10,7 @@
   const UI = window.KinoUI;
   const D = window.KinoDownloads;
   const { esc } = window.KinoArt;
+  const { t, n } = window.KinoI18n;
 
   const stroke = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICONS = {
@@ -29,11 +30,11 @@
 
   /** The button's inside for the film's state on this device. */
   function buttonInner(r) {
-    if (!r) return `${ICONS.download}<span>Télécharger</span>`;
-    if (r.status === 'done') return `${ICONS.done}<span>Sur cet appareil</span>`;
-    if (r.status === 'downloading') return `${ICONS.download}<span>Téléchargement… ${percent(r)} %</span>`;
-    if (r.status === 'queued') return `${ICONS.download}<span>En attente</span>`;
-    return `${ICONS.download}<span>Échec du téléchargement</span>`;
+    if (!r) return `${ICONS.download}<span>${t('Télécharger')}</span>`;
+    if (r.status === 'done') return `${ICONS.done}<span>${t('Sur cet appareil')}</span>`;
+    if (r.status === 'downloading') return `${ICONS.download}<span>${t('Téléchargement… {percent} %', { percent: percent(r) })}</span>`;
+    if (r.status === 'queued') return `${ICONS.download}<span>${t('En attente')}</span>`;
+    return `${ICONS.download}<span>${t('Échec du téléchargement')}</span>`;
   }
 
   /** « Télécharger », for a film of the server's library, where this browser can keep films. */
@@ -70,20 +71,20 @@
     const keys = allowedQualities();
     const chosen = keys.includes(D.DEFAULT_QUALITY) ? D.DEFAULT_QUALITY : keys[keys.length - 1];
     const options = keys.map((key) => [key, D.QUALITIES[key]]).map(([key, q]) => `<option value="${key}"${key === chosen ? ' selected' : ''}>`
-      + `${esc(q.label)} · ${esc(q.detail)} · environ ${esc(D.formatSize(D.estimateBytes(key, minutes)))}</option>`).join('');
-    return `<label class="dlg-field"><span>Qualité</span><select name="quality">${options}</select></label>`;
+      + `${t('{label} · {detail} · environ {size}', { label: esc(q.label), detail: esc(q.detail), size: esc(D.formatSize(D.estimateBytes(key, minutes))) })}</option>`).join('');
+    return `<label class="dlg-field"><span>${t('Qualité')}</span><select name="quality">${options}</select></label>`;
   }
 
   function tracksHTML(info) {
     const T = window.KinoPlayerTracks;
     const audio = T ? T.wantedAudio(info) : info.audioTracks[0]?.index;
     const sub = T ? T.initialSubtitle(info) : -1;
-    const audioField = info.audioTracks.length > 1 ? `<label class="dlg-field"><span>Langue</span><select name="audio">
-        ${info.audioTracks.map((t) => `<option value="${t.index}"${t.index === audio ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>` : '';
-    const subField = info.subtitleTracks.length ? `<label class="dlg-field"><span>Sous-titres</span><select name="sub">
-        <option value="-1">Aucun</option>
-        ${info.subtitleTracks.map((t) => `<option value="${t.index}"${t.index === sub ? ' selected' : ''}>${esc(t.label)}${t.needsBurnIn ? ' · incrustés dans l’image' : ''}</option>`).join('')}
-      </select><span class="dl-hint">Les sous-titres en texte sont tous gardés : tu pourras en changer pendant la lecture.</span></label>` : '';
+    const audioField = info.audioTracks.length > 1 ? `<label class="dlg-field"><span>${t('Langue')}</span><select name="audio">
+        ${info.audioTracks.map((track) => `<option value="${track.index}"${track.index === audio ? ' selected' : ''}>${esc(track.label)}</option>`).join('')}</select></label>` : '';
+    const subField = info.subtitleTracks.length ? `<label class="dlg-field"><span>${t('Sous-titres')}</span><select name="sub">
+        <option value="-1">${t('Aucun')}</option>
+        ${info.subtitleTracks.map((track) => `<option value="${track.index}"${track.index === sub ? ' selected' : ''}>${esc(track.label)}${track.needsBurnIn ? t(' · incrustés dans l’image') : ''}</option>`).join('')}
+      </select><span class="dl-hint">${t('Les sous-titres en texte sont tous gardés : tu pourras en changer pendant la lecture.')}</span></label>` : '';
     return audioField + subField;
   }
 
@@ -91,26 +92,30 @@
    * The dialog's form. `what`: { heading (the film, or « Série · S1 É3 »), minutes (all of it), info (the
    * tracks to offer: the film's, or the season's first episode's), count (episodes; 0 for one title) }.
    */
+  const submitLabel = (what) => (what.count > 1 ? t('Télécharger {count} épisodes', { count: what.count }) : t('Télécharger'));
+
   function dialogHTML(titleId, what, free) {
-    const sameTracks = what.count > 1 ? '<p class="dl-hint">La langue et les sous-titres choisis valent pour chaque épisode, quand il les a.</p>' : '';
+    const sameTracks = what.count > 1 ? `<p class="dl-hint">${t('La langue et les sous-titres choisis valent pour chaque épisode, quand il les a.')}</p>` : '';
+    const prepares = what.count > 1
+      ? t('Le serveur prépare chaque épisode pendant qu’il arrive : garde Kino ouvert jusqu’à la fin (l’écran reste allumé tout seul).')
+      : t('Le serveur prépare la vidéo pendant qu’elle arrive : garde Kino ouvert jusqu’à la fin (l’écran reste allumé tout seul).');
     return `<form class="dlg-body" novalidate>
-      <h2 class="dlg-title" id="${titleId}">Télécharger</h2>
+      <h2 class="dlg-title" id="${titleId}">${t('Télécharger')}</h2>
       <p class="jr-dialog-film display">${esc(what.heading)}</p>
       ${qualityHTML({ runtime: what.minutes }, what.info)}
       ${tracksHTML(what.info)}${sameTracks}
-      <p class="dl-hint">${free != null ? `Il reste ${esc(D.formatSize(free))} sur cet appareil. ` : ''}${D.inApp()
-        ? 'Le téléphone s’en charge tout seul, même écran éteint ou Kino fermé : suis-le dans les notifications.'
-        : `Le serveur prépare ${what.count > 1 ? 'chaque épisode' : 'la vidéo'} pendant qu’${what.count > 1 ? 'il' : 'elle'} arrive :
-        garde Kino ouvert jusqu’à la fin (l’écran reste allumé tout seul).`}</p>
+      <p class="dl-hint">${free != null ? `${t('Il reste {size} sur cet appareil.', { size: esc(D.formatSize(free)) })} ` : ''}${D.inApp()
+        ? t('Le téléphone s’en charge tout seul, même écran éteint ou Kino fermé : suis-le dans les notifications.')
+        : prepares}</p>
       <p class="jr-error" role="alert" hidden></p>
-      <div class="dlg-actions"><button class="btn" type="button" data-cancel>Annuler</button>
-        <button class="btn btn-primary" type="submit">${ICONS.download} Télécharger${what.count > 1 ? ` ${what.count} épisodes` : ''}</button></div>
+      <div class="dlg-actions"><button class="btn" type="button" data-cancel>${t('Annuler')}</button>
+        <button class="btn btn-primary" type="submit">${ICONS.download} ${submitLabel(what)}</button></div>
     </form>`;
   }
 
   function failDialog(err) {
-    const box = UI.dialog((titleId) => `<div class="dlg-body"><h2 class="dlg-title" id="${titleId}">Téléchargement impossible</h2>
-      <p>${esc(err?.message || 'Le serveur ne répond pas.')}</p><div class="dlg-actions"><button class="btn btn-primary" type="button" data-cancel>Fermer</button></div></div>`);
+    const box = UI.dialog((titleId) => `<div class="dlg-body"><h2 class="dlg-title" id="${titleId}">${t('Téléchargement impossible')}</h2>
+      <p>${esc(err?.message || t('Le serveur ne répond pas.'))}</p><div class="dlg-actions"><button class="btn btn-primary" type="button" data-cancel>${t('Fermer')}</button></div></div>`);
     box.querySelector('[data-cancel]').addEventListener('click', () => box.close());
     box.querySelector('[data-cancel]').focus();
   }
@@ -141,8 +146,8 @@
         box.close();
       } catch (err) {
         submit.disabled = false;
-        submit.innerHTML = `${ICONS.download} Télécharger${what.count > 1 ? ` ${what.count} épisodes` : ''}`;
-        error.textContent = err?.message || 'Le téléchargement n’a pas pu commencer.';
+        submit.innerHTML = `${ICONS.download} ${submitLabel(what)}`;
+        error.textContent = err?.message || t('Le téléchargement n’a pas pu commencer.');
         error.hidden = false;
       }
     });
@@ -185,7 +190,7 @@
       infos[0] = first;
       let ready = 1;
       for (let i = 1; i < episodes.length; i += INFO_AT_ONCE) {
-        say(`Préparation… ${ready} / ${episodes.length}`);
+        say(t('Préparation… {done} / {total}', { done: ready, total: episodes.length }));
         await Promise.all(episodes.slice(i, i + INFO_AT_ONCE).map(async (e, j) => {
           infos[i + j] = await window.KinoPlayback.getPlaybackInfo(e.film.id).catch(() => null);
           ready += 1;
@@ -195,10 +200,10 @@
         film: e.film, series: e.series, info: infos[i],
         choice: i === 0 ? choice : { quality: choice.quality, ...D.matchTracks(infos[i], wanted) },
       }).filter(Boolean);
-      if (!entries.length) throw new Error('Le serveur ne répond pas : aucun épisode n’a pu être préparé.');
+      if (!entries.length) throw new Error(t('Le serveur ne répond pas : aucun épisode n’a pu être préparé.'));
       await D.startAll(entries);
       const missed = episodes.length - entries.length;
-      if (missed) announce(`${missed} épisode${missed > 1 ? 's' : ''} n’${missed > 1 ? 'ont' : 'a'} pas pu être préparé${missed > 1 ? 's' : ''} : réessaie plus tard.`);
+      if (missed) announce(n(missed, '{n} épisode n’a pas pu être préparé : réessaie plus tard.', '{n} épisodes n’ont pas pu être préparés : réessaie plus tard.'));
     });
   }
 
@@ -215,28 +220,30 @@
   const fullName = (r) => (r.series ? `${r.series.title}, ${nameOf(r)}` : r.film.title);
 
   function statusHTML(r) {
-    if (r.status === 'done') return `<span class="meta">Qualité ${esc(D.QUALITIES[r.quality].label.toLowerCase())} · ${esc(D.formatSize(r.bytes))}</span>`;
-    if (r.status === 'queued') return '<span class="meta">En attente : il commencera après le téléchargement en cours.</span>';
-    if (r.status === 'failed') return `<span class="dl-failed" role="status">${esc(r.error || 'Le téléchargement a échoué.')}</span>`;
+    if (r.status === 'done') return `<span class="meta">${t('Qualité {quality} · {size}', { quality: esc(D.QUALITIES[r.quality].label.toLowerCase()), size: esc(D.formatSize(r.bytes)) })}</span>`;
+    if (r.status === 'queued') return `<span class="meta">${t('En attente : il commencera après le téléchargement en cours.')}</span>`;
+    if (r.status === 'failed') return `<span class="dl-failed" role="status">${esc(r.error || t('Le téléchargement a échoué.'))}</span>`;
     const p = percent(r);
-    return `<div class="dl-progress" role="progressbar" aria-label="Téléchargement de ${esc(fullName(r))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${p} %, ${esc(D.formatSize(r.bytes))} sur environ ${esc(D.formatSize(r.expected))}">
+    const progress = t('{size} sur environ {total}', { size: esc(D.formatSize(r.bytes)), total: esc(D.formatSize(r.expected)) });
+    return `<div class="dl-progress" role="progressbar" aria-label="${esc(t('Téléchargement de {name}', { name: fullName(r) }))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${t('{percent} %, {progress}', { percent: p, progress })}">
         <span style="width:${p}%"></span></div>
       ${r.note ? `<span class="meta" role="status">${esc(r.note)}</span>` : ''}
-      <span class="meta">${r.bytes ? `${esc(D.formatSize(r.bytes))} sur environ ${esc(D.formatSize(r.expected))}` : `Le serveur prépare ${r.series ? 'l’épisode' : 'le film'}…`}</span>`;
+      <span class="meta">${r.bytes ? progress : (r.series ? t('Le serveur prépare l’épisode…') : t('Le serveur prépare le film…'))}</span>`;
   }
 
   function actionsHTML(r) {
     const id = esc(r.filmId);
-    const title = esc(fullName(r));
+    const title = fullName(r);
+    const label = (text) => esc(t(text, { title }));
     if (r.status === 'done') {
-      return `<button class="btn btn-primary" type="button" data-dl-play="${id}" aria-label="Lecture : ${title}">${UI.ICONS.play} Lecture</button>
-        <button class="btn" type="button" data-dl-remove="${id}" aria-label="Supprimer ${title} de cet appareil">Supprimer</button>`;
+      return `<button class="btn btn-primary" type="button" data-dl-play="${id}" aria-label="${label('Lecture : {title}')}">${UI.ICONS.play} ${t('Lecture')}</button>
+        <button class="btn" type="button" data-dl-remove="${id}" aria-label="${label('Supprimer {title} de cet appareil')}">${t('Supprimer')}</button>`;
     }
     if (r.status === 'failed') {
-      return `${S.state.offline ? '' : `<button class="btn" type="button" data-dl-retry="${id}" aria-label="Réessayer : ${title}">Réessayer</button>`}
-        <button class="btn" type="button" data-dl-remove="${id}" aria-label="Retirer ${title} des téléchargements">Retirer</button>`;
+      return `${S.state.offline ? '' : `<button class="btn" type="button" data-dl-retry="${id}" aria-label="${label('Réessayer : {title}')}">${t('Réessayer')}</button>`}
+        <button class="btn" type="button" data-dl-remove="${id}" aria-label="${label('Retirer {title} des téléchargements')}">${t('Retirer')}</button>`;
     }
-    return `<button class="btn" type="button" data-dl-remove="${id}" aria-label="Annuler le téléchargement de ${title}">Annuler</button>`;
+    return `<button class="btn" type="button" data-dl-remove="${id}" aria-label="${label('Annuler le téléchargement de {title}')}">${t('Annuler')}</button>`;
   }
 
   function rowHTML(r) {
@@ -251,14 +258,14 @@
   function seriesHTML(group) {
     const { series, records } = group;
     const size = records.filter((r) => r.status === 'done').reduce((sum, r) => sum + r.bytes, 0);
-    const n = records.length;
+    const count = records.length;
     const cover = filmOf(records.find((r) => r.status === 'done') || records[0]);
     return `<li class="dl-series" data-dl-series="${esc(series.id)}">
       <div class="dl-row dl-series-head">
         <span class="dl-cover" aria-hidden="true">${UI.thumb({ ...cover, title: series.title })}</span>
         <div class="dl-main"><h2 class="dl-title display">${esc(series.title)}</h2>
-          <span class="meta">${n} épisode${n > 1 ? 's' : ''}${size ? ` · ${esc(D.formatSize(size))}` : ''}</span></div>
-        <div class="dl-actions"><button class="btn" type="button" data-dl-remove-series="${esc(series.id)}" aria-label="Supprimer tous les épisodes de ${esc(series.title)}">Tout supprimer</button></div>
+          <span class="meta">${n(count, '{n} épisode', '{n} épisodes')}${size ? ` · ${esc(D.formatSize(size))}` : ''}</span></div>
+        <div class="dl-actions"><button class="btn" type="button" data-dl-remove-series="${esc(series.id)}" aria-label="${esc(t('Supprimer tous les épisodes de {title}', { title: series.title }))}">${t('Tout supprimer')}</button></div>
       </div>
       <ol class="dl-episodes">${records.map(rowHTML).join('')}</ol>
     </li>`;
@@ -267,24 +274,26 @@
   async function storageHTML(records) {
     const used = records.filter((r) => r.status === 'done').reduce((sum, r) => sum + r.bytes, 0);
     const free = await D.freeSpace();
-    return `<p class="muted dl-storage">${used ? `Tes vidéos occupent ${esc(D.formatSize(used))}` : 'Rien de gardé pour l’instant'}${free != null ? ` · il reste ${esc(D.formatSize(free))} sur cet appareil` : ''}.</p>`;
+    const parts = [used ? t('Tes vidéos occupent {size}', { size: esc(D.formatSize(used)) }) : t('Rien de gardé pour l’instant'),
+      free != null ? t('il reste {size} sur cet appareil', { size: esc(D.formatSize(free)) }) : ''].filter(Boolean);
+    return `<p class="muted dl-storage">${parts.join(' · ')}.</p>`;
   }
 
-  const HEAD = `<header class="page-head"><div><h1 class="display">Téléchargements</h1>
-    <p class="muted dl-intro">Les films et les épisodes gardés sur cet appareil, à regarder sans connexion.</p></div></header>`;
+  const HEAD = `<header class="page-head"><div><h1 class="display">${t('Téléchargements')}</h1>
+    <p class="muted dl-intro">${t('Les films et les épisodes gardés sur cet appareil, à regarder sans connexion.')}</p></div></header>`;
 
   function listHTML(records) {
     if (!D.supported() && !window.isSecureContext) {
       // Browsers keep files only for secure addresses (https://…, or this computer itself).
-      return '<div class="jr-empty"><p><strong>Les téléchargements demandent l’adresse sécurisée de Kino.</strong></p><p class="muted">Avec l’adresse de la maison (http://…), le navigateur refuse de garder des films. Ouvre Kino avec son adresse en https://… (celle de l’accès depuis l’extérieur), puis télécharge.</p></div>';
+      return `<div class="jr-empty"><p><strong>${t('Les téléchargements demandent l’adresse sécurisée de Kino.')}</strong></p><p class="muted">${t('Avec l’adresse de la maison (http://…), le navigateur refuse de garder des films. Ouvre Kino avec son adresse en https://… (celle de l’accès depuis l’extérieur), puis télécharge.')}</p></div>`;
     }
-    if (!D.supported()) return '<div class="jr-empty"><p><strong>Ce navigateur ne sait pas garder de films.</strong></p><p class="muted">Ouvre Kino dans Chrome, Edge ou Safari récent, ou installe-le comme une application.</p></div>';
+    if (!D.supported()) return `<div class="jr-empty"><p><strong>${t('Ce navigateur ne sait pas garder de films.')}</strong></p><p class="muted">${t('Ouvre Kino dans Chrome, Edge ou Safari récent, ou installe-le comme une application.')}</p></div>`;
     if (!records.length) {
-      return `<div class="jr-empty"><p><strong>Rien de téléchargé.</strong></p>
-        <p class="muted">Sur la fiche d’un film, appuie sur « Télécharger » ; sur celle d’une série, télécharge un épisode ou toute une saison. Ils resteront sur cet appareil pour le train ou l’avion.</p></div>`;
+      return `<div class="jr-empty"><p><strong>${t('Rien de téléchargé.')}</strong></p>
+        <p class="muted">${t('Sur la fiche d’un film, appuie sur « Télécharger » ; sur celle d’une série, télécharge un épisode ou toute une saison. Ils resteront sur cet appareil pour le train ou l’avion.')}</p></div>`;
     }
     const busy = records.some((r) => r.status === 'downloading' || r.status === 'queued');
-    return `${busy && !D.inApp() ? '<p class="dl-note" role="note">Garde Kino ouvert pendant le téléchargement : sur un téléphone, il s’arrête si tu changes d’application.</p>' : ''}
+    return `${busy && !D.inApp() ? `<p class="dl-note" role="note">${t('Garde Kino ouvert pendant le téléchargement : sur un téléphone, il s’arrête si tu changes d’application.')}</p>` : ''}
       <ol class="dl-list">${D.grouped(records).map((g) => (g.type === 'film' ? rowHTML(g.record) : seriesHTML(g))).join('')}</ol>`;
   }
 
@@ -307,8 +316,10 @@
     const records = D.list().filter((r) => r.series?.id === seriesId);
     if (!records.length) return;
     const size = records.filter((r) => r.status === 'done').reduce((sum, r) => sum + r.bytes, 0);
-    const n = records.length;
-    const ok = await confirm(`${records[0].series.title} : ${n} épisode${n > 1 ? 's' : ''}${size ? ` (${D.formatSize(size)})` : ''} ne ${n > 1 ? 'seront' : 'sera'} plus disponible${n > 1 ? 's' : ''} sans connexion. ${n > 1 ? 'Ils restent' : 'Il reste'} bien sûr sur ton serveur.`);
+    const count = records.length;
+    const ok = await confirm(n(count, '{title} : {n} épisode{size} ne sera plus disponible sans connexion. Il reste bien sûr sur ton serveur.',
+      '{title} : {n} épisodes{size} ne seront plus disponibles sans connexion. Ils restent bien sûr sur ton serveur.',
+      { title: records[0].series.title, size: size ? ` (${D.formatSize(size)})` : '' }));
     if (!ok) return;
     for (const r of records) await D.remove(r.filmId);
   }
@@ -324,7 +335,7 @@
       return;
     }
     if (btn.dataset.dlRemove) {
-      if (r.status === 'done' && !(await confirm(`${fullName(r)} (${D.formatSize(r.bytes)}) ne sera plus disponible sans connexion. Il reste bien sûr sur ton serveur.`))) return;
+      if (r.status === 'done' && !(await confirm(t('{name} ({size}) ne sera plus disponible sans connexion. Il reste bien sûr sur ton serveur.', { name: fullName(r), size: D.formatSize(r.bytes) })))) return;
       await D.remove(id);
       return;
     }
@@ -333,7 +344,7 @@
       await D.retry(id, filmOf(r), await window.KinoPlayback.getPlaybackInfo(id));
     } catch (err) {
       btn.disabled = false;
-      btn.closest('.dl-row')?.querySelector('.dl-main')?.insertAdjacentHTML('beforeend', `<span class="dl-failed" role="alert">${esc(err?.message || 'Impossible de relancer.')}</span>`);
+      btn.closest('.dl-row')?.querySelector('.dl-main')?.insertAdjacentHTML('beforeend', `<span class="dl-failed" role="alert">${esc(err?.message || t('Impossible de relancer.'))}</span>`);
     }
   }
 
@@ -342,10 +353,10 @@
     return new Promise((resolve) => {
       let answer = false;
       const box = UI.dialog((titleId) => `<div class="dlg-body">
-        <h2 class="dlg-title" id="${titleId}">Supprimer de cet appareil ?</h2>
+        <h2 class="dlg-title" id="${titleId}">${t('Supprimer de cet appareil ?')}</h2>
         <p>${esc(message)}</p>
-        <div class="dlg-actions"><button class="btn" type="button" data-no>Garder</button>
-        <button class="btn btn-danger" type="button" data-yes>Supprimer</button></div></div>`);
+        <div class="dlg-actions"><button class="btn" type="button" data-no>${t('Garder')}</button>
+        <button class="btn btn-danger" type="button" data-yes>${t('Supprimer')}</button></div></div>`);
       box.addEventListener('close', () => resolve(answer));
       box.querySelector('[data-no]').addEventListener('click', () => box.close());
       box.querySelector('[data-yes]').addEventListener('click', () => { answer = true; box.close(); });

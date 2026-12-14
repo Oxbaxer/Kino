@@ -3,6 +3,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const DEFAULT_MAX = 5;
   const MAX_LANGS = 3;
   const UHD_MIN_WIDTH = 3200;
@@ -19,9 +20,9 @@
     danois: 'da', finnois: 'fi', polonais: 'pl', neerlandais: 'nl', arabe: 'ar', turc: 'tr', grec: 'el',
   };
   const FULL_NAMES = {
-    fr: 'français', en: 'anglais', ja: 'japonais', sv: 'suédois', no: 'norvégien', pt: 'portugais',
-    de: 'allemand', es: 'espagnol', it: 'italien', ko: 'coréen', zh: 'chinois', ru: 'russe',
-    da: 'danois', fi: 'finnois', pl: 'polonais', nl: 'néerlandais', ar: 'arabe', tr: 'turc', el: 'grec',
+    fr: t('français'), en: t('anglais'), ja: t('japonais'), sv: t('suédois'), no: t('norvégien'), pt: t('portugais'),
+    de: t('allemand'), es: t('espagnol'), it: t('italien'), ko: t('coréen'), zh: t('chinois'), ru: t('russe'),
+    da: t('danois'), fi: t('finnois'), pl: t('polonais'), nl: t('néerlandais'), ar: t('arabe'), tr: t('turc'), el: t('grec'),
   };
 
   const plain = (text) => String(text || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -42,7 +43,7 @@
     const shown = list.slice(0, MAX_LANGS).map((c) => c.toUpperCase()).join(' · ');
     const more = list.length > MAX_LANGS ? ` +${list.length - MAX_LANGS}` : '';
     const names = list.map((c) => FULL_NAMES[c] || c.toUpperCase()).join(', ');
-    return badge(kind, `${prefix} ${shown}${more}`, `${longPrefix} : ${names}`);
+    return badge(kind, `${prefix} ${shown}${more}`, t('{prefix} : {names}', { prefix: longPrefix, names }));
   }
 
   /** The most immersive sound format among the audio tracks, or null. */
@@ -53,15 +54,15 @@
     if (tracks.some((t) => t.codec === 'dts' && /\bma\b|master audio/.test(text(t)))) return badge('audio', 'DTS-HD MA');
     if (tracks.some((t) => t.codec === 'truehd')) return badge('audio', 'Dolby TrueHD');
     const surround = tracks.map((t) => t.channels || 0).reduce((a, b) => Math.max(a, b), 0);
-    if (surround >= 8) return badge('audio', 'Son 7.1', 'Son multicanal 7.1');
-    if (surround >= 6) return badge('audio', 'Son 5.1', 'Son multicanal 5.1');
+    if (surround >= 8) return badge('audio', t('Son 7.1'), t('Son multicanal 7.1'));
+    if (surround >= 6) return badge('audio', t('Son 5.1'), t('Son multicanal 5.1'));
     return null;
   }
 
   function resolutionOf(width) {
-    if (width >= UHD_MIN_WIDTH) return badge('video', '4K UHD', 'Image 4K Ultra HD');
-    if (width >= HD_MIN_WIDTH) return badge('video', 'HD 1080p', 'Image haute définition');
-    return width ? badge('video', 'SD', 'Image en définition standard') : null;
+    if (width >= UHD_MIN_WIDTH) return badge('video', '4K UHD', t('Image 4K Ultra HD'));
+    if (width >= HD_MIN_WIDTH) return badge('video', 'HD 1080p', t('Image haute définition'));
+    return width ? badge('video', 'SD', t('Image en définition standard')) : null;
   }
 
   function fromMedia(m) {
@@ -70,8 +71,8 @@
       v ? resolutionOf(v.width) : null,
       v && RANGES[v.range] ? badge('hdr', RANGES[v.range]) : null,
       soundOf(m.audio || []),
-      langBadge('lang', 'Audio', 'Langues audio', (m.audio || []).map((a) => a.language)),
-      langBadge('lang', 'Sous-titres', 'Sous-titres', m.subs || []),
+      langBadge('lang', t('Audio'), t('Langues audio'), (m.audio || []).map((a) => a.language)),
+      langBadge('lang', t('Sous-titres'), t('Sous-titres'), m.subs || []),
     ];
   }
 
@@ -88,8 +89,8 @@
       resolutionOf(res),
       hdr ? badge('hdr', hdr) : null,
       sound ? badge('audio', sound) : null,
-      langBadge('lang', 'Audio', 'Langues audio', [audioLang]),
-      langBadge('lang', 'Sous-titres', 'Sous-titres', String(tech.subs || '').split(/\s*,\s*/)),
+      langBadge('lang', t('Audio'), t('Langues audio'), [audioLang]),
+      langBadge('lang', t('Sous-titres'), t('Sous-titres'), String(tech.subs || '').split(/\s*,\s*/)),
     ];
   }
 
@@ -110,7 +111,7 @@
     const items = list(f, options);
     if (!items.length) return '';
     const lis = items.map((b) => `<li class="badge badge-${esc(b.kind)}" title="${esc(b.title)}">${esc(b.label)}</li>`).join('');
-    return `<ul class="badges" aria-label="Caractéristiques techniques">${lis}</ul>`;
+    return `<ul class="badges" aria-label="${t('Caractéristiques techniques')}">${lis}</ul>`;
   }
 
   window.KinoBadges = { of, list, html };

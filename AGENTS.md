@@ -47,7 +47,8 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 
 **Git**
 - Commit **only when the owner asks** (« commit », « Oui, enregistre », « Commitez… »).
-  Push **only on « Oui, envoie »** / « push ». Never force-push, never rewrite history.
+  Push **only on « Oui, envoie »** / « push »; since 2026-12-14 the owner wants every commit they ask for pushed
+  right away (« fait le toujours ! »), no need to ask again. Never force-push, never rewrite history.
 - Never commit `.claude/`, `.env`, or `art/avatar-github.png` (stays untracked).
 - Conventional Commits (`feat:`, `fix:`, `docs:`…), English, a body explaining *why*.
   Claude's commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; Antigravity uses
@@ -116,8 +117,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14** (« Demander d'autres épisodes » link on series pages; `ca33086`,
-  pushed and released). Before it, **v2026.12.12** (off-screen shelves not drawn) and
+- Latest version: **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
+  `957d10d`, pushed and released). Before it, **v2026.12.14** (« Demander d'autres épisodes »; `ca33086`), and **v2026.12.12** (off-screen shelves not drawn) and
   **v2026.12.09.15**:
   Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
@@ -216,7 +217,7 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
-### 2026-12-14 · Claude · Programmes: number of the available version (v2026.12.14.1, uncommitted)
+### 2026-12-14 · Claude · Programmes: number of the available version (v2026.12.14.1, committed)
 - What: new `services/updater/registry.mjs` (+ `registry.test.mjs`): `remoteVersion(ref, platform)` asks the
   registry (anonymous token from its https challenge, the tag's manifest, the platform's manifest, then the image
   config blob, JSON capped at 1 MB) and reads the number with `versionOf`; nothing is downloaded. `checkNewer` does
@@ -226,8 +227,10 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 267/267 tests; from inside `kino-updater`, the 9 real registries (lscr.io, Docker Hub) give the right
   numbers in ~0.7–1.3 s each; badges on stubs. `kino-updater` restarted. Not verified: a real « Nouvelle version »
   (everything is up to date today; the next one shows up within 12 h of its release).
-- State: uncommitted.
-- Next: the owner reloads the page; commit.
+- State: committed `957d10d` together with the two entries below and pushed; release run `49273581597` green
+  (tag + android-apk), release `v2026.12.14.1` published. `kino-updater` restarted.
+- Later: the owner said « fait le toujours ! »: every commit they ask for is now pushed right away (§3).
+- Next: the owner reloads Administration › Programmes; a real « Nouvelle version » shows within 12 h of a release.
 
 ### 2026-12-14 · Claude · Programmes: « Nouvelle version disponible » checked every 12 h (v2026.12.14.1, uncommitted)
 - What: `server.mjs checkNewer` asks each registry for the digest of each program's tag (Docker

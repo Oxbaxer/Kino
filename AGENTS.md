@@ -118,7 +118,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.6** (offline downloads in the Android app). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -243,7 +243,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   ExoPlayer reading `file://` and the .vtt subtitles, opening Kino with no connection at all (needs the https address,
   service worker). Known limit: the transcode has no length, so a download cut by the network fails and must be retried.
 - Owner check (2026-12-14): the owner updated the app on the phone and tried it: « Ça marche ».
-- State: committed and pushed (see below); APK live on `/tv/`, page live after a reload.
+- State: committed `aacc536`, pushed; tests run `49328588366` and release run `49328588219` green, release
+  `v2026.12.14.6` published. APK live on `/tv/`, page live after a reload.
 - Next: nothing.
 
 ### 2026-12-14 · Claude · Architecture decisions brought up to date (docs only)

@@ -96,6 +96,9 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
 ### Gérer la collection et les personnes
 
 - **Utilisateurs** : créer les comptes de la famille et des amis, choisir ce que chacun peut faire et voir.
+- **Invitations** : un lien à envoyer à un proche. Il choisit lui-même son nom et son mot de passe, et reçoit les
+  limites que vous avez choisies (Adulte, Enfant ou Invité). Un lien ne sert qu'une fois, pendant 7 jours, et ne
+  donne jamais le rôle d'administrateur.
 - **Bibliothèques** : ajouter des dossiers de films et de séries, relancer une recherche des nouveautés.
 - **Notes des critiques** : suivre la collecte des notes IMDb et Rotten Tomatoes.
 - **Fonctionnalités** : allumer ou éteindre pour tout le monde le Journal, la Carte des liens, la Séance commune, la

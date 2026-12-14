@@ -14,8 +14,6 @@ Not done yet, most useful first.
       files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
       folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
       untouched by the Android / TV app (v2026.12.14.3).
-- [ ] **Simple invitations**: a link or code to send to family and friends, instead of creating each account by
-      hand.
 - [ ] **English**, translatable: the interface is French only today.
 
 ## Later
@@ -55,6 +53,8 @@ Not done yet, most useful first.
 
 - [x] Profiles with presets (Invité…), parental controls, maximum playback quality set by the owner.
 - [x] Easy and secure remote access (HTTPS with Caddy and DuckDNS).
+- [x] Invitations: a link the owner sends; the person picks their own name and password and gets the limits chosen
+      (once, for 7 days, never an administrator).
 - [x] Watch together; Cast (Google Cast) and Cast+ (to the Kino TV app).
 - [x] Wishes and download requests with approval, automatic downloads through a VPN, categories, download sources
       and downloads managed from Kino.

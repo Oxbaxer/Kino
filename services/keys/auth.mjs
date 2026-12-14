@@ -10,6 +10,24 @@ const RATE = { windowMs: 60_000, max: 30 };
 const TOKEN = /^[A-Za-z0-9]{16,128}$/;
 
 /**
+ * At most `max` calls per key (an address) in `windowMs`: throws HttpError 429 beyond. The map stays small.
+ * @returns {(key: string) => void}
+ */
+export function createRateLimit({ windowMs, max, message = "Trop de demandes d’un coup : attends une minute." }) {
+  const calls = new Map();
+  return function limit(key) {
+    const now = Date.now();
+    const recent = (calls.get(key) || []).filter((t) => now - t < windowMs);
+    if (recent.length >= max) throw new HttpError(429, message);
+    if (calls.size >= CACHE_MAX * 2) {
+      for (const [k, times] of calls) if (!times.some((t) => now - t < windowMs)) calls.delete(k);
+      if (calls.size >= CACHE_MAX * 2) calls.clear();
+    }
+    calls.set(key, [...recent, now]);
+  };
+}
+
+/**
  * @param {{ kinoUrl: string, refused: string }} options refused: the French sentence for non-administrators
  * @returns {(req: import("node:http").IncomingMessage) => Promise<{ id: string, admin: boolean, token: string }>}
  */

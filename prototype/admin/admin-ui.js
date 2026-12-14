@@ -186,7 +186,7 @@
     return done;
   }
 
-  async function copyText(text) {
+  async function copyText(text, copied = 'Commande copiée.') {
     let done = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -194,7 +194,7 @@
     } catch {
       done = copyOldWay(text);
     }
-    toast(done ? 'Commande copiée.' : 'Copie impossible ici : sélectionne la commande à la souris.', done ? 'good' : 'warn');
+    toast(done ? copied : 'Copie impossible ici : sélectionne le texte à la souris.', done ? 'good' : 'warn');
   }
 
   // ---------- Save bar ----------

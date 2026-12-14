@@ -583,3 +583,9 @@ td.adm-col-actions .adm-btn + .adm-btn, td.adm-col-action .adm-btn + .adm-btn { 
 @media (max-width: 640px) {
   .req-ep-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Invitations (users-invites.js) */
+.adm-users-invites { margin-top: 24px; }
+.adm-invites-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.adm-invite-field { max-width: none; }
+.adm-invite-link { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }

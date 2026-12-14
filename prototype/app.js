@@ -30,7 +30,7 @@
       window.KinoCastPlus?.startReceiver?.();
       forgetShelfPositions();
       const name = location.hash.replace(/^#\/?/, '').split('/')[0];
-      if (!name || name === 'profiles' || name === 'connect') S.go('#/home'); else route();
+      if (!name || ['profiles', 'connect', 'invitation'].includes(name)) S.go('#/home'); else route();
     } catch (e) {
       // No connection, but films kept on this device: Kino opens on them (pages-downloads.js).
       if (e.kind === 'network' && window.KinoDownloads?.list().some((r) => r.status === 'done')) { await startOffline(); return; }
@@ -163,6 +163,11 @@
     // With a server next to this page, whoever is not signed in sees its sign-in, not the demo.
     if (needsSetup && attachedUrl && !S.isServer() && window.KinoSetup) {
       window.KinoSetup.render({ serverUrl: attachedUrl, done: finishSetup });
+      return false;
+    }
+    // An invitation link (invitation.js): the invited person creates their account, then signs in.
+    if (name === 'invitation' && window.KinoInvitation) {
+      window.KinoInvitation.render(arg, { serverUrl: attachedUrl || `${location.origin}/server`, signedIn: S.isServer(), onSignedIn: startServer });
       return false;
     }
     if (name === 'connect' || (attachedUrl && !S.isServer())) {

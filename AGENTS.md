@@ -68,7 +68,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (282 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (301 tests as of 2026-12-14); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -118,7 +118,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.5** (invitations; uncommitted). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -194,6 +194,8 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 ## 8. Open items and known issues
 
 Not verified yet (need the owner's signed-in server or a click):
+- Invitations on the real server: creating a link (Administration › Utilisateurs › « Inviter quelqu'un ») and a
+  real person using it (verified end to end on a fake server with the real keys service, 2026-12-14).
 - Administration › Programmes on the real signed-in server: the page, a real update of one program and a real
   rollback (verified 2026-12-14 on stubs, on the real Docker listing read-only, and end to end in a throwaway
   Docker project). Kept versions take disk space (an image of ~0.1–0.4 GB each, plus Jellyfin's ~0.7 GB settings
@@ -221,6 +223,29 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Invitations: a link to create one's own account (v2026.12.14.5, uncommitted)
+- What: `services/keys/invites.mjs` (code of 192 random bits, 7 days, one use, at most 20 open, `cleanPolicy` whitelist:
+  never administrator, deletion or sign-in provider; allowed hours kept) and `accounts.mjs` (creates the account with the
+  server key, applies the limits; if that fails the account is deleted, else disabled). Routes in `server.mjs`: admin
+  `GET/POST /invites`, `DELETE /invites/:id`; public `GET/POST /invitation/:code` (10 a minute per address, uses
+  serialised, `invites.json` in volume `kino-keys`); `auth.mjs createRateLimit`. Client: `admin/users-invites.js`
+  (card « Invitations » under Utilisateurs, page `#/admin/users/invite` reusing the profile cards, without the
+  administrator and deletion switches; the link uses the DuckDNS address when remote access is set), public page
+  `invitation.js` (`#/invitation/<code>`: name, password twice, 8 characters, then signed in). Docs: README (Étape 6
+  and g), FONCTIONNALITES, TECHNICAL §5/§6, ROADMAP.
+- Why: roadmap; the owner: « Oui, les invitations ».
+- Verified: 301/301 tests. On a fake server with the real keys service, in a separate tab: create a « Invité » link
+  (refused without a library), open it signed in (« Ce lien est pour quelqu'un d'autre ») and signed out, wrong
+  passwords, name taken, account created with exactly the chosen limits and signed in, used link refused (410), admin
+  preset and `IsAdministrator: true` refused or dropped, 401 without session, 429 after 10 tries, cancel from the list.
+  Security review (sub-agent): no critical or high issue; fixed the medium one (account left with full access if its
+  removal failed) and two low ones (unknown codes refused before waiting, 8 characters). `kino-keys` restarted:
+  health 200, `/invites` 401, unknown code 404, server key present and accepted (read-only). Not verified: a real
+  invitation on the owner's server. Note: on Docker Desktop every outside visitor has the same address, so they share
+  the 10 tries a minute.
+- State: uncommitted; `kino-keys` restarted; page live after a reload.
+- Next: the owner creates a link for a relative; commit.
 
 ### 2026-12-14 · Claude · Versions of one film: choice on the film page (v2026.12.14.4, released)
 - What: new `prototype/versions.js` (`KinoVersions`): `toVersions` turns the item's `MediaSources` into

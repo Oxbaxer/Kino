@@ -359,6 +359,10 @@ Les autres écrans doivent être connectés à **la même box Internet** (le mê
 Chacun peut avoir son propre compte, avec ses films vus, sa liste d'envies et ses réglages.
 Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**.
 
+Plus simple encore : **Administration** › **Utilisateurs** › **Inviter quelqu'un**. Choisissez ce que la personne
+pourra faire, puis envoyez-lui le lien par message : elle choisit elle-même son nom et son mot de passe. Un lien ne
+sert qu'une fois, pendant 7 jours.
+
 ---
 
 ## Les fonctions de Kino
@@ -900,11 +904,15 @@ reste une simple page web. C'est aussi le cas pour
 
 #### g) Inviter vos proches
 
-1. Dans Kino : **Administration** › **Utilisateurs** › **Ajouter un utilisateur**. Donnez-lui un nom et un
-   **mot de passe solide**.
-2. Envoyez-lui l'adresse (`https://monkino.duckdns.org`), son nom d'utilisateur et son mot de passe
-   (de préférence par deux moyens différents : l'adresse par e-mail, le mot de passe par SMS).
-3. Il ouvre l'adresse, se connecte… et c'est tout.
+1. Dans Kino : **Administration** › **Utilisateurs** › **Inviter quelqu'un**. Choisissez un modèle (Adulte,
+   Enfant, Invité) et, si besoin, ajustez ses limites, puis **Créer le lien**.
+2. Envoyez-lui le lien (**Copier le lien** ou **Partager…**). Une fois l'accès à distance réglé, le lien utilise
+   votre adresse `https://monkino.duckdns.org` : il marche depuis chez la personne.
+3. Elle ouvre le lien, choisit son nom et son mot de passe… et c'est tout. Le lien ne sert qu'une fois, pendant
+   7 jours ; la liste des invitations dit qui l'a utilisé.
+
+Vous pouvez aussi créer le compte vous-même (**Ajouter un utilisateur**) et envoyer l'adresse, le nom et le mot de
+passe par deux moyens différents.
 
 **Pour couper l'accès depuis l'extérieur :** retirez `;compose.remote.yaml` de la ligne `COMPOSE_FILE=` du
 `.env`, enregistrez, puis dans PowerShell : `docker compose up -d --remove-orphans`.

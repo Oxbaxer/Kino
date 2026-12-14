@@ -7,11 +7,23 @@
 //   PUT  /keys/:id {value}     (admin) save a key ("" goes back to docker/.env)
 //   POST /keys/:id/test {value?} (admin) try a key (the one given, or the one in use)
 //   POST /keys/kino/create     (admin) create the server key and save it
+// Invitations (invites.mjs): a link to send, used once to create one's own account with the limits chosen.
+//   GET  /invites              (admin) the invitations and the public address for their links
+//   POST /invites {note, preset, policy}  (admin) a new invitation
+//   DELETE /invites/:id        (admin) cancel or forget one
+//   GET  /invitation/:code     (anyone with the link) whether it can still be used
+//   POST /invitation/:code {name, password}  (anyone with the link) create the account; limited per address
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KEYS, KEYS_FILE, effectiveEnv, parseStored } from "./stored.mjs";
-import { createAdminGate } from "./auth.mjs";
+import { createAdminGate, createRateLimit } from "./auth.mjs";
+import {
+  INVITE, parseInviteInput, newInvite, inviteState, adminView, publicView, parseAccept, findByCode, markUsed, pruneInvites,
+  publicBase,
+} from "./invites.mjs";
+import { createInvitedAccount } from "./accounts.mjs";
 import { HttpError, CREATED_APP, keysView, parseKeyInput, testRequest, verdict, newestCreated, olderCreated } from "./lib.mjs";
 
 const PORT = Number(process.env.KEYS_PORT) || 8091;
@@ -43,6 +55,101 @@ function saveKey(id, value) {
     await rename(tmp, KEYS_FILE);
   });
   return writing;
+}
+
+// ---------- Invitations: one JSON file next to the keys, written whole, one change at a time ----------
+
+const INVITES_FILE = path.join(path.dirname(KEYS_FILE), "invites.json");
+let invitesChain = Promise.resolve();
+
+async function readInvites() {
+  try {
+    const list = JSON.parse(await readFile(INVITES_FILE, "utf8"));
+    return Array.isArray(list) ? list.filter((i) => i && typeof i.code === "string" && typeof i.id === "string") : [];
+  } catch (err) {
+    if (err.code !== "ENOENT") console.error(`keys: unreadable ${INVITES_FILE} (${err.code || err.message})`);
+    return [];
+  }
+}
+
+/** Runs `change(list)` alone (no two uses of one link at once) and saves the list it returns with its result. */
+function withInvites(change) {
+  const run = invitesChain.catch(() => {}).then(async () => {
+    const { list, result } = await change(pruneInvites(await readInvites(), Date.now()));
+    const tmp = `${INVITES_FILE}.tmp`;
+    await writeFile(tmp, JSON.stringify(list), { mode: 0o600 });
+    await rename(tmp, INVITES_FILE);
+    return result;
+  });
+  invitesChain = run;
+  return run;
+}
+
+async function invitesView() {
+  const now = Date.now();
+  const list = pruneInvites(await readInvites(), now);
+  const sorted = [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return { invites: sorted.map((i) => adminView(i, now)), publicBase: publicBase(keysView(process.env, await readStored())) };
+}
+
+const UNKNOWN_LINK = "Ce lien d’invitation n’existe pas. Vérifie qu’il est complet, ou demande-en un nouveau.";
+const LINK_STATE = {
+  used: "Ce lien a déjà servi à créer un compte. Si c’est le tien, connecte-toi ; sinon, demande un nouveau lien.",
+  expired: "Ce lien a expiré : demande-en un nouveau à la personne qui te l’a envoyé.",
+};
+
+function acceptInvitation(code, body) {
+  const who = parseAccept(body);
+  return withInvites(async (list) => {
+    const invite = findByCode(list, code);
+    if (!invite) throw new HttpError(404, UNKNOWN_LINK);
+    const state = inviteState(invite, Date.now());
+    if (state !== "open") throw new HttpError(410, LINK_STATE[state]);
+    const apiKey = effectiveEnv(process.env, await readStored()).KINO_API_KEY || "";
+    const user = await createInvitedAccount({ fetchFn: fetch, kinoUrl: KINO_URL, apiKey }, who, invite.policy);
+    console.log(`keys: invitation ${invite.id} used`);
+    return { list: list.map((i) => (i.id === invite.id ? markUsed(i, user, Date.now()) : i)), result: { name: user.name } };
+  });
+}
+
+// Anyone with a link may call these: limited per address (a code has 192 random bits, this only stops floods).
+const limitLink = createRateLimit({ windowMs: 60_000, max: 10 });
+
+async function invitationRoute(req, parts) {
+  limitLink(`ip:${req.headers["x-real-ip"] || req.socket.remoteAddress}`);
+  const code = parts[1];
+  if (parts.length !== 2 || typeof code !== "string" || code.length > 64) throw new HttpError(404, UNKNOWN_LINK);
+  if (req.method === "GET") {
+    const invite = findByCode(await readInvites(), code);
+    if (!invite) throw new HttpError(404, UNKNOWN_LINK);
+    return publicView(invite, Date.now());
+  }
+  if (req.method === "POST") {
+    // Unknown codes are turned away before waiting for the other uses of links.
+    if (!findByCode(await readInvites(), code)) throw new HttpError(404, UNKNOWN_LINK);
+    return acceptInvitation(code, await readJson(req));
+  }
+  throw new HttpError(404, "Adresse inconnue.");
+}
+
+async function invitesRoute(req, parts, user) {
+  if (parts.length === 1 && req.method === "GET") return invitesView();
+  if (parts.length === 1 && req.method === "POST") {
+    const input = parseInviteInput(await readJson(req));
+    const made = await withInvites(async (list) => {
+      if (list.filter((i) => inviteState(i, Date.now()) === "open").length >= INVITE.maxOpen) {
+        throw new HttpError(409, "Il y a déjà 20 invitations en attente : annules-en avant d’en créer une autre.");
+      }
+      const invite = newInvite(input, user, Date.now(), randomBytes);
+      return { list: [...list, invite], result: invite };
+    });
+    return { invite: adminView(made, Date.now()), ...(await invitesView()) };
+  }
+  if (parts.length === 2 && req.method === "DELETE") {
+    await withInvites(async (list) => ({ list: list.filter((i) => i.id !== parts[1]), result: null }));
+    return invitesView();
+  }
+  throw new HttpError(404, "Adresse inconnue.");
 }
 
 // ---------- Who is asking: only the server's administrators (auth.mjs) ----------
@@ -103,6 +210,8 @@ async function readJson(req) {
 async function route(req, url) {
   const parts = url.pathname.split("/").filter(Boolean);
   if (req.method === "GET" && url.pathname === "/health") return { up: true };
+  if (parts[0] === "invitation") return invitationRoute(req, parts);
+  if (parts[0] === "invites") return invitesRoute(req, parts, await admin(req));
   if (parts[0] !== "keys") throw new HttpError(404, "Adresse inconnue.");
   const user = await admin(req);
   if (parts.length === 1 && req.method === "GET") return keysView(process.env, await readStored());

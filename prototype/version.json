@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.14.4",
+  "version": "2026.12.14.5",
   "history": [
+    {
+      "version": "2026.12.14.5",
+      "items": [
+        "Inviter un proche : dans Administration › Utilisateurs, « Inviter quelqu’un » crée un lien à lui envoyer. Il choisit lui-même son nom et son mot de passe, avec les limites que tu as choisies. Un lien ne sert qu’une fois, pendant 7 jours."
+      ]
+    },
     {
       "version": "2026.12.14.4",
       "items": [

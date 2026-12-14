@@ -192,6 +192,15 @@
       rows, empty: 'Aucun profil pour l’instant. Ajoute-en un pour ta famille ou tes amis.',
     }));
     onAction(root, { 'users-new': () => ctx.go('#/admin/users/new') });
+    const invites = document.createElement('div');
+    invites.className = 'adm-users-invites';
+    root.append(invites);
+    window.KinoAdminInvites?.mountList(invites, ctx);
+  }
+
+  /** What the invitation page (users-invites.js) shares with « Ajouter un utilisateur ». */
+  function inviteKit() {
+    return { createRoot, onAction, watchConditionals, syncConditionals, policyCards, backLink, loadRefs, policyKit };
   }
 
   /* ---------- Create ---------- */
@@ -456,6 +465,7 @@
     try {
       if (!first) return await renderList(view, ctx);
       if (first === 'new') return await renderCreate(view, ctx);
+      if (first === 'invite' && window.KinoAdminInvites) return await window.KinoAdminInvites.renderInvite(view, ctx, inviteKit());
       return await renderUser(view, ctx, first, tab || 'profil');   // app.js already decoded the arg
     } catch (err) {
       return showError(view, ctx, err);

@@ -123,6 +123,7 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
 | Owner switches and server-wide Kino options | A comment at the end of the server's custom CSS (`/* kino-features:{…} */`, branding configuration): readable by every signed-in user, written by an administrator, no extra service |
 | Ratings | `ratings.json` in volume `kino-ratings` |
 | Keys saved from the interface | Volume `kino-keys` (they win over `.env`) |
+| Invitations | `invites.json` in volume `kino-keys` (used or expired ones forgotten after 30 days) |
 | Requests, request settings, categories | JSON files in volume `kino-requests` |
 | Automatic backup schedule | Volume `kino-backup`; the backups themselves are the server's own (`/config/data/backups`) |
 | Device-only preferences | `localStorage` (player choices, theme, light mode, screensaver, offline list) |
@@ -134,6 +135,12 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
   receive that token in `X-Kino-Token` and ask the server who it belongs to (`GET /Users/Me`); administrator-only
   routes check `Policy.IsAdministrator` (`services/keys/auth.mjs createAdminGate`: unknown tokens rate-limited per
   address, known users cached 30 s).
+- **Invitations** (`services/keys/invites.mjs`, `accounts.mjs`): an administrator creates a link holding a
+  192-bit random code; `GET` / `POST /keys-api/invitation/:code` are the only public routes of a Kino service
+  (10 calls a minute per address). Using a link creates the account with the server key, then applies the policy
+  the administrator chose, filtered to a whitelist of fields: never `IsAdministrator`, deletion or the sign-in
+  provider. If the policy cannot be applied the new account is deleted. One use per link (uses are serialised),
+  valid 7 days, at most 20 open.
 - **Secrets never reach the browser.** API keys live in `.env` or the `kino-keys` volume and are read by the
   services that need them; the interface only learns where a key comes from and whether it works. Radarr, Sonarr
   and Prowlarr keys are read from their own config files. Logs record a status or an error code, never a body that

@@ -5,7 +5,7 @@
 // « Lecture aléatoire » plays the whole series, or one season, in a random order, each episode once. Each episode, and
 // each season at once, can be marked seen or not seen. Each episode, or a whole season, can be downloaded
 // to watch without a connection (pages-downloads.js).
-// API: window.KinoSeriesPage = { mount(series), resume(series, episodeId) }.
+// API: window.KinoSeriesPage = { mount(series) → its { seasons, episodes } once drawn, resume(series, episodeId) }.
 (function () {
   'use strict';
 
@@ -337,6 +337,7 @@
     if (!document.getElementById('series-status')) listEl.insertAdjacentHTML('beforebegin', '<p class="small series-status" id="series-status" role="status"></p>');
     bind(series, view);
     watchDownloads(view);
+    return data;
   }
 
   /**

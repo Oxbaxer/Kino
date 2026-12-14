@@ -12,9 +12,11 @@
 //   GET  /news                        what arrived for me since I last looked (« Nouveau » on the home page)
 //   POST /news/seen                   I have seen it
 // Administrators only:
-//   GET  /requests/:id/sources[?season=N]   ranked sources (a series: one season at a time)
+//   GET  /requests/:id/sources[?season=N][&force=1]   ranked sources (a series: one season at a time); a series
+//                                     already all on disk answers { allOnDisk: true } without searching, unless force
 //   POST /requests/:id/approve        { picks: [{ guid, indexerId, season }] } → monitors, grabs, searches the rest
 //   POST /requests/:id/refuse         { reason }
+//   POST /requests/:id/close          a series already all on disk: available, nothing downloaded
 //   PUT  /requests/:id/category       { category } (a pending request)
 //   GET  /health/details              free space, Radarr / Sonarr problems, VPN (État du serveur)
 //   GET  /settings, PUT /settings     { minFreeGb, quality: { movie, tv }, maxMovieGb, seedingDays } (and the free
@@ -32,7 +34,7 @@ import path from "node:path";
 import {
   InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, parseRequestInput,
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
-  approveRequest, refuseRequest, reopenRequest, reaskRequest, canReask, parseSettings, isFollowed, followRequest, newsFor,
+  approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 import { appClient, ensureSeedingLimit, linkStack, prowlarrClient, qbitCall, vpnState } from "./link.mjs";
 import { createIndexersRoute } from "./indexers.mjs";
@@ -350,12 +352,14 @@ async function packsOf(request, { refresh = false } = {}) {
 }
 
 /** The sources of a film, or of one season (the first wanted when none is given). */
-async function sourcesOf(request, seasonParam, { refresh = false } = {}) {
+async function sourcesOf(request, seasonParam, { refresh = false, force = false } = {}) {
   const arr = await arrOf(request);
   const seasonInfo = request.kind === "tv" ? await seasonDetailsOf(request, arr) : null;
   const seasons = seasonInfo ? seasonInfo.map((s) => s.number) : null;
   if (seasons && !seasons.length) throw new HttpError(409, "Sonarr ne connaît encore aucune des saisons demandées.");
   const season = seasons ? (seasons.includes(seasonParam) ? seasonParam : seasons[0]) : null;
+  // Everything asked for is already there: no search (it would only offer to download it all again).
+  if (!force && allOnDisk(seasonInfo)) return { seasons, seasonInfo, season, sources: [], allOnDisk: true, indexerWarning: null, rateLimited: false };
   const key = `${request.id}:${season}`;
   const cached = !refresh && found.get(key);
   if (cached && cached.until > Date.now() && cached.sources.length) {
@@ -429,6 +433,19 @@ async function refuse(request, reason, admin) {
   });
 }
 
+/** A series whose requested seasons are all on disk (Sonarr says so, checked again here): available, nothing grabbed. */
+async function close(request, admin) {
+  return withRequestLock(request.id, async () => {
+    const current = findRequest(request.id);
+    if (current.kind !== "tv") throw new HttpError(400, "Seule une série peut être close ainsi.");
+    closeAsAvailable(current, admin, Date.now());
+    if (!allOnDisk(await seasonDetailsOf(current, await arrOf(current)))) {
+      throw new HttpError(409, "Il manque encore des épisodes sur le disque : choisis une source ou laisse Sonarr chercher.");
+    }
+    return update(current.id, (r) => closeAsAvailable(r, admin, Date.now()));
+  });
+}
+
 async function adminRoute(req, parts, url, user) {
   needAdmin(user);
   if (parts[0] === "settings") {
@@ -447,7 +464,7 @@ async function adminRoute(req, parts, url, user) {
   if (req.method === "GET" && parts[2] === "sources") {
     const season = url.searchParams.has("season") ? Number(url.searchParams.get("season")) : null;
     const refresh = url.searchParams.get("refresh") === "1";
-    return sourcesOf(request, season, { refresh });
+    return sourcesOf(request, season, { refresh, force: url.searchParams.get("force") === "1" });
   }
   if (req.method === "GET" && parts[2] === "packs") {
     const refresh = url.searchParams.get("refresh") === "1";
@@ -455,6 +472,7 @@ async function adminRoute(req, parts, url, user) {
   }
   if (req.method === "POST" && parts[2] === "approve") return approve(request, parseApproval(await readJson(req)), user);
   if (req.method === "POST" && parts[2] === "refuse") return refuse(request, (await readJson(req))?.reason, user);
+  if (req.method === "POST" && parts[2] === "close") return close(request, user);
   if (req.method === "PUT" && parts[2] === "category") return recategorize(request, (await readJson(req))?.category);
   throw new HttpError(404, "Adresse inconnue.");
 }

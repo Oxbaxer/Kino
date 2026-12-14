@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../series.js';
 
-const { toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, nextUpBySeries } = globalThis.KinoSeries;
+const { hasAllEpisodes, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, nextUpBySeries } = globalThis.KinoSeries;
 
 const BASE = 'http://server';
 const MINUTE = 600_000_000;
@@ -270,4 +270,19 @@ test('a series of the library links to its request page, to ask for more episode
 test('random play with a single episode has no next', () => {
   assert.equal(randomNext(randomStart(['a'])), null);
   assert.equal(randomStart([]), null);
+});
+
+test('a finished series with every episode TMDb knows needs no « Demander d’autres épisodes »', () => {
+  const ep = (season, number) => ({ season, number });
+  const pulse = { airing: false, seasons: [{ number: 1, episodes: 10 }] };
+  const all = Array.from({ length: 10 }, (_, i) => ep(1, i + 1));
+  assert.equal(hasAllEpisodes(pulse, all), true);
+  assert.equal(hasAllEpisodes(pulse, all.slice(1)), false, 'one missing');
+  assert.equal(hasAllEpisodes({ ...pulse, airing: true }, all), false, 'still running: more may come');
+  assert.equal(hasAllEpisodes(pulse, [...all.slice(1), ep(1, 2), ep(0, 1)]), false, 'a duplicate or a special does not count twice');
+  const two = { airing: false, seasons: [{ number: 1, episodes: 2 }, { number: 2, episodes: 1 }, { number: 3, episodes: 0 }] };
+  assert.equal(hasAllEpisodes(two, [ep(1, 1), ep(1, 2), ep(2, 1)]), true, 'a season TMDb lists without episodes is ignored');
+  assert.equal(hasAllEpisodes(two, [ep(1, 1), ep(1, 2)]), false, 'a whole season missing');
+  assert.equal(hasAllEpisodes({ airing: false, seasons: [] }, all), false, 'nothing known: keep the link');
+  assert.equal(hasAllEpisodes(null, all), false);
 });

@@ -432,7 +432,19 @@
   /** A series of the library: a new season, or episodes missing or deleted, can be asked for. */
   function askMoreLinkHTML(f) {
     const href = UI.featureOn('requests') ? window.KinoSeries.askMoreHref(f) : '';
-    return href ? `<a class="small" href="${esc(href)}">Demander d’autres épisodes</a>` : '';
+    return href ? `<a class="small" id="ask-more" href="${esc(href)}">Demander d’autres épisodes</a>` : '';
+  }
+
+  /** Once the episodes are there: a finished series the library has whole needs no « Demander d'autres épisodes ». */
+  async function refineAskMore(f, data) {
+    const link = document.getElementById('ask-more');
+    if (!link || !data || !window.KinoRequests) return;
+    const hash = location.hash;
+    try {
+      const details = await window.KinoRequests.title('tv', Number(f.tmdbId));
+      if (location.hash !== hash || !window.KinoSeries.hasAllEpisodes(details, data.episodes)) return;
+      link.outerHTML = '<span class="small muted">Tu as déjà tous les épisodes</span>';
+    } catch { /* the link stays */ }
   }
 
   function renderFilm(id) {
@@ -466,7 +478,7 @@
     fillRatings(f);
     if (f.owned && UI.featureOn('journal')) window.KinoJournalPage?.mountFilm(f);
     if (document.querySelector('[data-download]')) window.KinoDownloadsPage.mountFilm(f);
-    if (serverSeries) window.KinoSeriesPage.mount(f);
+    if (serverSeries) window.KinoSeriesPage.mount(f).then((data) => refineAskMore(f, data)).catch(() => {});
   }
 
   window.KinoFilmPage = { renderFilm };

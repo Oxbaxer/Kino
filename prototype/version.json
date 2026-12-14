@@ -1,6 +1,13 @@
 {
-  "version": "2026.12.14.1",
+  "version": "2026.12.14.2",
   "history": [
+    {
+      "version": "2026.12.14.2",
+      "items": [
+        "Séries : une série terminée dont tu as déjà tous les épisodes affiche « Tu as déjà tous les épisodes » au lieu de « Demander d'autres épisodes ».",
+        "Administration › Demandes : une série déjà complète sur le disque n'est plus proposée au retéléchargement ; Kino le dit et propose « Clore : déjà disponible » (ou « Retélécharger quand même » si les fichiers posent problème)."
+      ]
+    },
     {
       "version": "2026.12.14.1",
       "items": [

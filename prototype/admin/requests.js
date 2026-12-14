@@ -35,6 +35,8 @@
     warnings: new Map(),
     skipped: new Set(),
     seasonInfo: null,
+    allOnDisk: false,   // every requested season is already on disk (no search was made)
+    force: false,       // « Retélécharger quand même »
     seasons: null,
     season: null,
     packs: null,
@@ -395,9 +397,25 @@
     </div>`;
   }
 
+  /** Everything asked for is already on disk: say so, and offer to close the request rather than download it again. */
+  function allOnDiskHTML(r, panel) {
+    const u = ui();
+    const info = panel.seasonInfo || [];
+    const episodes = info.reduce((sum, s) => sum + s.episodeFileCount, 0);
+    const seasons = info.length === 1 ? 'sa saison' : `ses ${info.length} saisons`;
+    return `<div class="req-adm-panel">
+      <p role="status"><strong>La série ${u.esc(r.title)} est déjà complète sur le disque</strong> : ${u.esc(seasons)}, ${episodes} épisode${episodes > 1 ? 's' : ''}, rien ne manque. Il n’y a rien à télécharger.</p>
+      <p class="adm-hint">« Clore » la marque comme disponible pour ${u.esc(r.requesters.map((x) => x.name).join(', '))} sans rien télécharger. Si les fichiers ont un problème (mauvaise qualité, abîmés), « Retélécharger quand même » montre les sources.</p>
+      <div class="req-adm-actions">
+        ${panel.busy ? '<span class="muted">Un instant…</span>' : `${u.button({ label: 'Clore : déjà disponible', action: 'close', variant: 'primary' })}${u.button({ label: 'Retélécharger quand même', action: 'force' })}${u.button({ label: 'Refuser', action: 'refuse' })}`}
+      </div>
+    </div>`;
+  }
+
   function panelHTML(r, panel) {
     const u = ui();
     if (panel.refusing) return refuseForm(r);
+    if (panel.allOnDisk && !panel.force) return allOnDiskHTML(r, panel);
     const activeSeasons = panel.seasons ? panel.seasons.filter((n) => !panel.skipped.has(n)) : null;
     const noneActive = Boolean(activeSeasons && !activeSeasons.length);
     const withSource = selectedPackObjs(panel).length > 0 || (activeSeasons
@@ -547,7 +565,7 @@
       setPanel(view, id, { loading: true, loadingSeason: season, error: '', showAll: false, packsOnly: false });
     }
     try {
-      const out = await R.sources(id, season, { refresh });
+      const out = await R.sources(id, season, { refresh, force: Boolean(prev?.force) });
       const current = state.open.get(id);
       if (!current) return;
       const sources = new Map(current.sources).set(out.season, out.sources);
@@ -560,12 +578,13 @@
         loadingSeason: null,
         seasons: out.seasons,
         seasonInfo: out.seasonInfo || current.seasonInfo,
+        allOnDisk: Boolean(out.allOnDisk),
         season: out.season,
         sources,
         warnings,
         skipped,
       });
-      if (out.seasons && out.seasons.length >= 2 && current.packs === null && !current.packsLoading) {
+      if (!out.allOnDisk && out.seasons && out.seasons.length >= 2 && current.packs === null && !current.packsLoading) {
         loadPacks(view, id);
       }
     } catch (err) {
@@ -669,6 +688,21 @@
     }
   }
 
+  async function close(view, id) {
+    setPanel(view, id, { busy: true });
+    try {
+      const updated = await R.close(id);
+      state.items = state.items.map((r) => (r.id === id ? updated : r));
+      state.open.delete(id);
+      ui().toast(`« ${updated.title} » est marquée disponible : rien n’a été téléchargé.`, 'good');
+      draw(view);
+      R.paintAdminBadge({ fresh: true }).catch(() => {});
+    } catch (err) {
+      if (state.open.has(id)) setPanel(view, id, { busy: false });
+      ui().toast(err.message, 'bad');
+    }
+  }
+
   async function saveSpace(view) {
     const raw = (view.querySelector('#minFreeGb')?.value ?? '').trim();
     const value = Number(raw);
@@ -711,6 +745,11 @@
     const panel = state.open.get(id) || blankPanel();
     if (action === 'open') return load(view, id, null);
     if (action === 'approve') return approve(view, id);
+    if (action === 'close') return close(view, id);
+    if (action === 'force') {
+      setPanel(view, id, { force: true, allOnDisk: false, skipped: new Set() });
+      return load(view, id, panel.season);
+    }
     if (action === 'all') return setPanel(view, id, { showAll: true });
     if (action === 'all-packs') return setPanel(view, id, { showAllPacks: true });
     if (action === 'packs-on') return setPanel(view, id, { packsOnly: true });

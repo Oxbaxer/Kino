@@ -122,11 +122,15 @@
   const isAdmin = () => S.isServer() && Boolean(window.KinoServer.current()?.isAdmin);
   const path = (id, what) => `/requests/${encodeURIComponent(id)}/${what}`;
 
-  /** Ranked sources of a film, or of one season of a series: { seasons, seasonInfo, season, sources, indexerWarning, rateLimited }. */
-  function sources(id, season, { refresh = false } = {}) {
+  /**
+   * Ranked sources of a film, or of one season of a series: { seasons, seasonInfo, season, sources, allOnDisk,
+   * indexerWarning, rateLimited }. A series already all on disk is not searched (allOnDisk) unless `force`.
+   */
+  function sources(id, season, { refresh = false, force = false } = {}) {
     const qs = new URLSearchParams();
     if (Number.isInteger(season)) qs.set('season', String(season));
     if (refresh) qs.set('refresh', '1');
+    if (force) qs.set('force', '1');
     const suffix = qs.toString();
     return call('GET', path(id, 'sources') + (suffix ? `?${suffix}` : ''));
   }
@@ -145,6 +149,13 @@
 
   async function refuse(id, reason) {
     const out = await call('POST', path(id, 'refuse'), { reason });
+    pending = null;
+    return out;
+  }
+
+  /** A series already all on disk: the request becomes available, nothing is downloaded. */
+  async function close(id) {
+    const out = await call('POST', path(id, 'close'));
     pending = null;
     return out;
   }
@@ -263,7 +274,7 @@
 
   window.KinoRequests = {
     available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
-    sources, packs, approve, refuse, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
+    sources, packs, approve, refuse, close, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
     setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers, downloads,
   };
 })();

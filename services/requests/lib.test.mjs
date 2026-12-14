@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
-  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
 
 const ANNE = { id: "u1", name: "Anne", admin: false };
@@ -238,4 +238,23 @@ test("newsFor tells a user what arrived since they last looked", () => {
   const news = newsFor(list, ANNE.id, at(0));
   assert.deepEqual(news.map((n) => [n.id, n.type, n.count]), [["b", "episodes", 3], ["a", "available", undefined]]);
   assert.deepEqual(newsFor(list, ANNE.id, at(5000)), []);
+});
+
+test("a series is all on disk when every requested season has all its episodes", () => {
+  assert.equal(allOnDisk([{ number: 1, episodeCount: 10, episodeFileCount: 10 }]), true, "one season, complete (PULSE)");
+  assert.equal(allOnDisk([{ number: 1, episodeCount: 10, episodeFileCount: 10 }, { number: 2, episodeCount: 8, episodeFileCount: 7 }]), false);
+  assert.equal(allOnDisk([{ number: 1, episodeCount: 0, episodeFileCount: 0 }]), false, "nothing aired yet is not « complete »");
+  assert.equal(allOnDisk([]), false);
+  assert.equal(allOnDisk(null), false);
+});
+
+test("a pending request whose episodes are all there is closed as available, without downloading", () => {
+  const pending = newRequest({ kind: "tv", tmdbId: 1399, seasons: "all" }, tvDetails(), ANNE, NOW);
+  const closed = closeAsAvailable(pending, ADMIN, NOW + 1000);
+  assert.equal(closed.status, "available");
+  assert.equal(closed.progress, 100);
+  assert.equal(closed.availableAt, new Date(NOW + 1000).toISOString());
+  assert.deepEqual(closed.approvedBy, { userId: "u9", name: "Admin", at: new Date(NOW + 1000).toISOString() });
+  assert.deepEqual(closed.requesters, pending.requesters, "the requesters stay, so they are told it is there");
+  assert.throws(() => closeAsAvailable({ ...pending, status: "refused" }, ADMIN, NOW), /en attente/);
 });

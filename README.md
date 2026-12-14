@@ -650,7 +650,7 @@ sur l'ordinateur de Kino, ouvrez **`http://localhost:9696`**, puis **Indexers** 
   indique où en est chaque demande, puis signale quand le titre est disponible. Si plus rien ne se télécharge
   et qu'il manque quelque chose, la demande est **Incomplète** : redemandez-la. Une série déjà dans la
   bibliothèque peut aussi être redemandée (nouvelle saison, épisodes effacés ou à remplacer) avec
-  **Demander d'autres épisodes**.
+  **Demander d'autres épisodes** ; une série terminée dont vous avez déjà tous les épisodes l'indique à la place.
 - **L'administrateur :** un **chiffre** apparaît dans le menu quand une demande attend. Allez dans
   **Administration** › **Demandes** et ouvrez la demande : Kino propose les sources trouvées, **la meilleure en
   premier**, avec la langue (VF, VOSTFR…) et la qualité expliquées en français. Choisissez-en une et validez,

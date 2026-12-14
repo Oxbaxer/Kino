@@ -104,7 +104,8 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
   endroit, ajout à la collection). Pour les séries : barre de pilules par saison avec les épisodes déjà sur disque,
   bouton **« Tout rechercher »** espacé automatiquement pour éviter les blocages des sites, détection intelligente des
   **packs multi-saisons / Intégrales** (avec exclusion saison par saison et zéro doublon), et mode **« Choisir épisode
-  par épisode »** pour les saisons en cours.
+  par épisode »** pour les saisons en cours. Une série déjà complète sur le disque n'est pas retéléchargée : Kino le
+  dit et propose de clore la demande comme disponible.
 - **Qualité voulue** : 720p, 1080p ou « 4K, sinon 1080p », et la taille maximale d'un film.
 - **Catégories** : ranger les arrivées dans des dossiers à part (mangas, documentaires…).
 - **Sources** : ajouter, essayer, désactiver ou retirer les sites de téléchargement, sans ouvrir d'autre programme.

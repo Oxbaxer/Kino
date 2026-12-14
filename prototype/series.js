@@ -2,7 +2,7 @@
 // The pure part (episodes, order, what to watch next) works without a page, for the tests.
 // Libraries are not always tidy: season folders with their own names (« Livre I »), bonus videos
 // without numbers, file names as titles. Kino sorts them anyway: see toEpisode and normalize.
-// API: window.KinoSeries = { askMoreHref, load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
+// API: window.KinoSeries = { askMoreHref, hasAllEpisodes, load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
 (function (root) {
   'use strict';
 
@@ -310,10 +310,27 @@
    * or '' without a plain TMDb id. Pure, tested.
    * @param {{tmdbId?: string|number}} series
    */
+/**
+   * Whether the library already has every episode of a finished series, as TMDb counts them (its seasons with
+   * at least one episode): then « Demander d'autres épisodes » has nothing to ask for. A series still running
+   * may get more, so it never counts as complete. Pure, tested.
+   * @param {{ airing?: boolean, seasons?: { number: number, episodes: number }[] }|null} details TMDb (requests service)
+   * @param {{ season: number, number: number }[]} episodes the library's
+   */
+  function hasAllEpisodes(details, episodes) {
+    const seasons = (details?.seasons || []).filter((x) => x.number > 0 && x.episodes > 0);
+    if (!details || details.airing || !seasons.length) return false;
+    const have = new Map();
+    for (const ep of episodes || []) {
+      if (ep.season > 0 && ep.number > 0) have.set(ep.season, (have.get(ep.season) || new Set()).add(ep.number));
+    }
+    return seasons.every((x) => (have.get(x.number)?.size || 0) >= x.episodes);
+  }
+
   function askMoreHref(series) {
     const id = String(series?.tmdbId ?? '');
     return /^\d+$/.test(id) ? `#/decouvrir/tv/${id}` : '';
   }
 
-  root.KinoSeries = { askMoreHref, load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
+  root.KinoSeries = { askMoreHref, hasAllEpisodes, load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

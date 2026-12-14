@@ -93,6 +93,9 @@
       <p class="small muted">L’administrateur valide chaque demande. Tu suis où elle en est dans <a href="#/wishlist">Souhaits</a>.</p></form>`;
   }
 
+  const ALL_THERE = '<p class="small muted req-all-there">Tu as déjà tous les épisodes : la série est terminée.</p>';
+  let completeId = null;   // the TMDb id of a finished series the library has whole (completeSeries)
+
   function actionHTML(details, request, owned) {
     const underWay = request && ['pending', 'approved', 'downloading'].includes(request.status);
     if (owned) {
@@ -100,8 +103,8 @@
         <p><a class="btn btn-primary" href="#/film/${esc(owned.id)}">${UI.ICONS.play} Ouvrir</a></p>`;
       // A series already there can still be asked for more: a new season, episodes deleted or missing.
       if (details.kind !== 'tv') return open;
-      return underWay ? `${open}<p class="req-state">${statusHTML(request)}</p>`
-        : `${open}${askFormHTML(details, 'Demander d’autres épisodes')}`;
+      if (underWay) return `${open}<p class="req-state">${statusHTML(request)}</p>`;
+      return completeId === details.tmdbId ? open + ALL_THERE : `${open}${askFormHTML(details, 'Demander d’autres épisodes')}`;
     }
     if (request?.status === 'incomplete') {
       return `<p class="req-state">${statusHTML(request)}</p>${askFormHTML(details, 'Redemander le téléchargement')}`;
@@ -198,6 +201,23 @@
     });
   }
 
+  /**
+   * A finished series the library already has whole (KinoSeries.hasAllEpisodes): « Demander d'autres épisodes »
+   * would only ask for what is there, so the form gives way to « Tu as déjà tous les épisodes ». Checked after
+   * the page is drawn; on any error the form stays.
+   */
+  async function completeSeries(details, hash) {
+    const owned = details.kind === 'tv' ? R.inLibrary(details) : null;
+    if (!owned || details.airing || !window.KinoSeries) return;
+    try {
+      const { episodes } = await window.KinoSeries.load(owned);
+      if (location.hash !== hash || !window.KinoSeries.hasAllEpisodes(details, episodes)) return;
+      completeId = details.tmdbId;
+      const el = document.getElementById('req-action');
+      if (el) el.innerHTML = actionHTML(details, R.mineFor(details.kind, details.tmdbId), owned);
+    } catch { /* the form stays */ }
+  }
+
   async function renderTitle(kind, id) {
     const hash = location.hash;
     UI.page('wishlist', '<div class="page"><p class="shelf-empty" role="status">Chargement…</p></div>');
@@ -208,9 +228,11 @@
     try {
       const [details] = await Promise.all([R.title(kind, Number(id)), R.list().catch(() => [])]);
       if (location.hash !== hash) return;
+      completeId = null;   // checked again on each visit (an episode may have been deleted since)
       UI.page('wishlist', titleHTML(details, R.mineFor(details.kind, details.tmdbId)));
       S.setAmbient(null);
       bindTitle(details, hash);
+      completeSeries(details, hash);
     } catch (err) {
       if (location.hash !== hash) return;
       UI.page('wishlist', `<div class="page"><h1 class="display">Titre introuvable</h1>

@@ -184,6 +184,12 @@ Optional module (`compose.downloads.yaml`), designed in [requests-contract.md](d
 4. The service follows each request (every 30 s) and publishes news (« Nouveau » banner, menu badges).
 5. Finished files keep seeding for the time the owner chose (`seedingDays`, qBittorrent's seeding limit).
 
+A series whose requested seasons are already all on disk (Sonarr's episode file counts, `lib.mjs allOnDisk`) is not
+searched: `GET /requests/:id/sources` answers `allOnDisk` (unless `force=1`, « Retélécharger quand même ») and the
+administrator closes it with `POST /requests/:id/close` (available, nothing grabbed; Sonarr is checked again). On
+the user side, a finished series (TMDb not in production) whose library holds every episode TMDb counts
+(`series.js hasAllEpisodes`) shows « Tu as déjà tous les épisodes » instead of « Demander d'autres épisodes ».
+
 At each start, `link.mjs` wires everything together idempotently: download client, Prowlarr applications (full
 sync), library folders, server notifications, quality profiles, seeding limit. Download sources (Prowlarr indexers)
 are managed from Administration › Sources (`indexers.mjs`); downloads from Administration › Téléchargements

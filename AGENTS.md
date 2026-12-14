@@ -68,7 +68,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (267 tests as of 2026-12-14). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (270 tests as of 2026-12-14). New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -216,6 +216,25 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Series already complete: no re-download offered (v2026.12.14.2, uncommitted)
+- What: PULSE (1 season, 10/10 on disk, ended) asked again offered to download the whole season: `admin/requests.js
+  initSkipped` only skipped complete seasons when there were 2+ seasons and one was missing. Now
+  `lib.mjs allOnDisk` makes `GET /requests/:id/sources` answer `allOnDisk` without searching (`force=1` to search
+  anyway), the admin panel says « La série X est déjà complète sur le disque » with « Clore : déjà disponible »
+  (`POST /requests/:id/close`, `closeAsAvailable`, Sonarr checked again), « Retélécharger quand même » and
+  « Refuser ». User side: `series.js hasAllEpisodes` (TMDb not airing, every TMDb season's episodes in the
+  library); the request page and the series page (`pages-film.js refineAskMore`, `pages-series.js mount` now
+  returns its data) show « Tu as déjà tous les épisodes » instead of the form / link.
+- Why: the owner: « j'ai la saison en entière, mais il me propose de retélécharger la saison en entier ».
+- Verified: 270/270 tests; real data read-only: TMDb PULSE not airing, 1 season of 10; Sonarr 10/10 files; 10
+  files on disk. On stubs in a separate tab: admin panel text and buttons, « Retélécharger quand même » searches
+  with `force`, « Clore » calls close once and removes the request; request page for complete / one missing /
+  still airing (found and fixed: the « complete » state stayed across visits). `kino-requests` restarted
+  (`link: done`). Not verified: the series page link on the signed-in server (the same `hasAllEpisodes`), a real
+  « Clore » (PULSE is refused now, so nothing to close).
+- State: uncommitted.
+- Next: commit and push when the owner asks.
 
 ### 2026-12-14 · Claude · Administration › Programmes checked on the real server (read-only)
 - What: kino-web serves `admin/programs.js` (index.html loads it), `version.json` 2026.12.14.1;

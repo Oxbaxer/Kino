@@ -267,6 +267,23 @@ export function refuseRequest(request, admin, reason, now) {
 }
 
 /**
+ * Whether every requested season of a series is already all on disk (Sonarr's seasonDetailsOf: { number,
+ * episodeCount, episodeFileCount }). Then there is nothing to download: « Demander d'autres épisodes » on a
+ * series one already has whole, for instance.
+ */
+export function allOnDisk(seasonInfo) {
+  return Array.isArray(seasonInfo) && seasonInfo.length > 0
+    && seasonInfo.every((s) => s.episodeCount > 0 && s.episodeFileCount >= s.episodeCount);
+}
+
+/** A pending request whose episodes are all there already: available now, nothing downloaded. Throws InputError. */
+export function closeAsAvailable(request, admin, now) {
+  if (request.status !== "pending") throw new InputError("Seule une demande en attente peut être close.");
+  const at = new Date(now).toISOString();
+  return { ...request, status: "available", progress: 100, availableAt: at, problem: "", approvedBy: who(admin, at), updatedAt: at };
+}
+
+/**
  * The administrator's settings, each one optional: { minFreeGb, quality: { movie, tv }, maxMovieGb, seedingDays }
  * (resolutions 720, 1080 or 2160; maxMovieGb and seedingDays 0 for no limit). Throws InputError.
  */

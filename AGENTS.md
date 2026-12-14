@@ -243,7 +243,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   generated test video: button hidden where the browser has no PiP (the pane), shown, enters, comes back and closes
   with the player when PiP is simulated. Not verified: the Android small window on a real phone, the real PiP of a
   phone browser.
-- State: committed with the English interface below (one commit, release v2026.12.14.8); APK live on `/tv/`.
+- State: committed `ba5a486` with the English interface below, pushed; tests run `49347323354` and release run
+  `49347323397` green, release `v2026.12.14.8` published. APK live on `/tv/`.
 - Next: the owner updates the app and tries « Réduire ».
 
 ### 2026-12-14 · Claude · Kino in English (v2026.12.14.7, released with v2026.12.14.8)

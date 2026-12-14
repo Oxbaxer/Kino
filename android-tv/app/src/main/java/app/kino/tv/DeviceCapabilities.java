@@ -5,6 +5,10 @@ import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
 
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.exoplayer.audio.AudioCapabilities;
+
 import org.json.JSONObject;
 
 /**
@@ -35,8 +39,30 @@ final class DeviceCapabilities {
             caps.put("eac3", eac3);
             caps.put("hdr", hdr);
             caps.put("maxAudioChannels", (tvMode && (ac3 || eac3)) ? 6 : 2);
+            caps.put("passthrough", passthrough(context));
         } catch (Exception ignored) { /* ignore */ }
         return caps;
+    }
+
+    /**
+     * What the TV, or an amplifier behind it, accepts untouched over HDMI: ExoPlayer then sends these formats as
+     * they are (Dolby Atmos and lossless audio included), even when the box has no decoder for them. Asked with
+     * Media3's own AudioCapabilities, so it matches what the player will do. Probed again at each playback: the TV
+     * or amplifier may have been switched on or changed since the app started.
+     */
+    static JSONObject passthrough(Context context) {
+        JSONObject out = new JSONObject();
+        try {
+            AudioCapabilities audio = AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null);
+            out.put("ac3", audio.supportsEncoding(C.ENCODING_AC3));
+            out.put("eac3", audio.supportsEncoding(C.ENCODING_E_AC3));
+            out.put("eac3joc", audio.supportsEncoding(C.ENCODING_E_AC3_JOC));
+            out.put("truehd", audio.supportsEncoding(C.ENCODING_DOLBY_TRUEHD));
+            out.put("dts", audio.supportsEncoding(C.ENCODING_DTS));
+            out.put("dtshd", audio.supportsEncoding(C.ENCODING_DTS_HD));
+            out.put("channels", audio.getMaxChannelCount());
+        } catch (Exception ignored) { /* nothing reported: formats are converted as before */ }
+        return out;
     }
 
     private static boolean hasDecoder(String mimeType) {

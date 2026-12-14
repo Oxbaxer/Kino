@@ -10,8 +10,10 @@ and [TECHNICAL.md](TECHNICAL.md).
 
 Not done yet, most useful first.
 
-- [ ] **Blu-ray collection playback** (to check first, then fill the gaps): ISO / BDMV folders, Dolby Vision
-      profiles, lossless audio (TrueHD / DTS-HD MA / Atmos) sent untouched to an amplifier from the TV app.
+- [ ] **Blu-ray collection playback**, once a first disc is ripped (MakeMKV): a short guide to rip and name the
+      files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
+      folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
+      untouched by the Android / TV app (v2026.12.14.3).
 - [ ] **Editions and versions of the same film** (4K / 1080p, Director's Cut, extended): one title in the library,
       a clear choice of version before playing. Kino shows the edition of a file today; grouping and choosing are
       to check.

@@ -267,11 +267,22 @@
       Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: hdrRanges, IsRequired: false }, ...widthLimit(maxWidth)],
     });
     const videoCodecs = ['h264', ...(caps.hevc ? ['hevc'] : []), ...(caps.vp9 ? ['vp9'] : []), ...(caps.av1 ? ['av1'] : [])];
-    const allowAc3 = !forceAac && Boolean(caps.ac3);
-    const allowEac3 = !forceAac && Boolean(caps.eac3);
-    const audioCodecs = ['aac', 'mp3', 'opus', 'flac', 'vorbis', ...(allowAc3 ? ['ac3'] : []), ...(allowEac3 ? ['eac3'] : [])];
+    // A format is sent as it is when the box decodes it, or when the TV / amplifier accepts it over HDMI
+    // (passthrough: ExoPlayer then sends it untouched, Dolby Atmos and lossless audio included).
+    const pass = forceAac ? {} : (caps.passthrough || {});
+    const allowAc3 = !forceAac && Boolean(caps.ac3 || pass.ac3);
+    const allowEac3 = !forceAac && Boolean(caps.eac3 || pass.eac3);
+    const allowTrueHd = Boolean(pass.truehd);
+    const allowDts = Boolean(pass.dts || pass.dtshd);
+    const audioCodecs = ['aac', 'mp3', 'opus', 'flac', 'vorbis', ...(allowAc3 ? ['ac3'] : []), ...(allowEac3 ? ['eac3'] : []),
+      ...(allowTrueHd ? ['truehd'] : []), ...(allowDts ? ['dts'] : [])];
     const hlsAudio = ['aac', ...(allowAc3 ? ['ac3'] : []), ...(allowEac3 ? ['eac3'] : [])];
-    const maxCh = String(forceAac ? STEREO : (caps.maxAudioChannels || STEREO));
+    const passChannels = allowAc3 || allowEac3 || allowTrueHd || allowDts ? Number(pass.channels) || 0 : 0;
+    const maxCh = String(forceAac ? STEREO : Math.min(8, Math.max(caps.maxAudioChannels || STEREO, passChannels)));
+    // Only plain DTS when the TV refuses DTS-HD: a DTS-HD MA or DTS:X track is converted instead of playing silent.
+    const dtsLimit = allowDts && !pass.dtshd
+      ? [{ Type: 'VideoAudio', Codec: 'dts', Conditions: [{ Condition: 'EqualsAny', Property: 'AudioProfile', Value: 'DTS|DTS-ES|DTS 96/24', IsRequired: false }] }]
+      : [];
     const embedSubs = ['srt', 'subrip', 'ass', 'ssa', 'pgssub', 'pgs', 'dvdsub', 'vobsub'];
     const transcode = (!forceHls && caps.hevc)
       ? { Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'mp4', VideoCodec: 'hevc,h264', AudioCodec: hlsAudio.join(','), MaxAudioChannels: maxCh, MinSegments: '2', BreakOnNonKeyFrames: true }
@@ -298,6 +309,7 @@
           ],
         },
         range('hevc'), range('vp9'), range('av1'),
+        ...dtsLimit,
       ],
       SubtitleProfiles: forceHls
         ? [{ Format: 'vtt', Method: 'External' }, ...IMAGE_SUBTITLES.map((format) => ({ Format: format, Method: 'Encode' }))]

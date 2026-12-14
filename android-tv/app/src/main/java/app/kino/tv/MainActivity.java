@@ -367,7 +367,14 @@ public class MainActivity extends AppCompatActivity {
         public int getAppVersionCode() { return BuildConfig.VERSION_CODE; }
 
         @JavascriptInterface
-        public String getCapabilities() { return deviceCaps != null ? deviceCaps.toString() : "{}"; }
+        public String getCapabilities() {
+            if (deviceCaps == null) return "{}";
+            try {
+                // Asked again at each playback: the TV or amplifier may have changed since the app started.
+                deviceCaps.put("passthrough", DeviceCapabilities.passthrough(MainActivity.this));
+            } catch (Exception ignored) { /* keep the last answer */ }
+            return deviceCaps.toString();
+        }
 
         @JavascriptInterface
         public void play(String jsonPayload) {

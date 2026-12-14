@@ -51,6 +51,10 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   s'adapte automatiquement à l'écran (tactile sur téléphone/tablette, télécommande en plein écran sur TV) et intègre
   **ExoPlayer** habillé au style cinéma Kino (lecture fluide 4K, HDR, MKV, audio natif, chapitres, sous-titres
   personnalisés et synchronisation 24p sur TV).
+- **Le son intact jusqu'à votre télé ou votre ampli** : l'application demande à la télé (ou à l'ampli branché derrière)
+  ce qu'elle accepte par le câble HDMI. Dolby Digital, Dolby Digital+ et **Dolby Atmos** lui arrivent tels quels ; avec
+  un ampli, le son **sans perte** (TrueHD, DTS-HD) et le **7.1** aussi. Ce qu'elle ne sait pas lire est converti, en
+  5.1 quand c'est possible. Rien à régler.
 - **Mise à jour en un clic dans l'application** : dès qu'une nouvelle version est publiée sur votre serveur, un bouton
   **Mettre à jour** télécharge et installe la mise à jour directement sans rien désinstaller.
 - **Tout se fait à la télécommande sur la télé** : les flèches déplacent le repère, OK ouvre, Retour revient.

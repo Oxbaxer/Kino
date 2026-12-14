@@ -1,6 +1,13 @@
 {
-  "version": "2026.12.14.2",
+  "version": "2026.12.14.3",
   "history": [
+    {
+      "version": "2026.12.14.3",
+      "items": [
+        "Appli Android et TV : le son Dolby Digital, Dolby Digital+ et Dolby Atmos arrive intact à ta télé (ou à ton ampli) quand elle sait le lire, au lieu d'être converti. Avec un ampli, le son sans perte (TrueHD, DTS-HD) et le 7.1 aussi.",
+        "Appli Android et TV : ce que ta télé ne sait pas lire est converti en 5.1 quand c'est possible, plutôt qu'en stéréo."
+      ]
+    },
     {
       "version": "2026.12.14.2",
       "items": [

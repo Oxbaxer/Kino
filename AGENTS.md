@@ -68,7 +68,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (270 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (274 tests as of 2026-12-14); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -219,6 +219,37 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Android/TV app: audio the TV accepts over HDMI sent untouched (v2026.12.14.3, released)
+- What: `DeviceCapabilities.passthrough` asks Media3 `AudioCapabilities` what the TV / amplifier accepts over HDMI
+  (AC-3, E-AC-3, E-AC-3 JOC, TrueHD, DTS, DTS-HD, channels); `MainActivity.getCapabilities` asks again at each
+  playback. `playback.js nativeProfile` direct-plays those codecs (before: only codecs the box *decodes*, never
+  TrueHD / DTS, 6 channels at most), converts the others to AC-3 / E-AC-3 up to the accepted channels (8 max),
+  keeps DTS-HD / DTS:X for conversion when only plain DTS is accepted. An older app without `passthrough` and the
+  « no sound » rescue behave as before. 4 tests in `native-player.test.mjs`. APK rebuilt (code 6121403).
+- Why: roadmap « Blu-ray collection playback »; the owner plays on a box plugged into the TV alone (no amplifier)
+  and plans to rip their discs with MakeMKV; « Oui, vas-y ».
+- Verified: 274/274 tests; APK built with no error or warning, served by kino-web (`/tv/version.json` 6121403, APK
+  200). Not verified: on the owner's box and TV (what it reports, Atmos really arriving at the TV).
+- State: uncommitted; the APK is live on `/tv/` (the app offers the update); `playback.js` live on reload.
+- Next: the owner updates the app on the box and plays one of the 13 Atmos titles; step 2 (rip guide, Dolby Vision
+  profile 7, editions) once a first disc is ripped.
+
+### 2026-12-14 · Claude · Blu-ray playback: what the library holds and what Kino does (investigation, read-only)
+- What: the library (Jellyfin API, read-only) holds 698 MKV files, no ISO, no BDMV / VIDEO_TS folder: 22 films (18
+  1080p, 3 4K, 1 720p) and 676 episodes. Video: HEVC 547, H.264 143, AV1 8; SDR 685, Dolby Vision profile 8.1 with
+  HDR10 11, HDR10 2. Audio: AAC 557, E-AC-3 299, AC-3 69, E-AC-3 Atmos 13, Opus 3, DTS 1; no TrueHD, no DTS-HD MA.
+  No title with several versions. So these are web releases, not Blu-ray rips (no profile 7 Dolby Vision, no
+  lossless audio).
+- Found in the code: the Android/TV profile (`playback.js nativeProfile`) only lists AC-3 / E-AC-3 when the
+  device has a *decoder* (`DeviceCapabilities.java`), never TrueHD / DTS / DTS-HD, and caps audio at 6 channels.
+  ExoPlayer itself can send these untouched over HDMI (passthrough) but Kino never asks for them, so Jellyfin
+  converts them: lossless and 7.1 are lost, and Atmos too when the box has no E-AC-3 decoder. The web profile does
+  not list Dolby Vision (DV 8.1 plays as HDR10 or gets converted, not checked).
+- Why: roadmap item « Blu-ray collection playback »; the owner said « Oui, on y va ».
+- Verified: read-only Jellyfin API and file listing. Not verified: the owner's devices (box, TV, amplifier).
+- State: nothing changed.
+- Next: the owner says what they play on (amplifier or not, which box) and whether they plan to rip discs.
 
 ### 2026-12-14 · Claude · Tests on every change in GitHub Actions (committed)
 - What: new `.github/workflows/tests.yml`: on every push to `main`, every pull request and by hand, Node 24 on

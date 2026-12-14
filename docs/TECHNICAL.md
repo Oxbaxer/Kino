@@ -157,6 +157,12 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
   HEVC, AV1, VP9, AC-3, E-AC-3, HDR display). The server answers with direct play (MP4 / WebM the browser reads),
   or an HLS stream (fMP4 with HEVC when supported, else MPEG-TS with H.264), played natively or through `hls.js`
   (pinned version, Subresource Integrity).
+- **Android / TV app** (`nativeProfile`): the app reports the decoders of the box (`DeviceCapabilities.java`) and,
+  at each playback, what the TV or amplifier accepts untouched over HDMI (`passthrough`, Media3 `AudioCapabilities`:
+  AC-3, E-AC-3 / Atmos, TrueHD, DTS, DTS-HD, channel count). Those codecs are direct-played and ExoPlayer sends them
+  as they are; others are converted to AC-3 / E-AC-3 up to the accepted channel count (8 at most), else AAC. When
+  only plain DTS is accepted, a `VideoAudio` condition keeps DTS-HD / DTS:X tracks for conversion. The « no sound »
+  rescue (`native-aac`) still falls back to AAC stereo.
 - **Quality**: « Auto » asks for no limit (the original picture at home; the server's outside limit away); fixed
   choices send `MaxStreamingBitrate` (10, 4, 1.5 Mbit/s). The owner's « Qualité maximale de lecture »
   (`features.js` option `playMaxQuality`) adds a `Width` condition to every video codec profile, so the server

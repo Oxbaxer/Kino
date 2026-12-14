@@ -136,3 +136,48 @@ test('normalizeVttUrl resets non-zero Jellyfin startPositionTicks to 0 so resume
     '/Videos/abc/def/Subtitles/3/0/Stream.vtt',
   );
 });
+
+// What the TV (or an amplifier) accepts untouched over HDMI, reported by the app as `passthrough`
+// (DeviceCapabilities.java). ExoPlayer sends these formats as they are, even without a decoder in the box.
+const noDecoder = { tv: true, hevc: true, vp9: true, av1: true, ac3: false, eac3: false, hdr: true, maxAudioChannels: 2 };
+
+test('nativeProfile sends Dolby Digital / Digital+ (Atmos) untouched when the TV accepts them over HDMI, even with no decoder in the box', () => {
+  const caps = { ...noDecoder, passthrough: { ac3: true, eac3: true, eac3joc: true, truehd: false, dts: false, dtshd: false, channels: 6 } };
+  const p = PB.nativeProfile(120_000_000, 0, { caps });
+  const audio = p.DirectPlayProfiles[0].AudioCodec.split(',');
+  assert.ok(audio.includes('ac3') && audio.includes('eac3'));
+  assert.ok(!audio.includes('truehd') && !audio.includes('dts'), 'what the TV refuses is still converted');
+  // A TrueHD or DTS track the TV refuses becomes Dolby Digital(+) 5.1, not AAC stereo.
+  assert.deepEqual(p.TranscodingProfiles[0].AudioCodec.split(','), ['aac', 'ac3', 'eac3']);
+  assert.equal(p.TranscodingProfiles[0].MaxAudioChannels, '6');
+});
+
+test('nativeProfile sends lossless TrueHD and DTS-HD untouched to an amplifier that accepts them, up to 7.1', () => {
+  const caps = { ...noDecoder, passthrough: { ac3: true, eac3: true, eac3joc: true, truehd: true, dts: true, dtshd: true, channels: 8 } };
+  const p = PB.nativeProfile(120_000_000, 0, { caps });
+  const audio = p.DirectPlayProfiles[0].AudioCodec.split(',');
+  assert.ok(audio.includes('truehd') && audio.includes('dts'));
+  assert.equal(p.TranscodingProfiles[0].MaxAudioChannels, '8');
+  assert.ok(!p.CodecProfiles.some((c) => c.Codec === 'dts'), 'DTS-HD accepted: no limit on DTS tracks');
+});
+
+test('nativeProfile keeps DTS-HD (lossless) for conversion when the TV only accepts plain DTS', () => {
+  const caps = { ...noDecoder, passthrough: { ac3: true, eac3: false, eac3joc: false, truehd: false, dts: true, dtshd: false, channels: 6 } };
+  const p = PB.nativeProfile(120_000_000, 0, { caps });
+  assert.ok(p.DirectPlayProfiles[0].AudioCodec.split(',').includes('dts'));
+  const dts = p.CodecProfiles.find((c) => c.Type === 'VideoAudio' && c.Codec === 'dts');
+  assert.ok(dts, 'a condition on DTS tracks');
+  // Only the plain DTS variants (any DTS-HD or DTS:X profile is converted, the box would send no sound).
+  assert.deepEqual(dts.Conditions, [{ Condition: 'EqualsAny', Property: 'AudioProfile', Value: 'DTS|DTS-ES|DTS 96/24', IsRequired: false }]);
+});
+
+test('nativeProfile: an older app without `passthrough`, and the « no sound » rescue, behave as before', () => {
+  const before = PB.nativeProfile(120_000_000, 0, { caps: noDecoder });
+  assert.deepEqual(before.DirectPlayProfiles[0].AudioCodec.split(',').filter((c) => /ac3|eac3|truehd|dts/.test(c)), []);
+  assert.equal(before.TranscodingProfiles[0].MaxAudioChannels, '2');
+  const caps = { ...noDecoder, passthrough: { ac3: true, eac3: true, eac3joc: true, truehd: true, dts: true, dtshd: true, channels: 8 } };
+  const rescued = PB.nativeProfile(120_000_000, 0, { caps, forceAac: true });
+  assert.deepEqual(rescued.DirectPlayProfiles[0].AudioCodec.split(',').filter((c) => /ac3|eac3|truehd|dts/.test(c)), []);
+  assert.equal(rescued.TranscodingProfiles[0].AudioCodec, 'aac');
+  assert.equal(rescued.TranscodingProfiles[0].MaxAudioChannels, '2');
+});

@@ -218,6 +218,17 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-14 · Claude · Roadmap brought up to date (committed)
+- What: `docs/ROADMAP.md` rewritten: « Next » (tests in GitHub Actions, Blu-ray playback ISO/BDMV/DV/lossless
+  audio to check, editions of one film, invitations, English), « Later » (webOS/Tizen/Apple, offline downloads in
+  the Android app), « Done » grouped by area. It had not changed since the Docker setup and ticked 4 items.
+- Why: the owner pointed at the roadmap; « Oui, mets-la à jour ».
+- Verified: each item checked against the code (release.yml runs no tests; `index.html` French only; parental
+  controls and « Invité » preset in `admin/users-policy.js`; no invitation link). Not verified: ISO/BDMV and
+  editions behaviour, listed as « to check ».
+- State: committed and pushed (no release: version.json unchanged). Note: `docs/DECISIONS.md` still describes a Kino-Server fork; the stack runs upstream Jellyfin.
+- Next: the owner picks the next item.
+
 ### 2026-12-14 · Claude · Series already complete: no re-download offered (v2026.12.14.2, released)
 - What: PULSE (1 season, 10/10 on disk, ended) asked again offered to download the whole season: `admin/requests.js
   initSkipped` only skipped complete seasons when there were 2+ seasons and one was missing. Now

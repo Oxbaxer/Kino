@@ -1,43 +1,64 @@
 # Roadmap
 
-Phases are ordered by priority. Each phase must leave Kino usable.
+Phases are ordered by priority. Each phase must leave Kino usable. The golden rule stays: Kino must remain usable
+and intuitive for the greatest number.
 
-## Phase 0: Foundations
+Last reviewed: 2026-12-14 (v2026.12.14.2). What exists today in detail: [FONCTIONNALITES.md](FONCTIONNALITES.md)
+and [TECHNICAL.md](TECHNICAL.md).
 
-- [x] Main repository and license
-- [x] Kino-Server repository (fork of jellyfin/jellyfin)
-- [x] One-command Docker setup running the server (upstream Jellyfin for now, see `docker/`)
-- [ ] Kino Docker image (server + Kino web client), installable on a NAS with one command
-- [ ] Continuous integration (build and tests on every change)
+## Next
 
-## Phase 1: Kino Web, first usable version
+Not done yet, most useful first.
 
-- [x] Clickable UI prototype (baseline, see `prototype/`)
-- [ ] Visual identity and design system (themes still to be made more distinctive)
-- [ ] Sign-in and profile selection
-- [ ] Home screen, library browsing
-- [ ] Film page
-- [ ] Web player
-- [ ] French and English, translatable from day one
-
-## Phase 2: Cinephile interface
-
-- [ ] People pages: directors, actors, crew, filmographies (owned and missing films)
-- [ ] Sagas and collections
-- [ ] Advanced search and filters (decade, country, director, format…)
-
-## Phase 3: Sharing
-
-- [ ] Profiles and parental controls
-- [ ] Simple invitations for family and friends
-- [ ] Easy and secure remote access (HTTPS)
-
-## Phase 4: Android / Google TV
-
-- [ ] Dedicated Kino app for phones and TV
+- [ ] **Tests on every change**: run `node --test prototype/tests/ services/` in GitHub Actions on every push and
+      pull request (today the tests run only on the owner's PC; `release.yml` only tags and publishes).
+- [ ] **Blu-ray collection playback** (to check first, then fill the gaps): ISO / BDMV folders, Dolby Vision
+      profiles, lossless audio (TrueHD / DTS-HD MA / Atmos) sent untouched to an amplifier from the TV app.
+- [ ] **Editions and versions of the same film** (4K / 1080p, Director's Cut, extended): one title in the library,
+      a clear choice of version before playing. Kino shows the edition of a file today; grouping and choosing are
+      to check.
+- [ ] **Simple invitations**: a link or code to send to family and friends, instead of creating each account by
+      hand.
+- [ ] **English**, translatable: the interface is French only today.
 
 ## Later
 
-- Editions and versions of the same film (4K / 1080p, Director's Cut, extended…)
-- ISO / BDMV playback, Dolby Vision, lossless audio passthrough
-- LG webOS and Samsung Tizen TVs, Apple platforms
+- LG webOS and Samsung Tizen TVs, Apple platforms (iPhone, iPad, Apple TV).
+- Offline downloads on the Android app (the web client already has them).
+
+## Done
+
+### Foundations
+
+- [x] Main repository and license; Kino-Server repository. The stack runs the upstream Jellyfin server, pinned by
+      Kino (see [DECISIONS.md](DECISIONS.md)); every Jellyfin app keeps working.
+- [x] One-command Docker setup: server, Kino web client served by nginx, NVIDIA transcoding, small Node services
+      (`docker/`, `services/`).
+- [x] Releases: every version bump is tagged and published by GitHub Actions, with the Android APK.
+- [x] One-click updates of Kino, of all programs, or of one program at a time with rollback (Administration ›
+      Mise à jour, Programmes); a newer version is checked every 12 h.
+- [x] Guided first setup, keys set from Kino, server health, backups, cleanup of abandoned conversions.
+
+### Kino Web
+
+- [x] Sign-in, profiles and avatars; home screen, library (shelf and grid, quick filters, sorting), film and series
+      pages, web player (quality, tracks, subtitles style and position, chapters, shortcuts).
+- [x] Four cinema themes, light mode for modest devices, installable app, remote-control navigation, screensaver.
+
+### Cinephile interface
+
+- [x] Director and actor pages with filmographies (owned and missing films), sagas, map of links between films.
+- [x] Filters by decade, country, genre and format; search; ratings (IMDb, Rotten Tomatoes…); journal; « Ce soir ».
+
+### Sharing
+
+- [x] Profiles with presets (Invité…), parental controls, maximum playback quality set by the owner.
+- [x] Easy and secure remote access (HTTPS with Caddy and DuckDNS).
+- [x] Watch together; Cast (Google Cast) and Cast+ (to the Kino TV app).
+- [x] Wishes and download requests with approval, automatic downloads through a VPN, categories, download sources
+      and downloads managed from Kino.
+
+### Android / Google TV
+
+- [x] One app for phones, tablets and Android TV / Google TV, with a native ExoPlayer player in Kino's style,
+      Cast+ receiver and one-click self-update.

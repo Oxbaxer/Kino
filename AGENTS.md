@@ -68,7 +68,8 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (270 tests as of 2026-12-14). New behaviour
+- Tests: `node --test prototype/tests/ services/` must pass (270 tests as of 2026-12-14); GitHub runs
+  them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
   Say plainly what could not be checked (pages that need a signed-in server, for instance).
@@ -144,6 +145,7 @@ As of **2026-12-09**:
 | Updater | `services/updater/` | One-click update through a short-lived `docker:cli` container; versions, programs update; one program at a time and rollback (`programs.mjs`, page `prototype/admin/programs.js`); newer versions and their numbers (`registry.mjs`) |
 | Docker | `docker/` | `compose*.yaml`, `kino-web.conf` (nginx routes), `Caddyfile`, `.env.example` |
 | Release | `.github/workflows/release.yml` | Tags and publishes each `version.json` bump |
+| Tests | `.github/workflows/tests.yml` | Runs all the tests on every push and pull request (Node 24) |
 
 Ports and routes, data locations and the security model: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
@@ -217,6 +219,16 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Tests on every change in GitHub Actions (uncommitted)
+- What: new `.github/workflows/tests.yml`: on every push to `main`, every pull request and by hand, Node 24 on
+  Ubuntu runs `node --test prototype/tests/ services/` (no dependency, read-only token, 10 min limit, an older run
+  of the same branch cancelled). ROADMAP, TECHNICAL and §3/§6 updated.
+- Why: first item of the roadmap; the owner chose « Les tests GitHub ».
+- Verified: 270/270 locally, also with `TZ=UTC LANG=C` and `TZ=America/Los_Angeles` (as on GitHub's machines).
+  Not verified: the run on GitHub itself (only after a push).
+- State: uncommitted.
+- Next: commit and push when the owner asks, then check the first run is green.
 
 ### 2026-12-14 · Claude · Roadmap brought up to date (committed)
 - What: `docs/ROADMAP.md` rewritten: « Next » (tests in GitHub Actions, Blu-ray playback ISO/BDMV/DV/lossless

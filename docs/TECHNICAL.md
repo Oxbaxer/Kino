@@ -255,7 +255,7 @@ docker compose up -d          # http://localhost:8080
 - The interface and the services' code are bind-mounted: edit a file under `prototype/` and reload the page; edit a
   service and `docker restart <container>`.
 - **Tests**: `node --test prototype/tests/ services/` (Node 24, no dependencies). Every pure module has its tests;
-  new behaviour comes with a test.
+  new behaviour comes with a test. GitHub runs them on every push and pull request (`.github/workflows/tests.yml`).
 - **Checks before a change**: no key in Git (`.env` is ignored), French interface text in « tu », English code and
   docs, files kept small and focused, errors handled and shown to the user in plain French.
 - **Golden rule**: Kino must stay usable and intuitive for the greatest number. A feature that makes life harder for

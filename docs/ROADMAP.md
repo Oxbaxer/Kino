@@ -10,8 +10,6 @@ and [TECHNICAL.md](TECHNICAL.md).
 
 Not done yet, most useful first.
 
-- [ ] **Tests on every change**: run `node --test prototype/tests/ services/` in GitHub Actions on every push and
-      pull request (today the tests run only on the owner's PC; `release.yml` only tags and publishes).
 - [ ] **Blu-ray collection playback** (to check first, then fill the gaps): ISO / BDMV folders, Dolby Vision
       profiles, lossless audio (TrueHD / DTS-HD MA / Atmos) sent untouched to an amplifier from the TV app.
 - [ ] **Editions and versions of the same film** (4K / 1080p, Director's Cut, extended): one title in the library,
@@ -35,6 +33,8 @@ Not done yet, most useful first.
 - [x] One-command Docker setup: server, Kino web client served by nginx, NVIDIA transcoding, small Node services
       (`docker/`, `services/`).
 - [x] Releases: every version bump is tagged and published by GitHub Actions, with the Android APK.
+- [x] Tests on every change: GitHub Actions runs `node --test prototype/tests/ services/` on every push and pull
+      request (`.github/workflows/tests.yml`).
 - [x] One-click updates of Kino, of all programs, or of one program at a time with rollback (Administration ›
       Mise à jour, Programmes); a newer version is checked every 12 h.
 - [x] Guided first setup, keys set from Kino, server health, backups, cleanup of abandoned conversions.

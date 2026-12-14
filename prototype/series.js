@@ -2,7 +2,7 @@
 // The pure part (episodes, order, what to watch next) works without a page, for the tests.
 // Libraries are not always tidy: season folders with their own names (« Livre I »), bonus videos
 // without numbers, file names as titles. Kino sorts them anyway: see toEpisode and normalize.
-// API: window.KinoSeries = { load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
+// API: window.KinoSeries = { askMoreHref, load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
 (function (root) {
   'use strict';
 
@@ -305,5 +305,15 @@
     return { seasons: seasonsOf(episodes, seasonRes?.Items || []), episodes };
   }
 
-  root.KinoSeries = { load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
+  /**
+   * The request page of a series of the library (pages-requests.js « Demander d'autres épisodes »),
+   * or '' without a plain TMDb id. Pure, tested.
+   * @param {{tmdbId?: string|number}} series
+   */
+  function askMoreHref(series) {
+    const id = String(series?.tmdbId ?? '');
+    return /^\d+$/.test(id) ? `#/decouvrir/tv/${id}` : '';
+  }
+
+  root.KinoSeries = { askMoreHref, load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

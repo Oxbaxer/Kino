@@ -259,6 +259,14 @@ test('random play never comes back to an episode watched in this session', () =>
   assert.equal(randomPrev(randomStart(['a'])), null);
 });
 
+test('a series of the library links to its request page, to ask for more episodes', () => {
+  const { askMoreHref } = globalThis.KinoSeries;
+  assert.equal(askMoreHref({ tmdbId: '247784' }), '#/decouvrir/tv/247784');
+  assert.equal(askMoreHref({ tmdbId: 'x/../1' }), '', 'only a plain TMDb number makes a link');
+  assert.equal(askMoreHref({ tmdbId: '' }), '');
+  assert.equal(askMoreHref({}), '');
+});
+
 test('random play with a single episode has no next', () => {
   assert.equal(randomNext(randomStart(['a'])), null);
   assert.equal(randomStart([]), null);

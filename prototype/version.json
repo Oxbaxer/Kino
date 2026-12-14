@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.12",
+  "version": "2026.12.14",
   "history": [
+    {
+      "version": "2026.12.14",
+      "items": [
+        "Séries : sur la fiche d'une série de ta bibliothèque, un lien « Demander d'autres épisodes » à côté des épisodes permet de demander une nouvelle saison ou des épisodes manquants (quand les demandes sont activées)."
+      ]
+    },
     {
       "version": "2026.12.12",
       "items": [

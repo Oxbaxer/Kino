@@ -429,6 +429,12 @@
     syncWatchlist(id, pending);
   }
 
+  /** A series of the library: a new season, or episodes missing or deleted, can be asked for. */
+  function askMoreLinkHTML(f) {
+    const href = UI.featureOn('requests') ? window.KinoSeries.askMoreHref(f) : '';
+    return href ? `<a class="small" href="${esc(href)}">Demander d’autres épisodes</a>` : '';
+  }
+
   function renderFilm(id) {
     const f = S.filmById[id];
     if (!f || !S.allowed(f)) { window.KinoPages.renderNotFound(); return; }
@@ -443,7 +449,7 @@
       ${articleHTML(f, d, serie)}
       ${castHTML(f)}
       ${serverSeries ? `<section class="section" aria-labelledby="eps-title">
-        <div class="section-head"><h2 id="eps-title">Épisodes</h2></div>
+        <div class="section-head"><h2 id="eps-title">Épisodes</h2>${askMoreLinkHTML(f)}</div>
         <div id="seasons"><p class="muted">Chargement des épisodes…</p></div>
       </section>` : ''}
       ${serie && !serverSeries && f.owned && f.episodes ? `<section class="section" aria-labelledby="eps-title">

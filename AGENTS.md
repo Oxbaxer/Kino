@@ -116,8 +116,8 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Next version: **v2026.12.12** (off-screen shelves not drawn; uncommitted, live on reload).
-- Latest released version: **v2026.12.09.15** (committed and pushed on `main`).
+- Latest version: **v2026.12.12** (off-screen shelves not drawn; `6cd1c1c`, pushed and released).
+  Before it, **v2026.12.09.15**:
   Includes mobile layout fixes, custom Kino cinema overlay on ExoPlayer (`KinoPlayerChrome`), unified top-right Profile button + 12 centered cinema avatars + interactive metadata-stripped cropper, unified Cast menu (**Cast+** vers Kino TV & **Cast classique** Google Cast), episode eyebrow fix, 3D carousel smoothness/momentum optimization, redesigned Administration › Téléchargements, multi-season series picker with 429 rate-limit protection, intelligent multi-season/Intégrale packs, ongoing-season Auto default + « Choisir épisode par épisode » mode, web + Android/TV subtitle positioning/sync fixes, chapter navigation, live subtitle position, zero-lag CSS fullscreen exit, player shortcuts, library quick filters/sorting, and updated GitHub docs (`README.md`, `docs/FONCTIONNALITES.md`, `android-tv/README.md`).
 - The owner's server runs Docker 29, Compose v5, project `kino` with four compose files (base, NVIDIA,
   downloads, remote access). An NVIDIA GPU transcodes (HEVC, HDR tone mapping). VPN: NordVPN
@@ -125,8 +125,8 @@ As of **2026-12-09**:
 - `kino-requests` is running with the `2026.12.09.13` code (restarted cleanly); `kino-web`, `kino-backup`, `kino-ratings`, `kino-cleanup`, `kino-updater` and
   `kino-keys` are running with the `2026.12.08` services code; `prototype/` (`v2026.12.09.15`) and `prototype/tv/`
   (`kino-tv.apk`, `kino-android.apk`, `version.json` at `v2026.12.09.15`, code `6120915`) are live on `/tv/`.
-- Requests on the server: most films available; **9-1-1** and **Bluey Book Reads** are « incomplète »
-  and need « Redemander » by the owner.
+- Requests on the server (checked 2026-12-14): 22 available, 11 refused, nothing pending or downloading.
+  **9-1-1** and **Bluey Book Reads** were refused on 2026-12-07 (no longer « incomplète »).
 
 ## 6. Map of the code
 
@@ -183,8 +183,8 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 
 Not verified yet (need the owner's signed-in server or a click):
 - The new request buttons (« Redemander », « Demander d'autres épisodes ») and Administration at 4:3
-  (`1024×768`, `800×600`) were visually verified on a simulated server (2026-12-08); real clicks on
-  **9-1-1** / **Bluey Book Reads** still need the owner.
+  (`1024×768`, `800×600`) were visually verified on a simulated server (2026-12-08). « Demander d'autres
+  épisodes » verified for real on PULSE (2026-12-14); « Redemander » on an incomplete title not yet.
 - « Retirer » after the fix has not been clicked on a real download yet.
 - A real one-click update end to end, and « Mettre à jour les programmes ».
 
@@ -204,6 +204,39 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-14 · Claude · « Demander d'autres épisodes » reachable from the series page (v2026.12.14, uncommitted)
+- What: the form existed on `#/decouvrir/tv/<tmdbId>` (`pages-requests.js actionHTML`) but no link led
+  there for a series already in the library (search, Souhaits and news open `#/film/<id>`). Added pure
+  `KinoSeries.askMoreHref(series)` (only a plain numeric TMDb id makes a link) and a small text link
+  « Demander d'autres épisodes » in the « Épisodes » heading of a server series (`pages-film.js
+  askMoreLinkHTML`, only when the `requests` switch is on). Test in `prototype/tests/series.test.mjs`;
+  `version.json` bumped to `2026.12.14`.
+- Why: found while preparing the owner's real check of « Demander d'autres épisodes »; the owner said
+  « Oui, ajoute-le ».
+- Verified: 245/245 tests; in a separate tab (static prototype, server mode and TMDb id simulated) the
+  link shows beside « Épisodes » in the same style as « Filmographie », pointing to
+  `#/decouvrir/tv/247784`. Not verified: the request page itself on the signed-in server (owner's check).
+- State: uncommitted; live on the owner's server after a page reload.
+- Owner check (2026-12-14 10:40 UTC): the owner asked PULSE again through the new link. In
+  `kino-requests`, the *same* request (created 2026-12-08) is back to `pending`, `availableAt` cleared,
+  the owner added as a second requester, not approved, nothing downloading: « Demander d'autres
+  épisodes » works end to end. (A separate new Bluey request was created and refused by the owner at
+  10:38–10:39.)
+- Next: the owner chooses « Valider » (Sonarr looks only for what is missing) or « Refuser » for PULSE.
+
+### 2026-12-14 · Claude · Pending real-world checks: server state (read-only)
+- What: all 15 containers Up; `kino-requests` holds 22 available and 11 refused requests, nothing pending,
+  incomplete or downloading. 9-1-1 and Bluey Book Reads were refused on 2026-12-07, so the « Redemander »
+  check on them is moot. `kino-web` serves `version.json` 2026.12.12; `update-api/health` up.
+- Why: the owner chose to do the open verifications (§8).
+- Verified: read-only file and HTTP checks. « Retirer » needs a real download in progress; the one-click
+  update needs a newer release than the installed one; both are left to the owner's clicks.
+- State: AGENTS.md only, uncommitted.
+- Next: the owner runs the checks (Redemander on an available series, Retirer, update, phone/TV features).
+- Later: preparing check 1 found that « Demander d'autres épisodes » is unreachable from the interface
+  for a series already in the library (see §8). Available series to test with: PULSE (TMDb 247784),
+  À l'est d'Éden (258165).
+
 ### 2026-12-12 · Claude · Smoother home page on PC (v2026.12.12, uncommitted)
 - What: measured the prototype in a separate headless Chrome on the owner's GPU (1920×1080 and
   2560×1440, demo data, Palais theme). Page scrolling was already ~60 fps; each step of a carousel froze
@@ -222,7 +255,9 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   (headless runs at 60 Hz), phones and TV.
 - State: uncommitted; `prototype/` changes are live on the owner's server after a page reload.
 - Owner check: after a reload on the PC, the owner said « C'est plus fluide » (2026-12-12).
-- Next: commit and push when the owner asks; other pages (film page, Bibliothèque in grid view) were not
+- Later: committed `6cd1c1c`, pushed; release run `49039054874` green (tag + android-apk), release
+  `v2026.12.12` published.
+- Next: other pages (film page, Bibliothèque in grid view) were not
   measured yet.
 
 ### 2026-12-12 · Claude · Remote access not answering (investigation, read-only)

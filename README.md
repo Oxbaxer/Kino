@@ -969,7 +969,6 @@ n'est ajoutée si elle complique la vie d'un utilisateur non technicien.
 
 **Pour les curieux et les développeurs** (en anglais) :
 [guide technique complet](docs/TECHNICAL.md) · [guide technique Docker](docker/README.md) · [feuille de route](docs/ROADMAP.md) ·
-[choix techniques](docs/DECISIONS.md) · [prototype d'interface](prototype/README.md) ·
-[serveur Kino-Server](https://github.com/Oxbaxer/Kino-Server)
+[choix techniques](docs/DECISIONS.md) · [prototype d'interface](prototype/README.md)
 
 **Licence :** [GNU GPL v2](LICENSE), comme Jellyfin. Kino n'est pas affilié au projet Jellyfin.

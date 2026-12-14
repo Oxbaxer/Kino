@@ -25,8 +25,8 @@ Not done yet, most useful first.
 
 ### Foundations
 
-- [x] Main repository and license; Kino-Server repository. The stack runs the upstream Jellyfin server, pinned by
-      Kino (see [DECISIONS.md](DECISIONS.md)); every Jellyfin app keeps working.
+- [x] Main repository and license. The stack runs the upstream Jellyfin server, pinned by Kino, with Kino's
+      features beside it (see [DECISIONS.md](DECISIONS.md) 006); every Jellyfin app keeps working.
 - [x] One-command Docker setup: server, Kino web client served by nginx, NVIDIA transcoding, small Node services
       (`docker/`, `services/`).
 - [x] Releases: every version bump is tagged and published by GitHub Actions, with the Android APK.

@@ -2,8 +2,8 @@
 
 Works on Windows (Docker Desktop), Linux and NAS systems that support Docker (Synology Container Manager, etc.).
 
-For now this runs the upstream Jellyfin server, pinned to a release. Kino-Server images will replace it
-once the fork carries its own changes.
+This runs the upstream Jellyfin server, pinned to a release and never modified; Kino's own features are the
+small services next to it ([DECISIONS.md](../docs/DECISIONS.md) 006).
 
 ## Install
 

@@ -154,7 +154,8 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 ## 7. Decisions and the logic behind them
 
 - **Upstream Jellyfin server, new client.** Every Jellyfin app keeps working; Kino's value is the interface
-  and the owner-friendly tooling (docs/DECISIONS.md).
+  and the owner-friendly tooling (docs/DECISIONS.md 006: the official image, pinned and never modified; the
+  `Oxbaxer/Kino-Server` fork is kept but unused).
 - **No framework, no build, no npm dependencies.** Anyone can read and run it; a `git pull` and a reload
   update the client. Services use only Node's standard library.
 - **Settings for everyone without a new database**: owner switches live in the server's branding CSS;
@@ -223,6 +224,17 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-14 · Claude · Architecture decisions brought up to date (docs only)
+- What: `docs/DECISIONS.md` said the server was the Kino-Server fork; the stack runs the official Jellyfin image. 001
+  marked replaced (server part), new 006 (upstream Jellyfin, Kino's features as services beside it), 007 (no
+  framework, build or dependency), 008 (settings without a new database); 002 (Windows PC is the reference machine) and
+  004 (interface French only so far) updated. Same claim fixed in TECHNICAL §1, ROADMAP, docker/README, both READMEs.
+- Why: open cleanup from the roadmap update; the owner: « Oui, vas-y ».
+- Verified: `Oxbaxer/Kino-Server` exists (fork, last push 2026-12-03); `compose.yaml` runs `jellyfin/jellyfin`; dates
+  from `git log`. No code changed.
+- State: committed and pushed (no release: version.json unchanged).
+- Next: nothing.
 
 ### 2026-12-14 · Claude · Invitations: a link to create one's own account (v2026.12.14.5, released)
 - What: `services/keys/invites.mjs` (code of 192 random bits, 7 days, one use, at most 20 open, `cleanPolicy` whitelist:
@@ -320,7 +332,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: each item checked against the code (release.yml runs no tests; `index.html` French only; parental
   controls and « Invité » preset in `admin/users-policy.js`; no invitation link). Not verified: ISO/BDMV and
   editions behaviour, listed as « to check ».
-- State: committed and pushed (no release: version.json unchanged). Note: `docs/DECISIONS.md` still describes a Kino-Server fork; the stack runs upstream Jellyfin.
+- State: committed and pushed (no release: version.json unchanged).
 - Next: the owner picks the next item.
 
 ### 2026-12-14 · Claude · Series already complete: no re-download offered (v2026.12.14.2, released)

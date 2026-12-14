@@ -23,8 +23,8 @@ for everyone else; [FONCTIONNALITES.md](FONCTIONNALITES.md) lists what Kino does
 Kino is a home cinema built on [Jellyfin](https://jellyfin.org). It is three things:
 
 1. **The server**: the upstream Jellyfin image, pinned to a release (`KINO_SERVER_VERSION`). It owns the library,
-   the users, playback, transcoding (FFmpeg), backups and the API. Kino-Server, a fork kept close to upstream, will
-   replace it once it carries its own changes ([DECISIONS.md](DECISIONS.md) 001). Every Jellyfin app keeps working.
+   the users, playback, transcoding (FFmpeg), backups and the API. Kino never modifies it: its own features run
+   beside it ([DECISIONS.md](DECISIONS.md) 006). Every Jellyfin app keeps working.
 2. **The web client** (`prototype/`): a new interface written from scratch in plain HTML, CSS and JavaScript, with
    no framework and no build step, served by nginx straight from the repository.
 3. **Small Kino services** (`services/`): zero-dependency Node.js 24 programs for what the server does not do

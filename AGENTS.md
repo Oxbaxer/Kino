@@ -118,7 +118,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.5** (invitations; uncommitted). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -224,7 +224,7 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
-### 2026-12-14 · Claude · Invitations: a link to create one's own account (v2026.12.14.5, uncommitted)
+### 2026-12-14 · Claude · Invitations: a link to create one's own account (v2026.12.14.5, released)
 - What: `services/keys/invites.mjs` (code of 192 random bits, 7 days, one use, at most 20 open, `cleanPolicy` whitelist:
   never administrator, deletion or sign-in provider; allowed hours kept) and `accounts.mjs` (creates the account with the
   server key, applies the limits; if that fails the account is deleted, else disabled). Routes in `server.mjs`: admin
@@ -244,8 +244,9 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   health 200, `/invites` 401, unknown code 404, server key present and accepted (read-only). Not verified: a real
   invitation on the owner's server. Note: on Docker Desktop every outside visitor has the same address, so they share
   the 10 tries a minute.
-- State: uncommitted; `kino-keys` restarted; page live after a reload.
-- Next: the owner creates a link for a relative; commit.
+- State: committed `cfa32b3`, pushed; tests run `49323717511` and release run `49323717453` green, release
+  `v2026.12.14.5` published. `kino-keys` restarted; page live after a reload.
+- Next: the owner creates a link for a relative.
 
 ### 2026-12-14 · Claude · Versions of one film: choice on the film page (v2026.12.14.4, released)
 - What: new `prototype/versions.js` (`KinoVersions`): `toVersions` turns the item's `MediaSources` into

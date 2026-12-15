@@ -244,7 +244,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 321/321 tests; on the static prototype in a separate tab with a stubbed 6-season series: boxes shown,
   ticking 4 and 5 sends [4, 5], « Toute la série » unticks them and sends 'all'. Not verified: the admin buttons on
   screen (need a signed-in admin with a pending series).
-- State: committed together with v2026.12.14.9 and pushed; live after a page reload, no restart needed.
+- State: committed `c173d5d` (with v2026.12.14.9), pushed; tests run `49624013160` and release run `49624013248` green, release `v2026.12.14.10` published. Live after a page reload.
 - Owner check: « Ça marche ».
 - Next: nothing.
 

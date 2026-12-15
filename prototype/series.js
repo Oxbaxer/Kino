@@ -2,7 +2,7 @@
 // The pure part (episodes, order, what to watch next) works without a page, for the tests.
 // Libraries are not always tidy: season folders with their own names (« Livre I »), bonus videos
 // without numbers, file names as titles. Kino sorts them anyway: see toEpisode and normalize.
-// API: window.KinoSeries = { askMoreHref, hasAllEpisodes, load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
+// API: window.KinoSeries = { askMoreHref, seasonsAsked, hasAllEpisodes, load(series), toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync }.
 (function (root) {
   'use strict';
 
@@ -333,5 +333,16 @@
     return /^\d+$/.test(id) ? `#/decouvrir/tv/${id}` : '';
   }
 
-  root.KinoSeries = { askMoreHref, hasAllEpisodes, load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
+  /**
+   * The seasons a request asks for (pages-requests.js): the seasons ticked, whatever the radio says (ticking one
+   * means « these »); none ticked: the whole series, or nothing (null) when « Certaines saisons » is chosen.
+   * @param {'all'|'some'} scope @param {number[]} picked @returns {'all'|number[]|null}
+   */
+  function seasonsAsked(scope, picked) {
+    const list = [...new Set(picked)].sort((a, b) => a - b);
+    if (list.length) return list;
+    return scope === 'all' ? 'all' : null;
+  }
+
+  root.KinoSeries = { askMoreHref, seasonsAsked, hasAllEpisodes, load, toEpisode, normalize, cleanName, seasonsOf, upNext, nextAfter, prevBefore, randomStart, randomNext, randomPrev, shuffled, label, toPlayable, resumeAtOf, resumeBySeries, withSeen, saveSeen, nextUpBySeries, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

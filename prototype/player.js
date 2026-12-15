@@ -111,7 +111,7 @@
           tracks: q('.player-panel:not(.player-panel--quality)'), quality: q('.player-panel--quality:not(.player-panel--cast):not(.player-panel--chapters)'),
           chapters: q('.player-panel--chapters'), cast: q('.player-panel--cast'),
         },
-        cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'), pip: q('[data-player="pip"]'),
+        cast: q('[data-player="cast"]'), castDevice: q('[data-el="cast-device"]'), airplay: q('[data-player="airplay"]'), pip: q('[data-player="pip"]'), shrink: q('[data-player="shrink"]'), miniToggle: q('[data-player="mini-toggle"]'),
         bottom: q('.player-bottom'), dock: q('.player-dock'), stage: q('.player-stage'), mark: q('.player-mark'),
         preview: q('.player-preview'), previewTime: q('.player-preview-time'), endcard: q('.player-endcard'),
         rippleBack: q('.player-ripple--back'), rippleFwd: q('.player-ripple--fwd'),
@@ -130,6 +130,7 @@
 
   function setState(next) {
     p.root.dataset.state = next;
+    p.els?.miniToggle?.setAttribute('aria-label', next === 'playing' ? t('Pause') : t('Lecture'));
     const label = next === 'playing' || next === 'buffering' ? t('Pause') : t('Lecture');
     p.els.toggles.forEach((b) => b.setAttribute('aria-label', label));
     if (next !== 'opening' && next !== 'buffering') setLoaderLabel(LABELS.loading);
@@ -775,6 +776,7 @@
 
   function showDialog(type, message = '') {
     if (!p || p.dialog) return;
+    if (p.shrunk) expand(); // a message cannot show in the corner window: the player comes back full size
     stopReports();
     p.video.pause();
     closePanel();
@@ -908,6 +910,7 @@
 
   function onEnded() {
     if (p.minimized) { endWhileMinimized(); return; }
+    if (p.shrunk) { endWhileShrunk(); return; }
     closePanel();
     setState('ended');
     report();
@@ -1038,7 +1041,7 @@
 
   /** The TV is connected: the film goes on there, from where it is. */
   function castStart() {
-    if (!p || !castAllowed() || p.video.isRemote || p.group || p.local || p.dialog || state() === 'ended') return;
+    if (!p || !castAllowed() || p.video.isRemote || p.group || p.local || p.dialog || p.shrunk || state() === 'ended') return;
     const remote = CAST.createRemoteVideo();
     if (!remote) return;
     p.els.castDevice.textContent = CAST.deviceName();
@@ -1162,6 +1165,56 @@
 
   function airplayButton() { CAST.pickAirPlay(p.localVideo); }
 
+  // ---------- Corner window (« Réduire ») ----------
+
+  /**
+   * « Réduire »: the film goes on in a corner of Kino and the page underneath is usable again (catalogue,
+   * search…). Keys and taps belong to the page; the corner window has its own buttons (player-view.js miniHTML).
+   */
+  function shrink() {
+    if (!p || p.shrunk || p.minimized || !V.canShrink({ remote: p.video.isRemote, group: p.group, dialog: p.dialog, ended: state() === 'ended' })) return;
+    closePanel();
+    cancel('hide');
+    p.shrunk = true;
+    p.root.toggleAttribute('data-mini', true);
+    p.root.setAttribute('aria-modal', 'false');
+    if (S.state.overlay?.close === p.overlayClose) S.state.overlay = null;
+    const app = document.getElementById('app');
+    if (app) app.inert = false;
+    document.documentElement.classList.remove('player-open');
+    if (document.fullscreenElement) document.exitFullscreen().catch(noop);
+    document.getElementById('main')?.focus({ preventScroll: true });
+    announceOnPage(t('Le film continue dans le coin de l’écran.'));
+  }
+
+  /** Back from the corner window to the full player. */
+  function expand() {
+    if (!p || !p.shrunk) return;
+    p.shrunk = false;
+    p.root.removeAttribute('data-mini');
+    p.root.setAttribute('aria-modal', 'true');
+    S.state.overlay = { type: 'player', opener: document.activeElement, close: p.overlayClose, ownsKeys: true };
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
+    document.documentElement.classList.add('player-open');
+    requestFullscreen();
+    showChrome({ focusMain: true });
+  }
+
+  /** The film ended in the corner: the next episode goes on there, else the window closes where the viewer is. */
+  function endWhileShrunk() {
+    setState('ended');
+    report();
+    if (p.next && !p.group) {
+      const other = p.next;
+      close({ external: true });
+      other.open();
+      shrink();
+    } else {
+      close({ external: true });
+    }
+  }
+
   // ---------- Small window (picture-in-picture) ----------
 
   /** « Réduire »: shown where the browser can put the film in a small window over other apps. */
@@ -1171,7 +1224,7 @@
     if (!kind) return;
     const paint = () => {
       const small = document.pictureInPictureElement === p.localVideo || p.localVideo.webkitPresentationMode === 'picture-in-picture';
-      p.els.pip.setAttribute('aria-label', small ? t('Revenir en grand') : t('Réduire en petite fenêtre'));
+      p.els.pip.setAttribute('aria-label', small ? t('Revenir dans Kino') : t('Mettre au-dessus des autres fenêtres'));
       p.els.pip.toggleAttribute('data-connected', small);
     };
     on(p.localVideo, 'enterpictureinpicture', paint);
@@ -1236,7 +1289,8 @@
   const INPUT_API = {
     on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch,
     close: () => close(), leave, openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo,
-    position, duration, restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton,
+    position, duration, restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton, shrink, expand,
+    closeHere: () => close({ external: true }),
   };
 
   function bindControls() {
@@ -1357,6 +1411,8 @@
   // ---------- Native Android / Android TV ExoPlayer bridge ----------
 
   let nativeState = null;
+  let nativeNextMini = false; // the episode after one that ended in the corner window opens there too
+  let lastNativeMini = false; // a retry or a track change of a film in the corner window keeps it there
 
   function canUseNativePlayer(film, group) {
     if (group || !window.KinoNative?.isNativePlayerAvailable?.()) return false;
@@ -1371,6 +1427,7 @@
     if (!nativeState) return;
     const st = nativeState;
     nativeState = null;
+    lastNativeMini = Boolean(st.mini);
     const posTicks = PB.secondsToTicks(posSeconds);
     const stopped = PB.reportStopped(st.info, posTicks).catch(noop);
     if (st.info.mode === 'transcode' && st.info.playSessionId) PB.stopTranscode(st.info.playSessionId).catch(noop);
@@ -1383,6 +1440,8 @@
   }
 
   async function launchNative(film, { restart = false, startAt = null, next = null, prev = null, profile = 'native', atOverride = null, audioOverride = undefined, subOverride = undefined, qualityOverride = undefined } = {}) {
+    // Another film chosen in the catalogue while one plays in the corner window: that one ends here first.
+    if (nativeState && atOverride == null) finishNativeSession(nativeState.lastPos || 0, nativeState.lastDur || 0, { stay: true });
     const opener = nativeState?.opener || document.activeElement;
     const at = atOverride != null ? atOverride : (startAt != null ? Math.max(0, startAt) : startSeconds(film, restart));
     const prefs = T.readPrefs();
@@ -1451,12 +1510,14 @@
         selectedQualityShort: qualityMenu.selectedShort,
         hasNext: Boolean(next),
         hasPrev: Boolean(prev),
+        mini: nativeNextMini || (atOverride != null && lastNativeMini),
         headers: session?.token && !local ? { Authorization: PB.authHeader(session.token) } : {},
         subtitles: info.subtitleTracks.filter((t) => t.isExternal && t.vttUrl).map((t) => ({
           index: t.index, label: V.subtitleName(t), lang: t.lang || '', url: t.vttUrl, selected: sub?.index === t.index,
         })),
       };
       window.KinoNative.play(JSON.stringify(payload));
+      nativeNextMini = false;
     } catch {
       nativeState = null;
       open(film, { restart, startAt, next, prev, forceWeb: true });
@@ -1468,6 +1529,9 @@
     const posSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
     const durSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000) || PB.ticksToSeconds(nativeState.info.durationTicks);
     const posTicks = PB.secondsToTicks(posSec);
+    nativeState.mini = Boolean(ev.mini); // the app's corner window (« Réduire »)
+    nativeState.lastPos = posSec;
+    nativeState.lastDur = durSec;
     if (ev.type === 'start') {
       nativeState.started = true;
       PB.reportStart(nativeState.info, posTicks).catch(noop);
@@ -1525,7 +1589,9 @@
       jump?.open?.();
     } else if (ev.type === 'ended') {
       const nextEp = nativeState.next;
-      finishNativeSession(durSec || posSec, durSec, { ended: true, stay: Boolean(nextEp?.open) });
+      const after = T.nativeAfter('ended', { mini: nativeState.mini, hasNext: Boolean(nextEp?.open) });
+      finishNativeSession(durSec || posSec, durSec, { ended: true, stay: after.stay });
+      nativeNextMini = after.nextMini;
       nextEp?.open?.();
     } else if (ev.type === 'open-cast') {
       const CP = window.KinoCastPlus;
@@ -1625,7 +1691,7 @@
     } else if (ev.type === 'subtitle-pos') {
       if (ev.position) window.KinoSubtitleStyle?.set({ position: ev.position });
     } else if (ev.type === 'closed') {
-      finishNativeSession(posSec, durSec);
+      finishNativeSession(posSec, durSec, { stay: T.nativeAfter('closed', { mini: nativeState.mini, hasNext: false }).stay });
     }
   };
 
@@ -1674,6 +1740,7 @@
     paintEpisodeButtons();
     bindCast();
     bindPictureInPicture();
+    p.els.shrink.hidden = Boolean(group);
     if (remote) {
       unbindVideo();
       p.video = remote;

@@ -27,7 +27,9 @@
     <string name="player_quality_title">Qualité vidéo</string>
     <string name="player_tracks">Pistes</string>
     <string name="player_pip">Réduire</string>
-    <string name="player_pip_description">Continuer le film dans une petite fenêtre</string>
+    <string name="player_pip_description">Réduire : continuer à parcourir Kino</string>
+    <string name="player_corner_expand">Revenir en grand</string>
+    <string name="player_corner_stop">Arrêter le film</string>
     <string name="player_pip_play">Lecture</string>
     <string name="player_pip_pause">Pause</string>
     <string name="player_audio_title">Piste audio</string>

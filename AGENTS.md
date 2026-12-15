@@ -69,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (317 tests as of 2026-12-14); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (321 tests as of 2026-12-15); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -196,7 +196,8 @@ Ports and routes, data locations and the security model: [docs/TECHNICAL.md](doc
 ## 8. Open items and known issues
 
 Not verified yet (need the owner's signed-in server or a click):
-- The small window (« Réduire ») in the Android app on a real phone (v2026.12.14.8).
+- The corner window (« Réduire ») in the Android app on a real phone: rotation, small window from the corner, next
+  episode in the corner (v2026.12.14.9). The small window when leaving the app works (owner, v2026.12.14.8).
 - The English interface on the real server (pages that need a server: player, requests, downloads, invitations) and
   the Android app in English (phone set to English). Checked on the demo in a separate tab, and by tests.
 - Invitations on the real server: creating a link (Administration › Utilisateurs › « Inviter quelqu'un ») and a
@@ -229,6 +230,48 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-15 · Claude · Asking for some seasons of a series (v2026.12.14.10, uncommitted)
+- What: the request form (`pages-requests.js`) hid the season boxes until « Certaines saisons » was chosen, and with
+  « Toute la série » still selected it sent `'all'` whatever was ticked, so the admin got every season to validate or
+  ignore. Now the boxes are always shown, ticking one selects « Certaines saisons », « Toute la série » unticks them,
+  and pure `series.js seasonsAsked(scope, picked)` sends the ticked seasons (test in `series.test.mjs`). The server
+  already limits the admin panel to the asked seasons (`arr.mjs seasonDetailsOf` → `seasonsWanted`). Admin panel
+  (`admin/requests.js skipAllBtns`): « Tout ignorer » / « Tout inclure » beside the seasons (3 or more), to keep a few
+  seasons of a request for the whole series. FONCTIONNALITES.
+- Why: the owner: « je demande des saisons particulière (par exemple saison 4 et saison 5)… je me retrouve avec
+  l'ensemble des saisons à valider ou ignorer ». Every series request on the server is stored as `'all'` (read-only
+  check), which matches the form bug.
+- Verified: 321/321 tests; on the static prototype in a separate tab with a stubbed 6-season series: boxes shown,
+  ticking 4 and 5 sends [4, 5], « Toute la série » unticks them and sends 'all'. Not verified: the admin buttons on
+  screen (need a signed-in admin with a pending series).
+- State: committed together with v2026.12.14.9 and pushed; live after a page reload, no restart needed.
+- Owner check: « Ça marche ».
+- Next: nothing.
+
+### 2026-12-14 · Claude · « Réduire »: the film in a corner of Kino while browsing (v2026.12.14.9)
+- What: web player: « Réduire » (`player.js shrink / expand`) turns the player into a corner window (`.player[data-mini]`
+  in player.css, buttons in `player-view.js miniHTML`: tap = full size, play / pause, browser picture-in-picture where
+  supported, stop without leaving the page); the page underneath is usable (not inert, keys are the page's, router
+  free); an ended film there opens the next episode there or closes in place; the screensaver waits while a player
+  exists. The dock's browser-PiP button moved into the corner window. Android: « Réduire » puts the ExoPlayer overlay in
+  a corner (`CornerWindow.java`, `NativePlayerController.setInCorner`, `MainActivity.applyPlayerLayout`: size
+  62 % / 36 % of the width, orientation free, system bars back, Back and keys go to the page); leaving the app enters
+  system PiP from the corner too (full window first). Bridge: events carry `mini`, `player-tracks.js nativeAfter`
+  decides staying on the page and the next episode in the corner; a film chosen while another plays in the corner ends
+  that one first. Tests in `player-view.test.mjs`, `native-player.test.mjs`. FONCTIONNALITES, android-tv/README.
+- Why: the owner: « J'aimerai avoir la possibilité de me déplacer dans l'application (pour consulter le catalogue) mais
+  également sur le reste du téléphone … également cette fonctionnalité sur l'ordinateur ».
+- Verified: 320/320 tests; APK built (code 6121409). Web in a separate tab with a generated video: shrink, browse two
+  pages with the film playing, Space on the page leaves it playing, play / pause, tap back to full size, stop stays on the
+  page, end in the corner closes in place. Not verified: the Android corner window on a real phone (rotation, PiP from
+  the corner, next episode in the corner).
+- Review (sonnet sub-agent), fixed: an error message while in the corner now brings the player back full size; no
+  casting from the corner; the film replaced from the page keeps its duration; a small window that never shows resets
+  the corner (onResume); no landscape turn before the small window or for an episode starting in the corner; Back on
+  the first page with a film in the corner brings it back full size instead of closing the app.
+- State: committed with v2026.12.14.10 and pushed; APK live on `/tv/`, page live after a reload.
+- Next: the owner updates the app and tries it.
+
 ### 2026-12-14 · Claude · Small window (picture-in-picture) on phones (v2026.12.14.8)
 - What: Android app: new `PictureInPicture.java` (support check, aspect ratio within 1:2.39–2.39:1, enter / update with
   one play / pause RemoteAction, private broadcast receiver), manifest `supportsPictureInPicture`, « ⧉ Réduire » pill
@@ -245,7 +288,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   phone browser.
 - State: committed `ba5a486` with the English interface below, pushed; tests run `49347323354` and release run
   `49347323397` green, release `v2026.12.14.8` published. APK live on `/tv/`.
-- Next: the owner updates the app and tries « Réduire ».
+- Owner check: « Ça marche sur le téléphone ».
+- Next: nothing.
 
 ### 2026-12-14 · Claude · Kino in English (v2026.12.14.7, released with v2026.12.14.8)
 - What: new `prototype/i18n.js` (`KinoI18n`: the French sentence is the key, `t(fr, vars)`, `n(count, one, many)` with

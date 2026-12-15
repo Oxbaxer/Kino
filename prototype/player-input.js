@@ -19,7 +19,7 @@
   let on; let later; let cancel; let state; let togglePlay; let jump; let showChrome; let hideChrome; let scheduleHide;
   let canHide; let finishLaunch; let close; let openPanel; let closePanel; let focusPanelStart; let toggleFullscreen;
   let leave; let toggleMute; let setVolume; let seekTo; let position; let duration; let restart; let retry; let selectTrack; let toggleSubtitles; let nudgeSubOffset; let playNext; let playPrev;
-  let castButton; let airplayButton; let pipButton;
+  let castButton; let airplayButton; let pipButton; let shrink; let expand; let closeHere;
 
   // ---------- Keyboard and remote ----------
 
@@ -134,7 +134,7 @@
 
   /** Every key belongs to the player while it is open (window, capture phase). */
   function onKeyDown(e) {
-    if (p.minimized) return; // shrunk to the mini bar while casting: the keys are the page's again
+    if (p.minimized || p.shrunk) return; // mini bar while casting, or corner window: the keys are the page's again
     e.stopPropagation();
     const phase = p.root.dataset.phase;
     if (phase === 'launch') { e.preventDefault(); finishLaunch(); return; }
@@ -160,6 +160,7 @@
   }
 
   function onPointerMove(e) {
+    if (p.shrunk) return;
     if (e.pointerType !== 'mouse' || (!e.movementX && !e.movementY)) return;
     if (p.root.dataset.chrome === 'hidden') showChrome(); else scheduleHide();
   }
@@ -183,6 +184,7 @@
   }
 
   function onStageClick(e) {
+    if (p.shrunk) return;
     if (e.timeStamp < p.skipClickUntil || p.dialog || state() === 'ended') return;
     if (p.pointerType === 'touch' || p.pointerType === 'pen') { onStageTap(e); return; }
     if (p.panelOpen) { closePanel(); return; }
@@ -190,6 +192,7 @@
   }
 
   function onStageDoubleClick() {
+    if (p.shrunk) return;
     if (p.pointerType === 'touch') return;
     cancel('click');
     toggleFullscreen();
@@ -257,6 +260,10 @@
     cast: () => castButton(),
     airplay: () => airplayButton(),
     pip: () => pipButton(),
+    shrink: () => shrink(),
+    expand: () => expand(),
+    'mini-toggle': () => togglePlay(),
+    'mini-close': () => closeHere(), // stays on the page being browsed
     'close-panel': () => closePanel(),
     restart: () => restart(),
     retry: () => retry(),
@@ -266,6 +273,7 @@
   };
 
   function onClick(e) {
+    if (p.shrunk) { const mini = e.target.closest('.player-mini [data-player]')?.dataset.player; if (mini) ACTIONS[mini]?.(); return; }
     const option = e.target.closest('.player-option');
     if (option) { selectTrack(option); return; }
     const action = e.target.closest('[data-player]')?.dataset.player;
@@ -282,14 +290,14 @@
     ({
       on, later, cancel, state, togglePlay, jump, showChrome, hideChrome, scheduleHide, canHide, finishLaunch, close, leave,
       openPanel, closePanel, focusPanelStart, toggleFullscreen, toggleMute, setVolume, seekTo, position, duration,
-      restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton,
+      restart, retry, selectTrack, toggleSubtitles, nudgeSubOffset, playNext, playPrev, castButton, airplayButton, pipButton, shrink, expand, closeHere,
     } = api);
     const { root, els } = p;
     on(window, 'keydown', onKeyDown, true);
     on(root, 'pointerdown', onPointerDownCapture, true);
     on(root, 'pointermove', onPointerMove);
     on(root, 'click', onClick);
-    on(root, 'focusin', (e) => { if (e.target !== root && root.dataset.chrome === 'hidden' && !p.peek) showChrome(); });
+    on(root, 'focusin', (e) => { if (!p.shrunk && e.target !== root && root.dataset.chrome === 'hidden' && !p.peek) showChrome(); });
     on(els.stage, 'click', onStageClick);
     on(els.stage, 'dblclick', onStageDoubleClick);
     on(els.bottom, 'pointerenter', (e) => { if (e.pointerType === 'mouse') { p.overBar = true; cancel('hide'); } });

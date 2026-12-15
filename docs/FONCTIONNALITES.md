@@ -55,10 +55,11 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   s'adapte automatiquement à l'écran (tactile sur téléphone/tablette, télécommande en plein écran sur TV) et intègre
   **ExoPlayer** habillé au style cinéma Kino (lecture fluide 4K, HDR, MKV, audio natif, chapitres, sous-titres
   personnalisés et synchronisation 24p sur TV).
-- **Petite fenêtre sur le téléphone** : pendant un film, « Réduire » le garde dans une petite fenêtre au-dessus des
-  autres applications (avec un bouton lecture / pause). Le film y passe aussi tout seul quand vous quittez Kino
-  pendant la lecture. Dans le navigateur d'un téléphone ou d'un ordinateur, le lecteur propose le même bouton
-  quand le navigateur sait le faire.
+- **Le film dans un coin, le catalogue à côté** : pendant un film, « Réduire » le met dans un coin de Kino et vous
+  continuez à parcourir le catalogue, sur le téléphone comme sur l'ordinateur. Toucher l'image le remet en grand ; la
+  petite fenêtre a aussi lecture / pause et un bouton pour arrêter. Quand vous quittez Kino pendant la lecture, le film
+  passe dans la petite fenêtre du téléphone, au-dessus des autres applications. Sur l'ordinateur, la petite fenêtre
+  peut aussi passer au-dessus des autres fenêtres quand le navigateur sait le faire.
 - **Le son intact jusqu'à votre télé ou votre ampli** : l'application demande à la télé (ou à l'ampli branché derrière)
   ce qu'elle accepte par le câble HDMI. Dolby Digital, Dolby Digital+ et **Dolby Atmos** lui arrivent tels quels ; avec
   un ampli, le son **sans perte** (TrueHD, DTS-HD) et le **7.1** aussi. Ce qu'elle ne sait pas lire est converti, en
@@ -122,7 +123,8 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
   endroit, ajout à la collection). Pour les séries : barre de pilules par saison avec les épisodes déjà sur disque,
   bouton **« Tout rechercher »** espacé automatiquement pour éviter les blocages des sites, détection intelligente des
   **packs multi-saisons / Intégrales** (avec exclusion saison par saison et zéro doublon), et mode **« Choisir épisode
-  par épisode »** pour les saisons en cours. Une série déjà complète sur le disque n'est pas retéléchargée : Kino le
+  par épisode »** pour les saisons en cours. Les membres cochent directement les saisons voulues (seules celles-là sont
+  demandées) ; de votre côté, **« Tout ignorer »** puis « Inclure cette saison » sur les quelques saisons à garder. Une série déjà complète sur le disque n'est pas retéléchargée : Kino le
   dit et propose de clore la demande comme disponible.
 - **Qualité voulue** : 720p, 1080p ou « 4K, sinon 1080p », et la taille maximale d'un film.
 - **Catégories** : ranger les arrivées dans des dossiers à part (mangas, documentaires…).

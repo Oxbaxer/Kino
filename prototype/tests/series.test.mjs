@@ -287,3 +287,10 @@ test('a finished series with every episode TMDb knows needs no « Demander d’a
   assert.equal(hasAllEpisodes({ airing: false, seasons: [] }, all), false, 'nothing known: keep the link');
   assert.equal(hasAllEpisodes(null, all), false);
 });
+
+test('a ticked season is what is asked, even with « Toute la série » still selected', () => {
+  assert.deepEqual(globalThis.KinoSeries.seasonsAsked('all', []), 'all');
+  assert.deepEqual(globalThis.KinoSeries.seasonsAsked('all', [5, 4]), [4, 5], 'ticking seasons 4 and 5 asks for them only');
+  assert.deepEqual(globalThis.KinoSeries.seasonsAsked('some', [4, 4, 5]), [4, 5]);
+  assert.equal(globalThis.KinoSeries.seasonsAsked('some', []), null, '« Certaines saisons » with none ticked: nothing to send');
+});

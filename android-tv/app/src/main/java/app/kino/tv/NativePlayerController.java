@@ -56,6 +56,8 @@ final class NativePlayerController {
     interface Listener {
         void onEvent(JSONObject event);
         void onClosed(View closedOverlay);
+        /** The player went to the corner of Kino (« Réduire ») or back to full size: MainActivity places it. */
+        void onCornerChanged(boolean inCorner);
     }
 
     private static final long PROGRESS_EVERY_MS = 5_000L;
@@ -78,6 +80,9 @@ final class NativePlayerController {
     private int currentBottomLiftPx = 0;
     private JSONObject subtitleStyleObj;
     private boolean open;
+    private boolean inCorner;        // « Réduire »: the film plays in a corner while Kino is browsed
+    private boolean inPip;           // the system's small window, over other apps
+    private CornerWindow corner;
     private BroadcastReceiver pipReceiver; // the small window's play / pause button, while it is small
     private int sessionSeq;
     private boolean startedEmitted;
@@ -129,6 +134,10 @@ final class NativePlayerController {
 
     boolean isOpen() {
         return open;
+    }
+
+    boolean isInCorner() {
+        return open && inCorner;
     }
 
     View getView() {
@@ -360,6 +369,7 @@ final class NativePlayerController {
             public void onIsPlayingChanged(boolean isPlaying) {
                 if (!open) return;
                 if (chrome != null) chrome.setPlaying(isPlaying);
+                if (corner != null) corner.setPlaying(isPlaying);
                 refreshPictureInPicture();
                 if (!startedEmitted) return;
                 updateSnapshot();
@@ -380,6 +390,8 @@ final class NativePlayerController {
         player.addListener(playerListener);
 
         buildUi(eyebrow, title, byline, hasPrev, hasNext, accent, shade);
+        // The episode after one that ended in the corner, or a retry of a film there, stays in the corner.
+        if (payload.optBoolean("mini", false)) setInCorner(true);
         playerView.setPlayer(player);
         player.setMediaItem(itemBuilder.build(), lastKnownPosMs);
         player.prepare();
@@ -448,7 +460,7 @@ final class NativePlayerController {
                     }
 
                     @Override
-                    public void onPictureInPicture() { enterPictureInPicture(); }
+                    public void onShrink() { setInCorner(true); }
 
                     @Override
                     public void onPrevEpisode() { jumpEpisode("prev"); }
@@ -477,6 +489,40 @@ final class NativePlayerController {
         chrome.setSafeInsets(safeInsets);
         overlay.addView(chrome.getView(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        corner = new CornerWindow(activity, overlay, new CornerWindow.Actions() {
+            @Override
+            public void onExpand() { setInCorner(false); }
+
+            @Override
+            public void onTogglePlay() {
+                if (player == null) return;
+                if (player.isPlaying()) player.pause(); else player.play();
+            }
+
+            @Override
+            public void onStop() { close(); }
+        });
+    }
+
+    // ---------- Corner window (« Réduire », CornerWindow.java) ----------
+
+    /** The film goes to a corner of Kino (the catalogue is browsed underneath) or back to full size. */
+    void setInCorner(boolean wanted) {
+        if (!open || tvMode || inCorner == wanted) return;
+        inCorner = wanted;
+        paintCorner();
+        updateSnapshot();
+        emit(wanted ? "shrink" : "expand", null);
+        listener.onCornerChanged(wanted);
+    }
+
+    /** Controls hide in the corner and in the system's small window; the corner's own buttons show only in the corner. */
+    private void paintCorner() {
+        if (chrome != null) chrome.setInPictureInPicture(inCorner || inPip);
+        if (corner != null) {
+            corner.show(inCorner && !inPip);
+            corner.setPlaying(player != null && player.isPlaying());
+        }
     }
 
     /** Shows the unified Cast+ (Kino TV) & Cast classique (Chromecast) picker sheet. */
@@ -837,7 +883,8 @@ final class NativePlayerController {
 
     /** Called by the activity when the window becomes small or full again. */
     void onPictureInPictureChanged(boolean inPip) {
-        if (chrome != null) chrome.setInPictureInPicture(inPip);
+        this.inPip = inPip;
+        paintCorner();
         PictureInPicture.stop(activity, pipReceiver);
         pipReceiver = null;
         if (inPip && open) {
@@ -941,11 +988,14 @@ final class NativePlayerController {
         pipReceiver = null;
         boolean wasOpen = open;
         open = false;
+        inPip = false;
+        corner = null;
 
         if (player != null) {
             try { updateSnapshot(); } catch (Exception ignored) { /* ignore */ }
             if (emitClosed && wasOpen) emit("closed", null);
         }
+        inCorner = false;
 
         KinoPlayerChrome oldChrome = chrome;
         chrome = null;
@@ -991,6 +1041,7 @@ final class NativePlayerController {
             ev.put("positionMs", lastKnownPosMs);
             ev.put("durationMs", lastKnownDurMs);
             ev.put("paused", player == null || !player.isPlaying());
+            ev.put("mini", inCorner);
         } catch (Exception ignored) { /* ignore */ }
         listener.onEvent(ev);
     }

@@ -83,7 +83,7 @@
       <label class="req-choice"><input type="radio" name="scope" value="all" checked>
         <span>${details.airing ? t('Toute la série, et les prochains épisodes quand ils sortent') : t('Toute la série')}</span></label>
       <label class="req-choice"><input type="radio" name="scope" value="some"><span>${t('Certaines saisons')}</span></label>
-      <div class="req-season-list" hidden>${boxes}</div>
+      <div class="req-season-list">${boxes}</div>
     </fieldset>`;
   }
 
@@ -143,12 +143,13 @@
     </div>`;
   }
 
-  /** The seasons ticked: 'all', a list, or null when « Certaines saisons » has none ticked. */
+  /** The seasons asked (series.js seasonsAsked): those ticked, else 'all', or null when « Certaines saisons » has none. */
   function readSeasons(form, details) {
     if (details.kind !== 'tv') return null;
-    if (!form.querySelector('[name="scope"]') || form.querySelector('[name="scope"]:checked')?.value === 'all') return 'all';
-    const picked = [...form.querySelectorAll('[name="season"]:checked')].map((b) => Number(b.value));
-    return picked.length ? picked : null;
+    if (!form.querySelector('[name="scope"]')) return 'all';
+    const scope = form.querySelector('[name="scope"]:checked')?.value === 'some' ? 'some' : 'all';
+    const picked = [...form.querySelectorAll('[name="season"]:checked:not(:disabled)')].map((b) => Number(b.value));
+    return window.KinoSeries.seasonsAsked(scope, picked);
   }
 
   function bindTitle(details, hash) {
@@ -157,10 +158,16 @@
       document.getElementById('req-action').innerHTML = actionHTML(details, R.mineFor(details.kind, details.tmdbId), R.inLibrary(details));
       document.querySelector(focus)?.focus({ preventScroll: true });
     };
+    // The seasons are always listed: ticking one means « Certaines saisons »; « Toute la série » unticks them.
     main.addEventListener('change', (e) => {
-      if (e.target.name !== 'scope') return;
-      const list = e.target.form.querySelector('.req-season-list');
-      if (list) list.hidden = e.target.value !== 'some';
+      const form = e.target.form;
+      if (!form) return;
+      if (e.target.name === 'season' && e.target.checked) {
+        const some = form.querySelector('[name="scope"][value="some"]');
+        if (some) some.checked = true;
+      } else if (e.target.name === 'scope' && e.target.value === 'all') {
+        form.querySelectorAll('[name="season"]:checked:not(:disabled)').forEach((b) => { b.checked = false; });
+      }
     });
     main.addEventListener('submit', async (e) => {
       e.preventDefault();

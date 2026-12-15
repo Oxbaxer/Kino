@@ -1,6 +1,10 @@
 // English of the player (player*.js, playback.js, subtitle-style.js, versions.js, together.js, screensaver.js). See i18n.js.
 KinoI18n.add({
-  'Réduire en petite fenêtre': 'Minimise to a small window',
+  'Réduire : continuer à parcourir Kino': 'Minimise: keep browsing Kino',
+  'Mettre au-dessus des autres fenêtres': 'Keep it above other windows',
+  'Revenir dans Kino': 'Back into Kino',
+  'Le film continue dans le coin de l’écran.': 'The film goes on in the corner of the screen.',
+  'Arrêter le film': 'Stop the film',
   'Revenir en grand': 'Back to full size',
   'La petite fenêtre n’est pas disponible ici.': 'The small window is not available here.',
   "Version du réalisateur": "Director's cut",

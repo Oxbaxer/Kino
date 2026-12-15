@@ -220,6 +220,7 @@
   function check() {
     const minutes = delayMinutes();
     if (!minutes || saver || document.hidden || S.state.overlay) return;
+    if (document.querySelector('.player')) return; // a film still plays, in the corner or in the cast bar
     if (window.KinoFeatures && !window.KinoFeatures.on('screensaver')) return; // switched off by the owner
     if (!S.profile()) return;   // the profile picker and sign-in screens stay as they are
     if (Date.now() - lastActivity >= minutes * 60_000) start();

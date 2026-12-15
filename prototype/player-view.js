@@ -285,8 +285,8 @@
       <button class="player-btn player-btn--airplay" type="button" aria-label="${t('AirPlay : diffuser sur une Apple TV')}" data-player="airplay" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1M12 15l5 6H7z"/></svg>
       </button>
-      <button class="player-btn player-btn--pip" type="button" aria-label="${t('Réduire en petite fenêtre')}" data-player="pip" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></svg>
+      <button class="player-btn player-btn--shrink" type="button" aria-label="${t('Réduire : continuer à parcourir Kino')}" data-player="shrink" hidden>
+        ${ICON_SHRINK}
       </button>
       <button class="player-btn player-btn--fullscreen" type="button" aria-label="${t('Plein écran')}" data-player="fullscreen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
@@ -387,12 +387,40 @@
    * @param {object} director its director
    * @returns {string} HTML
    */
+  const ICON_SHRINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></svg>';
+
+  /**
+   * The corner window (« Réduire »): the film goes on in a corner of Kino while the viewer browses the catalogue.
+   * A tap on the picture brings it back full size; its bar has play / pause, the browser's own small window
+   * (above other apps and windows, shown where the browser has one) and close.
+   */
+  function miniHTML() {
+    return `<div class="player-mini" data-el="mini">
+        <button class="player-mini-expand" type="button" aria-label="${t('Revenir en grand')}" data-player="expand"></button>
+        <div class="player-mini-bar">
+          <button class="player-mini-btn" type="button" aria-label="${t('Pause')}" data-player="mini-toggle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="player-mini-pause" d="M8 5v14M16 5v14"/><path class="player-mini-play" d="M7 4.5v15l12-7.5z"/></svg>
+          </button>
+          <button class="player-mini-btn" type="button" aria-label="${t('Mettre au-dessus des autres fenêtres')}" data-player="pip" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg>
+          </button>
+          <button class="player-mini-btn" type="button" aria-label="${t('Revenir en grand')}" data-player="expand">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+          </button>
+          <button class="player-mini-btn" type="button" aria-label="${t('Arrêter le film')}" data-player="mini-close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </div>`;
+  }
+
   function template(film, director) {
     return `<div class="player" role="dialog" aria-modal="true" aria-label="${esc(t('Lecteur : {title}', { title: film.title }))}" tabindex="-1"
         data-phase="launch" data-launch="cover" data-chrome="shown" data-state="opening">
       <div class="player-veil" aria-hidden="true"></div>
       <div class="player-stage"><video class="player-video" playsinline preload="auto"></video>${castNote(film)}</div>
       <div class="player-subs" aria-hidden="true" data-el="subs"></div>
+      ${miniHTML()}
       <div class="player-lamp" aria-hidden="true"></div>
       <div class="player-launch-cover" aria-hidden="true"></div>
       <div class="player-scrim player-scrim--top player-chrome" aria-hidden="true"></div>
@@ -458,8 +486,14 @@
     return '';
   }
 
+  /** « Réduire » is offered unless the film plays on a TV (the cast bar does that), is watched together, or a message or the end card shows. */
+  function canShrink({ remote, group, dialog, ended }) {
+    return !remote && !group && !dialog && !ended;
+  }
+
   window.KinoPlayerView = {
     pipSupport,
+    canShrink,
     clock, remaining, spoken, endTime, parseLabel, sameLang, isFrench, forcedTrack,
     subtitleName, panelColumns, qualityColumn, chaptersColumn, castHelp, tracksButtonLabel, qualityButtonLabel, template, dialog, errorDialog,
   };

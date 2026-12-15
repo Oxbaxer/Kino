@@ -54,8 +54,8 @@ final class KinoPlayerChrome {
         void onOpenQuality();
         void onOpenTracks();
         void onOpenCast();
-        /** « Réduire »: the film goes on in a small window (picture-in-picture, phones and tablets). */
-        void onPictureInPicture();
+        /** « Réduire »: the film goes on in a corner of Kino while the catalogue is browsed (phones and tablets). */
+        void onShrink();
         void onPrevEpisode();
         void onNextEpisode();
         void onChromeVisibilityChanged(boolean visible, int bottomLiftPx);
@@ -231,10 +231,10 @@ final class KinoPlayerChrome {
         LinearLayout rightPills = new LinearLayout(activity);
         rightPills.setOrientation(LinearLayout.HORIZONTAL);
         rightPills.setGravity(Gravity.CENTER_VERTICAL);
-        if (PictureInPicture.supported(activity, tvMode)) {
+        if (!tvMode) {
             Button pipBtn = kinoPill("⧉ " + activity.getString(R.string.player_pip), false);
             pipBtn.setContentDescription(activity.getString(R.string.player_pip_description));
-            pipBtn.setOnClickListener(v -> actions.onPictureInPicture());
+            pipBtn.setOnClickListener(v -> actions.onShrink());
             LinearLayout.LayoutParams lp = wrapContent();
             lp.rightMargin = dp(8);
             rightPills.addView(pipBtn, lp);

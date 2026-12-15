@@ -510,6 +510,7 @@ td.adm-col-actions .adm-btn + .adm-btn, td.adm-col-action .adm-btn + .adm-btn { 
 /* ---------- Multi-season series picker (admin/requests.js) ---------- */
 .req-seasons-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .req-seasons-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.req-skip-all { display: inline-flex; gap: 6px; margin-right: auto; }
 .req-seasons-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .req-season-pill {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;

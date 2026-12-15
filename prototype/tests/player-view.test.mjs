@@ -75,3 +75,19 @@ test('the player has a hidden « Réduire » button until the browser says it ca
   const html = V.template({ id: 'f1', title: 'Heat', year: 1995 }, { name: 'Michael Mann' });
   assert.match(html, /data-player="pip"[^>]*hidden/);
 });
+
+test('« Réduire » shrinks the film to a corner window of Kino, except where it cannot', () => {
+  const base = { remote: false, group: false, dialog: false, ended: false };
+  assert.equal(V.canShrink(base), true);
+  assert.equal(V.canShrink({ ...base, remote: true }), false, 'on the TV: the cast bar does that');
+  assert.equal(V.canShrink({ ...base, group: true }), false, 'watching together');
+  assert.equal(V.canShrink({ ...base, dialog: true }), false);
+  assert.equal(V.canShrink({ ...base, ended: true }), false);
+});
+
+test('the corner window has its own buttons: back to full size, play / pause, close', () => {
+  const html = V.template({ id: 'f1', title: 'Heat', year: 1995 }, { name: 'Michael Mann' });
+  assert.match(html, /data-player="shrink"/);
+  for (const action of ['expand', 'mini-toggle', 'mini-close']) assert.match(html, new RegExp(`class="player-mini[^"]*"[^>]*data-player="${action}"|data-player="${action}"`));
+  assert.match(html, /<div class="player-mini"/);
+});

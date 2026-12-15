@@ -1,6 +1,18 @@
 {
-  "version": "2026.12.14.8",
+  "version": "2026.12.14.10",
   "history": [
+    {
+      "version": "2026.12.14.10",
+      "items": [
+        "Demander certaines saisons d’une série est plus simple : les saisons sont toujours affichées, et cocher les saisons 4 et 5 ne demande que celles-là (avant, la série entière était demandée si « Certaines saisons » n’était pas choisi). Dans Administration › Demandes, « Tout ignorer » puis « Inclure cette saison » sur celles que tu veux."
+      ]
+    },
+    {
+      "version": "2026.12.14.9",
+      "items": [
+        "« Réduire » met le film dans un coin de Kino : tu continues à parcourir le catalogue pendant qu’il joue, sur le téléphone comme sur l’ordinateur. Touche l’image pour le remettre en grand. Quitter Kino le garde toujours dans la petite fenêtre du téléphone."
+      ]
+    },
     {
       "version": "2026.12.14.8",
       "items": [

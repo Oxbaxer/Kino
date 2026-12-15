@@ -239,6 +239,7 @@
     return `<div class="req-seasons-wrap">
       <div class="req-seasons-head">
         <span class="eyebrow">Saisons (${panel.seasons.length})</span>
+        ${skipAllBtns(panel)}
         ${searchAllBtn}
       </div>
       <div class="req-seasons-bar" role="group" aria-label="Choisir une saison">${pills}</div>
@@ -545,6 +546,14 @@
 
   // ---------- Actions ----------
 
+  /** « Tout ignorer » / « Tout inclure » for a series of 3 seasons or more (2: the per-season button is enough). */
+  function skipAllBtns(panel) {
+    if (panel.seasons.length < 3) return '';
+    const all = panel.seasons.every((n) => panel.skipped.has(n));
+    const none = panel.seasons.every((n) => !panel.skipped.has(n));
+    return `<span class="req-skip-all">${all ? '' : '<button type="button" class="adm-btn adm-btn--sm" data-adm-action="skip-all" title="Puis « Inclure cette saison » sur celles que tu veux">Tout ignorer</button>'}${none ? '' : '<button type="button" class="adm-btn adm-btn--sm" data-adm-action="include-all">Tout inclure</button>'}</span>`;
+  }
+
   function initSkipped(panel, seasonInfo) {
     if (panel.seasonInfo || !Array.isArray(seasonInfo) || seasonInfo.length < 2) return panel.skipped;
     const complete = seasonInfo.filter((s) => s.episodeCount > 0 && s.episodeFileCount >= s.episodeCount).map((s) => s.number);
@@ -764,6 +773,13 @@
         return setPanel(view, id, { season, showAll: false, packsOnly: false, error: '' });
       }
       return load(view, id, season);
+    }
+    // « Tout ignorer » then « Inclure cette saison » on the few wanted: quicker than ignoring 20 seasons one by one.
+    if (action === 'skip-all') return setPanel(view, id, { skipped: new Set(panel.seasons) });
+    if (action === 'include-all') {
+      setPanel(view, id, { skipped: new Set() });
+      if (panel.season !== null && !panel.sources.has(panel.season)) return load(view, id, panel.season);
+      return;
     }
     if (action === 'toggle-skip') {
       if (panel.season === null) return;

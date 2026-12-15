@@ -182,3 +182,12 @@ test('nativeProfile: an older app without `passthrough`, and the « no sound » 
   assert.equal(rescued.TranscodingProfiles[0].AudioCodec, 'aac');
   assert.equal(rescued.TranscodingProfiles[0].MaxAudioChannels, '2');
 });
+
+test('a film closed or ended in the app\'s corner window leaves the viewer where they browse', () => {
+  assert.deepEqual(T.nativeAfter('closed', { mini: false, hasNext: false }), { stay: false, nextMini: false }, 'full player closed: back to the film page');
+  assert.deepEqual(T.nativeAfter('closed', { mini: true, hasNext: true }), { stay: true, nextMini: false }, 'closed in the corner: stay on the page');
+  assert.deepEqual(T.nativeAfter('ended', { mini: false, hasNext: true }), { stay: true, nextMini: false }, 'next episode, full size');
+  assert.deepEqual(T.nativeAfter('ended', { mini: true, hasNext: true }), { stay: true, nextMini: true }, 'next episode goes on in the corner');
+  assert.deepEqual(T.nativeAfter('ended', { mini: true, hasNext: false }), { stay: true, nextMini: false });
+  assert.deepEqual(T.nativeAfter('ended', { mini: false, hasNext: false }), { stay: false, nextMini: false });
+});

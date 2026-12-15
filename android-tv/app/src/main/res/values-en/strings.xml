@@ -27,7 +27,9 @@
     <string name="player_quality_title">Video quality</string>
     <string name="player_tracks">Tracks</string>
     <string name="player_pip">Minimise</string>
-    <string name="player_pip_description">Keep watching in a small window</string>
+    <string name="player_pip_description">Minimise: keep browsing Kino</string>
+    <string name="player_corner_expand">Back to full size</string>
+    <string name="player_corner_stop">Stop the film</string>
     <string name="player_pip_play">Play</string>
     <string name="player_pip_pause">Pause</string>
     <string name="player_audio_title">Audio track</string>

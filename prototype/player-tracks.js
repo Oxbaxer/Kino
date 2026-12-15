@@ -82,6 +82,16 @@
    * Handles both series.js episodes (`film.episode` is an object `{ season, number }`)
    * and Cast+ episodes (`film.episode` is a number), as well as regular movies.
    */
+  /**
+   * After the app's player closes or a film ends: stay on the page being browsed (corner window, or a next
+   * episode starting) or go back to the film page; the next episode stays in the corner when the last one was.
+   * @param {'closed'|'ended'} type @param {{mini: boolean, hasNext: boolean}} state
+   */
+  function nativeAfter(type, { mini, hasNext }) {
+    const next = type === 'ended' && hasNext;
+    return { stay: Boolean(mini || next), nextMini: Boolean(next && mini) };
+  }
+
   function nativeEyebrow(film) {
     if (!film) return '';
     if (film.episode) {
@@ -348,6 +358,6 @@
   }
 
   window.KinoPlayerTracks = {
-    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, nativeTheme, nativeEyebrow, formatCueLines, parseVtt, cuesAt, syncSubs: renderSubsAt, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
+    QUALITIES, qualityOf, pictureLabel, qualitiesFor, nativeQualities, nativeTheme, nativeEyebrow, nativeAfter, formatCueLines, parseVtt, cuesAt, syncSubs: renderSubsAt, maxBitrate, readPrefs, writePrefs, rememberFilm, wantedAudio, initialSubtitle, removeTrack, showVtt,
   };
 })();

@@ -635,8 +635,7 @@ html.player-open body::after { visibility: hidden; }
 
 .player-btn--cast[data-connected] { color: var(--pl-accent); }
 /* « Réduire » (picture-in-picture): lit while the film is in its small window; pointless while it plays on a TV. */
-.player-btn--pip[data-connected] { color: var(--pl-accent); }
-.player[data-cast] .player-btn--pip { display: none; }
+.player[data-cast] .player-btn--shrink { display: none; }
 .player-cast-help { margin: 0; font-size: var(--pl-text); line-height: 1.5; }
 .player-cast-help code { font-size: .92em; }
 
@@ -821,8 +820,8 @@ html.player-open body::after { visibility: hidden; }
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(var(--pl-shade-rgb) / .95);
 }
 /* System volume and always full-screen on TV */
-[data-input='remote'] .player :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--pip),
-.player[data-input='remote'] :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--pip) { display: none; }
+[data-input='remote'] .player :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--shrink),
+.player[data-input='remote'] :is(.player-btn--mute, .player-volume, .player-btn--fullscreen, .player-btn--shrink) { display: none; }
 
 /* Touch */
 @media (pointer: coarse) {
@@ -883,3 +882,42 @@ html.player-open body::after { visibility: hidden; }
   .player-chevrons svg { opacity: .8; }
   .player-leak { opacity: .2; }
 }
+
+/* ---------- Corner window (« Réduire », player.js shrink) ----------
+   The film goes on in a corner of Kino while the page underneath is browsed. Only the picture and the
+   window's own buttons show; a tap on the picture brings the full player back. */
+.player-mini { display: none; }
+.player[data-mini] {
+  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+  width: clamp(240px, 26vw, 420px); aspect-ratio: 16 / 9;
+  border-radius: 12px; z-index: 55; cursor: auto;
+  box-shadow: 0 18px 48px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .12);
+  animation: player-mini-in 220ms var(--pl-ease-out);
+}
+@media (max-width: 640px) { .player[data-mini] { width: min(62vw, 300px); } }
+@keyframes player-mini-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+.player[data-mini] > :not(.player-stage, .player-mini) { display: none !important; }
+.player[data-mini] .player-mini { display: block; position: absolute; inset: 0; z-index: 5; }
+.player-mini-expand {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0;
+  background: transparent; cursor: pointer;
+}
+.player-mini-expand:focus-visible { outline: 2px solid var(--pl-accent); outline-offset: -2px; border-radius: 12px; }
+.player-mini-bar {
+  position: absolute; inset: auto 0 0 0; display: flex; justify-content: flex-end; gap: 4px; padding: 6px;
+  background: linear-gradient(to top, rgb(var(--pl-shade-rgb) / .85), transparent);
+  opacity: 0; transition: opacity var(--pl-t-show) var(--pl-ease);
+}
+.player-mini:hover .player-mini-bar, .player-mini:focus-within .player-mini-bar,
+.player[data-mini][data-state='paused'] .player-mini-bar { opacity: 1; }
+@media (hover: none) { .player-mini-bar { opacity: 1; } }
+.player-mini-btn {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: rgb(var(--pl-shade-rgb) / .6); color: var(--pl-fg); cursor: pointer;
+}
+.player-mini-btn[hidden] { display: none; }
+.player-mini-btn:hover, .player-mini-btn:focus-visible { background: var(--pl-accent); color: var(--pl-accent-fg); outline: none; }
+.player-mini-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.player-mini-btn .player-mini-play { fill: currentColor; stroke: none; display: none; }
+.player[data-mini]:not([data-state='playing']) .player-mini-play { display: inline; }
+.player[data-mini]:not([data-state='playing']) .player-mini-pause { display: none; }

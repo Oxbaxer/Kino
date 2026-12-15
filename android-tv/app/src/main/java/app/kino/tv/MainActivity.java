@@ -65,6 +65,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String JS_BACK = "(function(){try{return window.KinoSpatial ? Boolean(window.KinoSpatial.back()) : false;}catch(e){return true;}})()";
     private static final String JS_PAUSE = "document.querySelectorAll('video').forEach(function (v) { v.pause(); })";
     private static final long BACK_GUARD_AFTER_PLAYER_MS = 700L;
+    // Width of the corner window (« Réduire »), as a share of the screen's width.
+    private static final float CORNER_SHARE_PORTRAIT = 0.62f;
+    private static final float CORNER_SHARE_LANDSCAPE = 0.36f;
 
     private SharedPreferences prefs;
     private FrameLayout rootContainer;
@@ -80,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean setupFromError;
     private boolean updateCheckedOnBoot;
     private long lastPlayerClosedAtMs;
+    private boolean pipPending; // entering the system's small window: the player takes the whole window first
     private String effectiveUserAgent = "";
 
     @Override
@@ -132,6 +136,11 @@ public class MainActivity extends AppCompatActivity {
             public void onClosed(View closedOverlay) {
                 runOnUiThread(() -> detachNativePlayer(closedOverlay));
             }
+
+            @Override
+            public void onCornerChanged(boolean inCorner) {
+                runOnUiThread(() -> applyPlayerLayout());
+            }
         });
 
         String url = prefs.getString(KEY_URL, null);
@@ -141,16 +150,62 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyContainerPadding() {
         if (rootContainer == null) return;
-        boolean fullscreenVideo = tvMode || (nativePlayer != null && nativePlayer.isOpen());
-        if (fullscreenVideo) {
+        if (tvMode || playerFullscreen()) {
             rootContainer.setPadding(0, 0, 0, 0);
         } else {
             rootContainer.setPadding(currentInsets.left, currentInsets.top, currentInsets.right, currentInsets.bottom);
         }
     }
 
+    /** The player covers the screen: open and not in the corner (or in the system's small window, which shows only it). */
+    private boolean playerFullscreen() {
+        if (nativePlayer == null || !nativePlayer.isOpen()) return false;
+        return !nativePlayer.isInCorner() || pipPending || inPictureInPicture();
+    }
+
+    /**
+     * Places the player: the whole screen (landscape, no system bars), or a corner of Kino (« Réduire ») with the
+     * page usable underneath, the phone in whatever direction it is held.
+     */
+    private void applyPlayerLayout() {
+        if (nativePlayer == null || !nativePlayer.isOpen() || rootContainer == null) return;
+        View overlay = nativePlayer.getView();
+        if (overlay == null) return;
+        boolean full = playerFullscreen();
+        // Full screen turns the phone to landscape; not for the system's small window (it fits any direction).
+        if (!tvMode && !pipPending && !inPictureInPicture()) {
+            try {
+                setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            } catch (Exception ignored) { /* ignore */ }
+        }
+        applyImmersive(full || tvMode);
+        applyContainerPadding();
+        FrameLayout.LayoutParams lp;
+        if (full) {
+            lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            overlay.setElevation(0);
+        } else {
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int screenH = getResources().getDisplayMetrics().heightPixels;
+            int w = Math.round(screenW * (screenW < screenH ? CORNER_SHARE_PORTRAIT : CORNER_SHARE_LANDSCAPE));
+            lp = new FrameLayout.LayoutParams(w, Math.round(w * 9f / 16f), Gravity.BOTTOM | Gravity.END);
+            lp.setMargins(dp(12), dp(12), dp(12), dp(12));
+            overlay.setElevation(dp(10));
+        }
+        overlay.setLayoutParams(lp);
+        if (full) overlay.requestFocus();
+        else if (web != null) web.requestFocus();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // The phone turned while the film is in the corner: the corner window follows the new width.
+        if (nativePlayer != null && nativePlayer.isInCorner()) rootContainer.post(this::applyPlayerLayout);
+    }
+
     private void handleBackNavigation() {
-        if (nativePlayer != null && nativePlayer.isOpen()) {
+        if (nativePlayer != null && nativePlayer.isOpen() && !nativePlayer.isInCorner()) {
             nativePlayer.handleBack();
             return;
         }
@@ -170,7 +225,10 @@ public class MainActivity extends AppCompatActivity {
                 if (web != null && web.canGoBack()) {
                     web.goBack();
                 } else if ("false".equals(result)) {
-                    finish();
+                    // Back on the first page while a film plays in the corner: the film comes back full size
+                    // rather than the app closing on it.
+                    if (nativePlayer != null && nativePlayer.isInCorner()) nativePlayer.setInCorner(false);
+                    else finish();
                 }
             });
             return;
@@ -493,24 +551,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void attachNativePlayer(JSONObject payload) {
-        if (!tvMode) {
-            try {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-            } catch (Exception ignored) { /* ignore */ }
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
-        applyImmersive(true);
+        if (!tvMode) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         View previous = nativePlayer.getView();
         if (previous != null) rootContainer.removeView(previous);
         nativePlayer.setSafeInsets(currentInsets);
         nativePlayer.open(payload, effectiveUserAgent);
-        applyContainerPadding();
         View playerOverlay = nativePlayer.getView();
         if (playerOverlay != null) {
             rootContainer.addView(playerOverlay, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            playerOverlay.requestFocus();
         }
+        applyPlayerLayout(); // full screen, or the corner for an episode that follows one watched there
     }
 
     private void detachNativePlayer(View closedOverlay) {
@@ -547,7 +598,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (nativePlayer != null && nativePlayer.isOpen()) {
+        if (nativePlayer != null && nativePlayer.isOpen() && !nativePlayer.isInCorner()) {
             if (nativePlayer.handleKeyEvent(event)) return true;
         }
         int code = event.getKeyCode();
@@ -573,6 +624,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The system accepted the small window but never showed it: the corner comes back as it was.
+        if (pipPending && !inPictureInPicture()) {
+            pipPending = false;
+            applyPlayerLayout();
+        }
         if (web != null) web.onResume();
         if (castManager != null) castManager.onResume();
         if (updater != null) updater.onResume();
@@ -589,13 +645,22 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (nativePlayer != null && nativePlayer.wantsPictureInPictureOnLeave()) nativePlayer.enterPictureInPicture();
+        if (nativePlayer == null || !nativePlayer.wantsPictureInPictureOnLeave()) return;
+        // From the corner too: the player takes the whole window first, so the small window shows only the film.
+        pipPending = true;
+        applyPlayerLayout();
+        if (!nativePlayer.enterPictureInPicture()) {
+            pipPending = false;
+            applyPlayerLayout();
+        }
     }
 
     @Override
     public void onPictureInPictureModeChanged(boolean inPip, Configuration newConfig) {
         super.onPictureInPictureModeChanged(inPip, newConfig);
+        pipPending = false;
         if (nativePlayer != null) nativePlayer.onPictureInPictureChanged(inPip);
+        applyPlayerLayout(); // back from the small window: full screen, or the corner it was in
     }
 
     private boolean inPictureInPicture() {
@@ -612,7 +677,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) applyImmersive(tvMode || (nativePlayer != null && nativePlayer.isOpen()));
+        if (hasFocus) applyImmersive(tvMode || playerFullscreen());
     }
 
     private void applyImmersive(boolean fullscreen) {

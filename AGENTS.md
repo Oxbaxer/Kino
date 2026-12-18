@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -230,7 +230,7 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
-### 2026-12-18 · Claude · Plain reasons when Radarr / Sonarr refuse a source (v2026.12.18, uncommitted)
+### 2026-12-18 · Claude · Plain reasons when Radarr / Sonarr refuse a source (v2026.12.18)
 - What: `lib.mjs refusalMessage(service, body)` turns their error answer into French (« ne correspond à aucun épisode…
   sans doute un film », « ne correspond pas à ce film »; else their own words, cut at 160 characters) and
   `notAiredYet(series)` gives a series' first-episode date when it is not out yet. `arr.mjs ask` uses the first for 4xx
@@ -242,7 +242,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 325/325 tests (2 new in lib.test.mjs). `kino-requests` restarted (`link: done`); inside it `notAiredOf` gives
   2026-12-25 for Harry Potter, null for an aired series and a film. Panel on the fake-server harness in a separate tab with
   stubbed sources: note with the date, refusal kept in the panel. Not verified: a real refusal on screen.
-- State: uncommitted (with Administration in English); kino-requests restarted.
+- State: committed `6af1d14`, pushed; tests run `50376063219` and release run `50376063013` green, release `v2026.12.18` published; kino-requests restarted. The push first got 403 (active `gh` account was another one); with the owner's OK, `gh auth switch --user Oxbaxer`.
 - Next: the owner reloads Administration › Demandes and opens Harry Potter.
 
 ### 2026-12-18 · Claude · « Harry Potter » will not download (investigation, read-only)
@@ -258,7 +258,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Next: possible fix: say the reason plainly when Sonarr / Radarr refuse a source, and warn when a series has no aired
   episode yet. The films are asked one by one (each film is its own request).
 
-### 2026-12-15 · Claude · Administration in English (v2026.12.15, uncommitted)
+### 2026-12-15 · Claude · Administration in English (released with v2026.12.18)
 - What: the 25 `prototype/admin/*.js` files use `t()` / `n()` (3 sonnet sub-agents on separate files); new
   dictionaries `i18n/en-admin-requests.js`, `en-admin-users.js`, `en-admin-system.js` (~1,400 sentences) loaded in
   index.html; dates and numbers use `KinoI18n.locale`. Menu groups stay French identifiers (`group: 'Serveur'`…)
@@ -272,7 +272,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Why: roadmap; the owner: « Administration en anglais ».
 - Verified: 323/323 tests. On the fake server harness in a separate tab, English: all 23 sections drawn with no script error
   and no French left (pages with missing endpoints given empty lists); menu groups right; French unchanged.
-- State: uncommitted; live after a page reload.
+- State: committed `6af1d14` with v2026.12.18, pushed and released; live after a page reload.
 - Next: the owner looks at the Administration with Kino in English.
 
 ### 2026-12-15 · Claude · Blu-ray playback set aside (docs only)

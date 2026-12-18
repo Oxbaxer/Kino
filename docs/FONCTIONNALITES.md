@@ -83,8 +83,8 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
 - **Profil et avatar personnalisé** : choisissez parmi 12 avatars cinéphiles Kino ou importez votre propre photo avec
   recadrage interactif (les métadonnées personnelles de l'image sont effacées automatiquement).
 - **En français ou en anglais** : l'interface suit la langue de l'appareil ; on peut la choisir dans Réglages ›
-  Apparence › « Langue · Language ». L'application Android suit la langue du téléphone. L'Administration reste
-  en français pour l'instant.
+  Apparence › « Langue · Language ». L'application Android suit la langue du téléphone. L'Administration aussi
+  est traduite ; les messages venant des programmes (Radarr, Sonarr…) restent dans leur langue.
 - **Quatre ambiances** : Palais (salle de cinéma classique), Console, Cabine (la cabine de projection) et
   Programme (le programme papier).
 - **Accessible** : utilisable au clavier et à la télécommande, contrastes soignés, animations réduites si l'appareil
@@ -125,7 +125,8 @@ Tout se règle dans Kino, menu **Administration**, sans ligne de commande.
   **packs multi-saisons / Intégrales** (avec exclusion saison par saison et zéro doublon), et mode **« Choisir épisode
   par épisode »** pour les saisons en cours. Les membres cochent directement les saisons voulues (seules celles-là sont
   demandées) ; de votre côté, **« Tout ignorer »** puis « Inclure cette saison » sur les quelques saisons à garder. Une série déjà complète sur le disque n'est pas retéléchargée : Kino le
-  dit et propose de clore la demande comme disponible.
+  dit et propose de clore la demande comme disponible. Une série pas encore sortie est signalée avec la date de son premier
+  épisode, et quand Radarr ou Sonarr refuse une source, la raison est dite en clair dans la demande.
 - **Qualité voulue** : 720p, 1080p ou « 4K, sinon 1080p », et la taille maximale d'un film.
 - **Catégories** : ranger les arrivées dans des dossiers à part (mangas, documentaires…).
 - **Sources** : ajouter, essayer, désactiver ou retirer les sites de téléchargement, sans ouvrir d'autre programme.

@@ -10,18 +10,19 @@ and [TECHNICAL.md](TECHNICAL.md).
 
 Not done yet, most useful first.
 
-- [ ] **Blu-ray collection playback**, once a first disc is ripped (MakeMKV): a short guide to rip and name the
-      files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
-      folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
-      untouched by the Android / TV app (v2026.12.14.3).
-- [ ] **Administration in English**: everything other users see is translated (v2026.12.14.7); the owner's
-      Administration pages are still French only.
+- Nothing planned: see « Later ».
 
 ## Later
 
+- **Blu-ray collection playback** (set aside by the owner on 2026-12-15), once a first disc is ripped (MakeMKV): a short guide to rip and name the
+  files, Dolby Vision profile 7 of 4K discs (not played as is by a Chromecast), very large files, ISO / BDMV
+  folders if used. Done: audio the TV or amplifier accepts over HDMI (Atmos, TrueHD, DTS-HD, 7.1) is sent
+  untouched by the Android / TV app (v2026.12.14.3).
 - LG webOS and Samsung Tizen TVs, Apple platforms (iPhone, iPad, Apple TV).
 
 ## Done
+
+- **English everywhere** (v2026.12.15): Administration translated too (v2026.12.14.7 for the rest).
 
 ### Foundations
 

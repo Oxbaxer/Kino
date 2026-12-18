@@ -2,6 +2,7 @@
 // node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../admin/health-checks.js';
 
 const H = globalThis.KinoHealthChecks;

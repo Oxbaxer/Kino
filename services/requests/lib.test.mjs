@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
-  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor, refusalMessage, notAiredYet,
 } from "./lib.mjs";
 
 const ANNE = { id: "u1", name: "Anne", admin: false };
@@ -257,4 +257,26 @@ test("a pending request whose episodes are all there is closed as available, wit
   assert.deepEqual(closed.approvedBy, { userId: "u9", name: "Admin", at: new Date(NOW + 1000).toISOString() });
   assert.deepEqual(closed.requesters, pending.requesters, "the requesters stay, so they are told it is there");
   assert.throws(() => closeAsAvailable({ ...pending, status: "refused" }, ADMIN, NOW), /en attente/);
+});
+
+test("a source Sonarr or Radarr refuses gets its reason in plain French", () => {
+  const body = (message) => JSON.stringify({ message, description: "NzbDrone.Core…" });
+  assert.match(refusalMessage("sonarr", body("Unable to find matching series and episodes, will need to be manually provided")),
+    /ne correspond à aucun épisode/);
+  assert.match(refusalMessage("radarr", body("Unable to find matching movie, will need to be manually provided")),
+    /ne correspond pas à ce film/);
+  assert.equal(refusalMessage("sonarr", body("Disk full")), "Sonarr a refusé l’opération (« Disk full »).",
+    "an unknown refusal keeps Sonarr's own words, since its log is out of reach");
+  assert.equal(refusalMessage("radarr", "<html>oops</html>"), "Radarr a refusé l’opération.");
+  assert.equal(refusalMessage("sonarr", undefined), "Sonarr a refusé l’opération.");
+  assert.equal(refusalMessage("sonarr", body("x".repeat(400))).length < 230, true, "a long message is cut");
+});
+
+test("a series with no episode out yet says when the first one comes", () => {
+  const now = Date.parse("2026-12-18T12:00:00Z");
+  assert.equal(notAiredYet({ status: "upcoming", firstAired: "2026-12-25T00:00:00Z" }, now), "2026-12-25T00:00:00Z");
+  assert.equal(notAiredYet({ status: "upcoming" }, now), "", "upcoming with no date: still not out, date unknown");
+  assert.equal(notAiredYet({ status: "continuing", firstAired: "2020-01-01T00:00:00Z" }, now), null);
+  assert.equal(notAiredYet({ status: "continuing", firstAired: "2027-01-01T00:00:00Z" }, now), "2027-01-01T00:00:00Z");
+  assert.equal(notAiredYet(null, now), null);
 });

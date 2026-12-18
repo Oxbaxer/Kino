@@ -98,7 +98,10 @@ Conventions:
   `t('French sentence {value}', vars)`, `n(count, singular, plural)`, `locale`) and one dictionary per area in
   `i18n/en-*.js`; the French sentence is the key, so an untranslated sentence shows in French. The language follows the
   device or the choice in Settings (`localStorage kino.lang`); the Android app follows the phone (`res/values-en`).
-  `tests/i18n.test.mjs` fails when a sentence marked `t()` / `n()` has no English. Administration is French only.
+  `tests/i18n.test.mjs` fails when a sentence marked `t()` / `n()` has no English, and when one French sentence has two different
+  English versions. A key may end with a context (`'Lecture|réglages'`): French shows the word alone, English can differ.
+  Administration is translated too (`i18n/en-admin-*.js`); its menu groups stay French identifiers, shown through
+  `admin.js groupLabel`. Messages from the services and from Radarr / Sonarr are not translated.
   Code, comments and technical docs are English.
 - **Themes**: four looks (`themes/palais.css`, `console.css`, `cabine.css`, `programme.css`), switched by a class on
   `<html>`, plus a light mode for weak devices.

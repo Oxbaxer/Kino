@@ -106,3 +106,29 @@ test('an English sentence keeps the same {values} as its French', async () => {
   const wrong = Object.entries(english).filter(([fr, en]) => names(fr) !== names(en)).map(([fr]) => fr);
   assert.deepEqual(wrong, []);
 });
+
+test('a word can carry a context after « | »: French shows the word, each context has its own English', () => {
+  const dict = { 'Lecture': 'Play', 'Lecture|réglages': 'Playback' };
+  const en = I.translator('en', dict);
+  const fr = I.translator('fr', dict);
+  assert.equal(en.t('Lecture'), 'Play');
+  assert.equal(en.t('Lecture|réglages'), 'Playback');
+  assert.equal(fr.t('Lecture|réglages'), 'Lecture');
+  assert.equal(en.t('Pas traduit|ici'), 'Pas traduit', 'no English: the French word, without its context');
+  assert.equal(fr.n(2, '{n} page|livre', '{n} pages|livre'), '2 pages');
+});
+
+test('one French sentence has one English in every dictionary (else the last loaded wins everywhere)', () => {
+  const seen = new Map();
+  const clashes = [];
+  for (const f of readdirSync(join(proto, 'i18n')).filter((x) => /^en-.*\.js$/.test(x))) {
+    const text = readFileSync(join(proto, 'i18n', f), 'utf8');
+    const entries = {};
+    new Function('KinoI18n', text)({ add: (o) => Object.assign(entries, o) });
+    for (const [fr, en] of Object.entries(entries)) {
+      if (seen.has(fr) && seen.get(fr).en !== en) clashes.push(`${fr}: ${seen.get(fr).file} « ${seen.get(fr).en} » / ${f} « ${en} »`);
+      else if (!seen.has(fr)) seen.set(fr, { en, file: f });
+    }
+  }
+  assert.deepEqual(clashes, []);
+});

@@ -5,7 +5,8 @@
   'use strict';
 
   const ui = window.KinoAdminUI;
-  const GROUPS = ['Serveur', 'Gestion', 'Lecture', 'Avancé'];
+  const { t } = window.KinoI18n;
+  const GROUPS = ['Serveur', 'Gestion', 'Lecture', 'Avancé'];   // identifiers used by the sections; shown through groupLabel
   const DEFAULT_SECTION = 'overview';
   const NARROW = '(max-width: 860px)';
   const sections = new Map();
@@ -25,12 +26,12 @@
   }
 
   function errorFor(status) {
-    if (status === 401) return new ApiError('Ta session a expiré : reconnecte-toi au serveur.', status, 'auth');
-    if (status === 403) return new ApiError('Ton profil n’a pas les droits d’administration nécessaires pour cette action.', status, 'forbidden');
-    if (status === 404) return new ApiError('Le serveur ne trouve pas cet élément : il a peut-être été supprimé entre-temps.', status, 'server');
-    if (status === 400) return new ApiError('Le serveur a refusé ces valeurs. Vérifie ce que tu as saisi.', status, 'server');
-    if (status === 503) return new ApiError('Le serveur est momentanément indisponible (il redémarre peut-être). Réessaie dans un instant.', status, 'server');
-    return new ApiError(`Le serveur a rencontré une erreur (${status}). Réessaie dans un instant.`, status, 'server');
+    if (status === 401) return new ApiError(t('Ta session a expiré : reconnecte-toi au serveur.'), status, 'auth');
+    if (status === 403) return new ApiError(t('Ton profil n’a pas les droits d’administration nécessaires pour cette action.'), status, 'forbidden');
+    if (status === 404) return new ApiError(t('Le serveur ne trouve pas cet élément : il a peut-être été supprimé entre-temps.'), status, 'server');
+    if (status === 400) return new ApiError(t('Le serveur a refusé ces valeurs. Vérifie ce que tu as saisi.'), status, 'server');
+    if (status === 503) return new ApiError(t('Le serveur est momentanément indisponible (il redémarre peut-être). Réessaie dans un instant.'), status, 'server');
+    return new ApiError(t('Le serveur a rencontré une erreur ({status}). Réessaie dans un instant.', { status }), status, 'server');
   }
 
   /** "?a=1&b=x" from { a: 1, b: 'x' }; null / undefined are skipped, arrays repeat the key. */
@@ -52,7 +53,7 @@
     if (!text) return null;
     if (!/json/i.test(res.headers.get('content-type') || '')) return text;
     try { return JSON.parse(text); } catch {
-      throw new ApiError('Le serveur a envoyé une réponse illisible.', res.status, 'server');
+      throw new ApiError(t('Le serveur a envoyé une réponse illisible.'), res.status, 'server');
     }
   }
 
@@ -60,7 +61,7 @@
   async function api(path, { method = 'GET', body, query } = {}) {
     const server = window.KinoServer;
     const session = server?.current();
-    if (!session) throw new ApiError('Tu n’es connecté à aucun serveur : reconnecte-toi.', 0, 'auth');
+    if (!session) throw new ApiError(t('Tu n’es connecté à aucun serveur : reconnecte-toi.'), 0, 'auth');
     const headers = { Authorization: server.authorization(), Accept: 'application/json, text/plain;q=0.9, */*;q=0.5' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res;
@@ -69,7 +70,7 @@
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new ApiError('Impossible de joindre le serveur. Vérifie qu’il est bien démarré et que ta connexion fonctionne.', 0, 'network');
+      throw new ApiError(t('Impossible de joindre le serveur. Vérifie qu’il est bien démarré et que ta connexion fonctionne.'), 0, 'network');
     }
     if (!res.ok) throw errorFor(res.status);
     return parseBody(res);
@@ -96,12 +97,18 @@
 
   // ---------- Shell ----------
 
+  /** The name of a group in the language of the interface (the group itself stays its French identifier). */
+  function groupLabel(group) {
+    const names = { Serveur: t('Serveur'), Gestion: t('Gestion'), Lecture: t('Lecture|réglages'), 'Avancé': t('Avancé') };
+    return names[group] || group;
+  }
+
   function navHTML(list, activeId) {
     const groups = GROUPS.map((g, i) => [g, i, list.filter((s) => s.group === g)]).filter(([, , items]) => items.length);
     const link = (s) => `<li><a class="adm-nav-link" href="#/admin/${encodeURIComponent(s.id)}"${s.id === activeId ? ' aria-current="page"' : ''}>
         <span class="adm-nav-icon" aria-hidden="true">${s.icon || ''}</span><span class="adm-nav-label">${ui.esc(s.label)}</span></a></li>`;
-    return `<nav class="adm-nav" aria-label="Sections de l’administration">${groups.map(([g, i, items]) => `<div class="adm-nav-group">
-        <p class="adm-nav-heading" id="adm-nav-g${i}">${ui.esc(g)}</p>
+    return `<nav class="adm-nav" aria-label="${ui.esc(t('Sections de l’administration'))}">${groups.map(([g, i, items]) => `<div class="adm-nav-group">
+        <p class="adm-nav-heading" id="adm-nav-g${i}">${ui.esc(groupLabel(g))}</p>
         <ul class="adm-nav-list" aria-labelledby="adm-nav-g${i}">${items.map(link).join('')}</ul>
       </div>`).join('')}</nav>`;
   }
@@ -110,19 +117,19 @@
     const serverName = window.KinoServer?.current()?.serverName || '';
     return `<div class="page adm">
       <header class="page-head adm-page-head">
-        <div>${serverName ? `<p class="eyebrow adm-server-name">${ui.esc(serverName)}</p>` : ''}<h1 class="display">Administration</h1></div>
+        <div>${serverName ? `<p class="eyebrow adm-server-name">${ui.esc(serverName)}</p>` : ''}<h1 class="display">${ui.esc(t('Administration'))}</h1></div>
       </header>
       <div class="adm-layout">
         ${navHTML(list, active?.id || '')}
-        <div class="adm-view" id="adm-view" tabindex="-1" aria-label="${ui.esc(active?.label || 'Administration')}"></div>
+        <div class="adm-view" id="adm-view" tabindex="-1" aria-label="${ui.esc(active?.label || t('Administration'))}"></div>
       </div>
     </div>`;
   }
 
   function missingSectionHTML(count) {
     return count
-      ? ui.empty({ title: 'Section introuvable', text: 'Cette page de l’administration n’existe pas, ou plus. Choisis une section dans la liste.' })
-      : ui.empty({ title: 'Aucune section disponible', text: 'Les pages de l’administration ne sont pas chargées. Recharge la page.' });
+      ? ui.empty({ title: t('Section introuvable'), text: t('Cette page de l’administration n’existe pas, ou plus. Choisis une section dans la liste.') })
+      : ui.empty({ title: t('Aucune section disponible'), text: t('Les pages de l’administration ne sont pas chargées. Recharge la page.') });
   }
 
   /** Arrow keys (keyboard and TV remote) move between the nav links; Home / End jump to the ends. */

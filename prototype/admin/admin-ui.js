@@ -4,6 +4,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const TOAST_MS = 4500;
   const TOAST_ERROR_MS = 8000;
   const TONES = ['neutral', 'good', 'warn', 'bad'];
@@ -82,7 +83,7 @@
     return `<button class="btn adm-btn ${cls}" type="button" data-adm-action="${esc(action)}">${icon || ''}<span>${esc(label)}</span></button>`;
   }
 
-  function table({ columns = [], rows = [], empty: emptyText = 'Rien à afficher pour l’instant.' } = {}) {
+  function table({ columns = [], rows = [], empty: emptyText = t('Rien à afficher pour l’instant.') } = {}) {
     if (!rows.length) return `<p class="adm-table-empty">${esc(emptyText)}</p>`;
     const cls = (c) => (c?.className ? ` class="${esc(c.className)}"` : '');
     const head = columns.map((c) => `<th scope="col"${cls(c)}>${esc(c.label)}</th>`).join('');
@@ -98,19 +99,19 @@
     return `<div class="adm-empty">${title ? `<p class="adm-empty-title">${esc(title)}</p>` : ''}${text ? `<p class="adm-empty-text">${esc(text)}</p>` : ''}</div>`;
   }
 
-  function loading(text = 'Chargement…') {
+  function loading(text = t('Chargement…')) {
     return `<div class="adm-loading" role="status" aria-live="polite"><span class="adm-spinner" aria-hidden="true"></span><span>${esc(text)}</span></div>`;
   }
 
   /** Friendly error block. Its "Réessayer" button (data-adm-action="retry") re-renders the section. */
   function error(err) {
     const known = err && typeof err.message === 'string' && (err.kind || err.name === 'ApiError');
-    const message = known ? err.message : 'Une erreur inattendue est survenue. Réessaie dans un instant.';
-    const reconnect = err?.kind === 'auth' ? '<a class="btn adm-btn adm-btn--ghost" href="#/connect">Se reconnecter</a>' : '';
+    const message = known ? err.message : t('Une erreur inattendue est survenue. Réessaie dans un instant.');
+    const reconnect = err?.kind === 'auth' ? `<a class="btn adm-btn adm-btn--ghost" href="#/connect">${esc(t('Se reconnecter'))}</a>` : '';
     return `<div class="adm-error" role="alert">
       <span class="adm-error-icon">${ICONS.alert}</span>
-      <div class="adm-error-text"><p class="adm-error-title">Ça n’a pas fonctionné</p><p>${esc(message)}</p>
-        <div class="adm-error-actions">${button({ label: 'Réessayer', action: 'retry', variant: 'ghost' })}${reconnect}</div></div>
+      <div class="adm-error-text"><p class="adm-error-title">${esc(t('Ça n’a pas fonctionné'))}</p><p>${esc(message)}</p>
+        <div class="adm-error-actions">${button({ label: t('Réessayer'), action: 'retry', variant: 'ghost' })}${reconnect}</div></div>
     </div>`;
   }
 
@@ -157,20 +158,20 @@
   /** Shows a short message at the bottom of the screen; errors stay longer. Click to dismiss. */
   function toast(message, tone = 'neutral') {
     const item = document.createElement('div');
-    const t = TONES.includes(tone) ? tone : 'neutral';
-    item.className = `adm-toast adm-toast--${t}`;
+    const kind = TONES.includes(tone) ? tone : 'neutral';
+    item.className = `adm-toast adm-toast--${kind}`;
     item.textContent = String(message ?? '');
     const remove = () => { item.classList.add('is-leaving'); setTimeout(() => item.remove(), 250); };
     item.addEventListener('click', remove);
     toastRoot().appendChild(item);
-    setTimeout(remove, t === 'bad' ? TOAST_ERROR_MS : TOAST_MS);
+    setTimeout(remove, kind === 'bad' ? TOAST_ERROR_MS : TOAST_MS);
   }
 
   // ---------- Commands to copy ----------
 
   /** A command the owner runs on the Kino machine, with its « Copier » button (data-copy: call copyText on click). */
   function command(text) {
-    return `<div class="adm-update-command"><code class="adm-mono">${esc(text)}</code><button class="btn adm-btn adm-btn--ghost" type="button" data-copy="${esc(text)}">Copier</button></div>`;
+    return `<div class="adm-update-command"><code class="adm-mono">${esc(text)}</code><button class="btn adm-btn adm-btn--ghost" type="button" data-copy="${esc(text)}">${esc(t('Copier'))}</button></div>`;
   }
 
   /** The old way to copy, for plain http addresses at home where the clipboard API does not exist. */
@@ -186,7 +187,7 @@
     return done;
   }
 
-  async function copyText(text, copied = 'Commande copiée.') {
+  async function copyText(text, copied = t('Commande copiée.')) {
     let done = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -194,7 +195,7 @@
     } catch {
       done = copyOldWay(text);
     }
-    toast(done ? copied : 'Copie impossible ici : sélectionne le texte à la souris.', done ? 'good' : 'warn');
+    toast(done ? copied : t('Copie impossible ici : sélectionne le texte à la souris.'), done ? 'good' : 'warn');
   }
 
   // ---------- Save bar ----------
@@ -204,11 +205,11 @@
     bar.className = 'adm-savebar';
     bar.hidden = true;
     bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', 'Modifications non enregistrées');
-    bar.innerHTML = `<p class="adm-savebar-text">Tu as des modifications non enregistrées.</p>
+    bar.setAttribute('aria-label', t('Modifications non enregistrées'));
+    bar.innerHTML = `<p class="adm-savebar-text">${esc(t('Tu as des modifications non enregistrées.'))}</p>
       <div class="adm-savebar-actions">
-        <button class="btn adm-btn adm-btn--ghost" type="button" data-adm-save="reset">Annuler</button>
-        <button class="btn btn-primary adm-btn adm-btn--primary" type="button" data-adm-save="save">Enregistrer</button>
+        <button class="btn adm-btn adm-btn--ghost" type="button" data-adm-save="reset">${esc(t('Annuler'))}</button>
+        <button class="btn btn-primary adm-btn adm-btn--primary" type="button" data-adm-save="save">${esc(t('Enregistrer'))}</button>
       </div>`;
     return bar;
   }
@@ -225,7 +226,7 @@
   function setBusy(bar, busy) {
     bar.querySelectorAll('button').forEach((b) => { b.disabled = busy; });
     bar.setAttribute('aria-busy', String(busy));
-    bar.querySelector('[data-adm-save="save"]').lastChild.textContent = busy ? 'Enregistrement…' : 'Enregistrer';
+    bar.querySelector('[data-adm-save="save"]').lastChild.textContent = busy ? t('Enregistrement…') : t('Enregistrer');
   }
 
   /**
@@ -266,9 +267,9 @@
     try {
       if (onSave) await onSave(formValues(rootEl));
       rebase();
-      toast('Modifications enregistrées', 'good');
+      toast(t('Modifications enregistrées'), 'good');
     } catch (err) {
-      toast(err?.message || 'L’enregistrement a échoué.', 'bad');
+      toast(err?.message || t('L’enregistrement a échoué.'), 'bad');
     } finally {
       if (bar.isConnected) setBusy(bar, false);
     }

@@ -5,17 +5,18 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const H = window.KinoHealthChecks;
   const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>';
   const REMOTE_TIMEOUT_MS = 6000;
   const BADGES = {
-    ok: ['OK', 'good'], warn: ['À regarder', 'warn'], bad: ['Problème', 'bad'], off: ['Désactivé', 'neutral'], unknown: ['Inconnu', 'neutral'],
+    ok: [t('OK'), 'good'], warn: [t('À regarder|santé'), 'warn'], bad: [t('Problème'), 'bad'], off: [t('Désactivé'), 'neutral'], unknown: [t('Inconnu'), 'neutral'],
   };
   const GROUPS = [
-    ['Le serveur', ['server', 'update', 'libraries', 'disk', 'data-disk', 'tasks', 'backup', 'temporary']],
-    ['Les services de Kino', ['keys', 'key-omdb', 'key-tmdb', 'key-kino', 'ratings']],
-    ['Téléchargements', ['downloads', 'downloads-space', 'radarr', 'sonarr', 'vpn']],
-    ['Accès', ['secure', 'remote']],
+    [t('Le serveur'), ['server', 'update', 'libraries', 'disk', 'data-disk', 'tasks', 'backup', 'temporary']],
+    [t('Les services de Kino'), ['keys', 'key-omdb', 'key-tmdb', 'key-kino', 'ratings']],
+    [t('Téléchargements'), ['downloads', 'downloads-space', 'radarr', 'sonarr', 'vpn']],
+    [t('Accès'), ['secure', 'remote']],
   ];
 
   /** A call to one of Kino's own services with the session's token; null when it is not there or fails. */
@@ -81,15 +82,15 @@
       return rows.length ? ui.card({ title, body: `<ul class="adm-health-list">${rows.map((c) => rowHTML(ui, c)).join('')}</ul>` }) : '';
     }).join('');
     return ui.header({
-      title: 'État du serveur',
-      intro: 'Tout ce qui fait marcher Kino, vérifié d’un coup. Chaque point à régler mène à la page qui le corrige.',
-      actions: ui.button({ label: 'Revérifier', action: 'health-again' }),
+      title: t('État du serveur'),
+      intro: t('Tout ce qui fait marcher Kino, vérifié d’un coup. Chaque point à régler mène à la page qui le corrige.'),
+      actions: ui.button({ label: t('Revérifier'), action: 'health-again' }),
     }) + `<p class="adm-health-summary adm-health-summary--${sum.state}" role="status">${ui.esc(sum.text)}</p>${groups}`;
   }
 
   async function render(view, ctx) {
     const { ui, api } = ctx;
-    view.innerHTML = ui.loading('Vérification en cours…');
+    view.innerHTML = ui.loading(t('Vérification en cours…'));
     const checks = judge(await gather(api));
     if (!ctx.isCurrent()) return;
     view.innerHTML = `<div class="adm-health">${pageHTML(ui, checks)}</div>`;
@@ -98,7 +99,7 @@
     view.querySelector('[data-adm-action="health-again"]').addEventListener('click', () => render(view, ctx));
   }
 
-  if (H) window.KinoAdmin.register({ id: 'health', group: 'Serveur', label: 'État du serveur', order: 5, icon: ICON, render });
+  if (H) window.KinoAdmin.register({ id: 'health', group: 'Serveur', label: t('État du serveur'), order: 5, icon: ICON, render });
 
   /** Every check, for the dot on the Administration button (health-alert.js). */
   window.KinoHealth = { run: async (api) => judge(await gather(api)) };

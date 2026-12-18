@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  const { t } = globalThis.KinoI18n;
   const BASE = '/keys-api';
   const PAGE = '#/admin/users/invite';
 
@@ -17,15 +18,15 @@
   }
 
   function dateText(iso, timeZone) {
-    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone })
+    return new Intl.DateTimeFormat(globalThis.KinoI18n.locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone })
       .format(new Date(iso));
   }
 
   /** { text, tone } of an invitation's state, for its badge. */
   function stateText(invite, timeZone) {
-    if (invite.state === 'used') return { text: `Compte créé : ${invite.usedBy || 'sans nom'}`, tone: 'good' };
-    if (invite.state === 'open') return { text: `En attente, jusqu’au ${dateText(invite.expiresAt, timeZone)}`, tone: 'warn' };
-    return { text: 'Expirée', tone: 'neutral' };
+    if (invite.state === 'used') return { text: t('Compte créé : {name}', { name: invite.usedBy || t('sans nom') }), tone: 'good' };
+    if (invite.state === 'open') return { text: t('En attente, jusqu’au {date}', { date: dateText(invite.expiresAt, timeZone) }), tone: 'warn' };
+    return { text: t('Expirée'), tone: 'neutral' };
   }
 
   /** The profile types an invitation can give: never « Administrateur ». */
@@ -45,11 +46,11 @@
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new Error('Le service des invitations ne répond pas.');
+      throw new Error(t('Le service des invitations ne répond pas.'));
     }
     const json = await res.json().catch(() => null);
-    if (!json) throw new Error('Le service des invitations n’est pas encore démarré sur ce serveur : redémarre Kino.');
-    if (!json.ok) throw new Error(json.error || 'La demande a échoué.');
+    if (!json) throw new Error(t('Le service des invitations n’est pas encore démarré sur ce serveur : redémarre Kino.'));
+    if (!json.ok) throw new Error(json.error || t('La demande a échoué.'));
     return json.data;
   }
 
@@ -60,29 +61,28 @@
       const state = stateText(inv, undefined);
       const who = inv.note ? `${inv.note} · ${inv.label}` : inv.label;
       const actions = inv.state === 'open'
-        ? ui.button({ label: 'Copier le lien', action: `invite-copy:${inv.id}` })
-          + ui.button({ label: 'Annuler', action: `invite-drop:${inv.id}` })
-        : ui.button({ label: 'Retirer de la liste', action: `invite-drop:${inv.id}` });
+        ? ui.button({ label: t('Copier le lien'), action: `invite-copy:${inv.id}` })
+          + ui.button({ label: t('Annuler'), action: `invite-drop:${inv.id}` })
+        : ui.button({ label: t('Retirer de la liste'), action: `invite-drop:${inv.id}` });
       return [ui.esc(who), ui.badge(state.text, state.tone), `<span class="adm-invites-actions">${actions}</span>`];
     });
   }
 
   function cardHtml(data, ui) {
     const table = data.invites.length
-      ? ui.table({ columns: [{ label: 'Pour' }, { label: 'État' }, { label: 'Actions' }], rows: rowsOf(data, ui) }) : '';
+      ? ui.table({ columns: [{ label: t('Pour') }, { label: t('État') }, { label: t('Actions') }], rows: rowsOf(data, ui) }) : '';
     return ui.card({
-      title: 'Invitations',
-      intro: 'Envoie un lien à un proche : il choisit lui-même son nom et son mot de passe, avec les limites que tu as choisies. '
-        + 'Un lien ne sert qu’une fois, pendant 7 jours.',
+      title: t('Invitations'),
+      intro: t('Envoie un lien à un proche : il choisit lui-même son nom et son mot de passe, avec les limites que tu as choisies. Un lien ne sert qu’une fois, pendant 7 jours.'),
       body: table,
-      footer: ui.button({ label: 'Inviter quelqu’un', action: 'invite-new', variant: 'primary' }),
+      footer: ui.button({ label: t('Inviter quelqu’un'), action: 'invite-new', variant: 'primary' }),
     });
   }
 
   async function dropInvite(box, ctx, state, invite, el) {
     const { ui } = ctx;
-    if (invite.state === 'open' && !(await ui.confirm({ title: 'Annuler cette invitation ?',
-      text: 'Le lien ne marchera plus. Tu pourras en créer un autre.', confirmLabel: 'Annuler l’invitation', danger: true }))) return;
+    if (invite.state === 'open' && !(await ui.confirm({ title: t('Annuler cette invitation ?'),
+      text: t('Le lien ne marchera plus. Tu pourras en créer un autre.'), confirmLabel: t('Annuler l’invitation'), danger: true }))) return;
     el.disabled = true;
     try {
       state.data = await call('DELETE', `/invites/${encodeURIComponent(invite.id)}`);
@@ -99,7 +99,7 @@
     try {
       state.data = await call('GET', '/invites');
     } catch (err) {
-      if (ctx.isCurrent()) box.innerHTML = ui.card({ title: 'Invitations', intro: err.message });
+      if (ctx.isCurrent()) box.innerHTML = ui.card({ title: t('Invitations'), intro: err.message });
       return;
     }
     if (!ctx.isCurrent()) return;
@@ -111,7 +111,7 @@
       if (action === 'invite-new') { ctx.go(PAGE); return; }
       const invite = state.data.invites.find((i) => i.id === id);
       if (!invite) return;
-      if (action === 'invite-copy') ui.copyText(linkOf(invite.code, state.data.publicBase), 'Lien copié.');
+      if (action === 'invite-copy') ui.copyText(linkOf(invite.code, state.data.publicBase), t('Lien copié.'));
       if (action === 'invite-drop') dropInvite(box, ctx, state, invite, el);
     });
   }
@@ -126,33 +126,32 @@
   }
 
   function formHtml(P, data, ui, kit) {
-    const who = ui.field({ id: 'i-note', label: 'Pour qui ?', placeholder: 'Mamie',
-      hint: 'Facultatif. Sa page d’invitation lui dira « Bienvenue, Mamie ! », et tu le retrouves dans la liste. La personne choisira elle-même le nom de son profil.' })
-      + ui.select({ id: 'u-preset', label: 'Modèle', value: 'adult',
-        hint: 'Il pré-remplit les réglages ci-dessous ; tu peux tout ajuster.',
-        options: invitePresets(P.PRESETS).map((p) => ({ value: p.id, label: `${p.label} : ${p.hint}` })) });
+    const who = ui.field({ id: 'i-note', label: t('Pour qui ?'), placeholder: t('Mamie'),
+      hint: t('Facultatif. Sa page d’invitation lui dira « Bienvenue, Mamie ! », et tu le retrouves dans la liste. La personne choisira elle-même le nom de son profil.') })
+      + ui.select({ id: 'u-preset', label: t('Modèle'), value: 'adult',
+        hint: t('Il pré-remplit les réglages ci-dessous ; tu peux tout ajuster.'),
+        options: invitePresets(P.PRESETS).map((p) => ({ value: p.id, label: t('{label} : {hint}', { label: p.label, hint: p.hint }) })) });
     return kit.backLink(ui)
-      + ui.header({ title: 'Inviter quelqu’un', intro: 'Choisis ce que son profil pourra faire, puis envoie-lui le lien.' })
-      + ui.card({ title: 'Invitation', body: who })
+      + ui.header({ title: t('Inviter quelqu’un'), intro: t('Choisis ce que son profil pourra faire, puis envoie-lui le lien.') })
+      + ui.card({ title: t('Invitation'), body: who })
       + `<div data-users-policy>${kit.policyCards(P, P.applyPreset({}, 'adult', data.ratings), data, ui)}</div>`
-      + `<div class="adm-users-actions">${ui.button({ label: 'Créer le lien', action: 'invite-create', variant: 'primary' })}</div>`;
+      + `<div class="adm-users-actions">${ui.button({ label: t('Créer le lien'), action: 'invite-create', variant: 'primary' })}</div>`;
   }
 
   function linkHtml(invite, publicBase, ui, kit) {
     const link = linkOf(invite.code, publicBase);
-    const share = navigator.share ? ui.button({ label: 'Partager…', action: 'invite-share' }) : '';
+    const share = navigator.share ? ui.button({ label: t('Partager…'), action: 'invite-share' }) : '';
     const reach = publicBase ? ''
-      : '<p class="adm-users-note">Ce lien utilise l’adresse de cette page : il ne marche que là où elle s’ouvre (chez toi). '
-        + 'Pour inviter quelqu’un qui habite ailleurs, règle d’abord l’accès à distance.</p>';
+      : `<p class="adm-users-note">${t('Ce lien utilise l’adresse de cette page : il ne marche que là où elle s’ouvre (chez toi). Pour inviter quelqu’un qui habite ailleurs, règle d’abord l’accès à distance.')}</p>`;
     return kit.backLink(ui)
-      + ui.header({ title: 'Le lien est prêt', intro: 'Envoie-le par message ou par e-mail à la personne invitée.' })
+      + ui.header({ title: t('Le lien est prêt'), intro: t('Envoie-le par message ou par e-mail à la personne invitée.') })
       + ui.card({
-        title: invite.note ? `Invitation pour ${invite.note}` : 'Invitation',
-        intro: `Profil « ${invite.label} ». Le lien ne sert qu’une fois, jusqu’au ${dateText(invite.expiresAt)}.`,
-        body: `<div class="adm-field adm-invite-field"><label class="adm-label" for="invite-link">Lien</label>`
+        title: invite.note ? t('Invitation pour {name}', { name: invite.note }) : t('Invitation'),
+        intro: t('Profil « {profile} ». Le lien ne sert qu’une fois, jusqu’au {date}.', { profile: invite.label, date: dateText(invite.expiresAt) }),
+        body: `<div class="adm-field adm-invite-field"><label class="adm-label" for="invite-link">${t('Lien')}</label>`
           + `<input class="adm-input adm-invite-link" id="invite-link" type="text" readonly spellcheck="false" value="${ui.esc(link)}"></div>${reach}`,
-        footer: ui.button({ label: 'Copier le lien', action: 'invite-copy', variant: 'primary' }) + share
-          + ui.button({ label: 'Retour aux utilisateurs', action: 'invite-back' }),
+        footer: ui.button({ label: t('Copier le lien'), action: 'invite-copy', variant: 'primary' }) + share
+          + ui.button({ label: t('Retour aux utilisateurs'), action: 'invite-back' }),
       });
   }
 
@@ -162,8 +161,8 @@
     const link = linkOf(invite.code, publicBase);
     root.querySelector('.adm-invite-link')?.addEventListener('focus', (e) => e.target.select());
     kit.onAction(root, {
-      'invite-copy': () => ui.copyText(link, 'Lien copié.'),
-      'invite-share': () => navigator.share({ title: 'Kino', text: 'Je t’invite sur Kino : ouvre ce lien pour créer ton compte.', url: link })
+      'invite-copy': () => ui.copyText(link, t('Lien copié.')),
+      'invite-share': () => navigator.share({ title: 'Kino', text: t('Je t’invite sur Kino : ouvre ce lien pour créer ton compte.'), url: link })
         .catch(() => {}),   // the person closed the share sheet
       'invite-back': () => ctx.go('#/admin/users'),
     });
@@ -193,7 +192,7 @@
 
   async function renderInvite(view, ctx, kit) {
     const { ui } = ctx;
-    view.innerHTML = ui.loading('Préparation de l’invitation…');
+    view.innerHTML = ui.loading(t('Préparation de l’invitation…'));
     const data = { ...(await kit.loadRefs(ctx)), self: false };
     if (!ctx.isCurrent()) return;
     const P = kit.policyKit();

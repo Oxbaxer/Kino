@@ -32,7 +32,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Not a developer; a cinephile with a Blu-ray collection in every format. Explain plainly, no jargon.
 - **Always answer in French, with « tu ».** Code, comments, commit messages and technical docs: English.
   README.md and docs/FONCTIONNALITES.md: French, « vous » style. Interface text: French, « tu », written in `t('…')` with its English in
-  `prototype/i18n/en-*.js` (a test fails when one is missing; Administration is still French only).
+  `prototype/i18n/en-*.js` (a test fails when one is missing; Administration too, in `i18n/en-admin-*.js`).
 - End each turn with what was done, what was verified, what was not, and **one** clear question when the
   next step is theirs (commit? push? restart?). Never repeat a question they passed over.
 
@@ -69,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (321 tests as of 2026-12-15); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (325 tests as of 2026-12-18); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -229,6 +229,58 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-18 · Claude · Plain reasons when Radarr / Sonarr refuse a source (v2026.12.18, uncommitted)
+- What: `lib.mjs refusalMessage(service, body)` turns their error answer into French (« ne correspond à aucun épisode…
+  sans doute un film », « ne correspond pas à ce film »; else their own words, cut at 160 characters) and
+  `notAiredYet(series)` gives a series' first-episode date when it is not out yet. `arr.mjs ask` uses the first for 4xx
+  answers (no more « Regarde son journal », which the owner cannot reach) and says « ne répond pas » otherwise;
+  `notAiredOf(arr)` + `server.mjs sourcesOf` send `notAired`. `admin/requests.js`: a « pas encore sortie : premier
+  épisode le … » note at the top of the panel advising « Laisser Sonarr chercher automatiquement », and a failed
+  « Valider » keeps its message in the panel (`approveError`) besides the toast. English in en-admin-requests.js.
+- Why: the owner, after the Harry Potter investigation below: « Oui, corrige ».
+- Verified: 325/325 tests (2 new in lib.test.mjs). `kino-requests` restarted (`link: done`); inside it `notAiredOf` gives
+  2026-12-25 for Harry Potter, null for an aired series and a film. Panel on the fake-server harness in a separate tab with
+  stubbed sources: note with the date, refusal kept in the panel. Not verified: a real refusal on screen.
+- State: uncommitted (with Administration in English); kino-requests restarted.
+- Next: the owner reloads Administration › Demandes and opens Harry Potter.
+
+### 2026-12-18 · Claude · « Harry Potter » will not download (investigation, read-only)
+- What: the pending request is the TV series « Harry Potter » (TMDb 224377, Sonarr id 20): Sonarr says « upcoming »,
+  first episode on 2026-12-25, 0 of 8 episodes aired. Every source chosen was refused by Sonarr `POST /release` with
+  404 « Unable to find matching series and episodes » (the releases found are the films, not episodes). Kino showed only
+  `arr.mjs ask`'s generic « Sonarr a refusé l’opération. Regarde son journal (Système › Événements) », and Sonarr's UI
+  is bound to 127.0.0.1, so the owner could not find why. « Harry Potter et la Coupe de feu » (film) is available since
+  2026-12-09. The « fetch failed » lines in kino-requests are from Sonarr / Radarr restarts, not this.
+- Why: the owner: « j'essaye de télécharger harry potter, mais j'y arrive pas, je trouve pas les message d'erreur ».
+- Verified: requests.json, kino-requests and kino-sonarr logs, Sonarr `/series/20` (read-only). Nothing changed.
+- State: nothing changed on the server.
+- Next: possible fix: say the reason plainly when Sonarr / Radarr refuse a source, and warn when a series has no aired
+  episode yet. The films are asked one by one (each film is its own request).
+
+### 2026-12-15 · Claude · Administration in English (v2026.12.15, uncommitted)
+- What: the 25 `prototype/admin/*.js` files use `t()` / `n()` (3 sonnet sub-agents on separate files); new
+  dictionaries `i18n/en-admin-requests.js`, `en-admin-users.js`, `en-admin-system.js` (~1,400 sentences) loaded in
+  index.html; dates and numbers use `KinoI18n.locale`. Menu groups stay French identifiers (`group: 'Serveur'`…)
+  shown through `admin.js groupLabel` (a sub-agent had wrapped them in t(), which would have put every section under
+  « Advanced » in English: reverted). `i18n.js`: a key may end with a context (`'Lecture|réglages'`), French shows the word
+  alone; used where the admin needed another English (Lecture → Playback, Désactivé|compte → Disabled, À regarder|santé,
+  Installer|programme). New test: one French sentence has one English in every dictionary (« Lecture » = Playback would
+  have replaced the player's « Play » everywhere). Not translated: messages from the services, Radarr/Sonarr, Jellyfin
+  data, data written to the server (« Épisodes spéciaux », library names made for a category). Docs: FONCTIONNALITES,
+  TECHNICAL, README.en, ROADMAP (Next is empty, Blu-ray in Later).
+- Why: roadmap; the owner: « Administration en anglais ».
+- Verified: 323/323 tests. On the fake server harness in a separate tab, English: all 23 sections drawn with no script error
+  and no French left (pages with missing endpoints given empty lists); menu groups right; French unchanged.
+- State: uncommitted; live after a page reload.
+- Next: the owner looks at the Administration with Kino in English.
+
+### 2026-12-15 · Claude · Blu-ray playback set aside (docs only)
+- What: docs/ROADMAP.md: « Blu-ray collection playback » moved from « Next » to « Later ».
+- Why: the owner: « on met de coté les Blu-ray ».
+- Verified: nothing to verify (docs).
+- State: uncommitted.
+- Next: the owner picks between Administration in English and the real-world checks of §8.
 
 ### 2026-12-15 · Claude · Asking for some seasons of a series (v2026.12.14.10, uncommitted)
 - What: the request form (`pages-requests.js`) hid the season boxes until « Certaines saisons » was chosen, and with

@@ -44,7 +44,7 @@ import {
   allCategories, rootFor, proposeCategory, categoryOf, parseNewCategory, parseCategoryChange, reorder,
 } from "./categories.mjs";
 import {
-  ensureTitle, seasonsOf, seasonDetailsOf, releasesFor, indexerStatuses, retestIndexers, searchProwlarrSeries, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
+  ensureTitle, seasonsOf, seasonDetailsOf, notAiredOf, releasesFor, indexerStatuses, retestIndexers, searchProwlarrSeries, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
 } from "./arr.mjs";
 import { createReader } from "../keys/stored.mjs";
 
@@ -355,15 +355,17 @@ async function packsOf(request, { refresh = false } = {}) {
 async function sourcesOf(request, seasonParam, { refresh = false, force = false } = {}) {
   const arr = await arrOf(request);
   const seasonInfo = request.kind === "tv" ? await seasonDetailsOf(request, arr) : null;
+  // A series not out yet: what the indexers find is something else (often the films), so the panel says so.
+  const notAired = request.kind === "tv" ? await notAiredOf(arr).catch(() => null) : null;
   const seasons = seasonInfo ? seasonInfo.map((s) => s.number) : null;
   if (seasons && !seasons.length) throw new HttpError(409, "Sonarr ne connaît encore aucune des saisons demandées.");
   const season = seasons ? (seasons.includes(seasonParam) ? seasonParam : seasons[0]) : null;
   // Everything asked for is already there: no search (it would only offer to download it all again).
-  if (!force && allOnDisk(seasonInfo)) return { seasons, seasonInfo, season, sources: [], allOnDisk: true, indexerWarning: null, rateLimited: false };
+  if (!force && allOnDisk(seasonInfo)) return { seasons, seasonInfo, notAired, season, sources: [], allOnDisk: true, indexerWarning: null, rateLimited: false };
   const key = `${request.id}:${season}`;
   const cached = !refresh && found.get(key);
   if (cached && cached.until > Date.now() && cached.sources.length) {
-    return { seasons, seasonInfo, season, sources: cached.sources, indexerWarning: null, rateLimited: false };
+    return { seasons, seasonInfo, notAired, season, sources: cached.sources, indexerWarning: null, rateLimited: false };
   }
   if (refresh) {
     const before = await indexerStatuses(arr.service);
@@ -381,7 +383,7 @@ async function sourcesOf(request, seasonParam, { refresh = false, force = false 
     const after = await indexerStatuses(arr.service);
     indexerWarning = indexerWarningOf(after.statuses, after.health);
   }
-  return { seasons, seasonInfo, season, sources, indexerWarning, rateLimited: Boolean(indexerWarning) };
+  return { seasons, seasonInfo, notAired, season, sources, indexerWarning, rateLimited: Boolean(indexerWarning) };
 }
 
 /** The size of a chosen source, from the last search (0 when unknown). */

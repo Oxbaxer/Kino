@@ -5,7 +5,7 @@
 import { chmod, mkdir, statfs } from "node:fs/promises";
 import path from "node:path";
 import { APPS, appClient, prowlarrClient, qbitCall, qbitUploadTorrent } from "./link.mjs";
-import { HttpError, seasonsWanted } from "./lib.mjs";
+import { HttpError, notAiredYet, refusalMessage, seasonsWanted } from "./lib.mjs";
 import { profilePlan } from "./sources.mjs";
 
 const SEARCH_TIMEOUT_MS = 150_000;   // a release search asks every indexer
@@ -43,7 +43,8 @@ async function ask(service, method, route, body, timeoutMs) {
   } catch (err) {
     console.error(`arr: ${service} ${method} ${route.split("?")[0]}: ${err.message}`);
     if (err.name === "TimeoutError") throw new HttpError(504, `${NAMES[service]} met trop de temps à répondre : réessaie dans un instant.`);
-    throw new HttpError(502, `${NAMES[service]} a refusé l’opération. Regarde son journal (Système › Événements).`);
+    if (err.status >= 400 && err.status < 500) throw new HttpError(502, refusalMessage(service, err.body));
+    throw new HttpError(502, `${NAMES[service]} ne répond pas : réessaie dans un instant.`);
   }
 }
 
@@ -142,6 +143,12 @@ export async function seasonDetailsOf(request, arr) {
       episodeFileCount: Number(s?.statistics?.episodeFileCount) || 0,
     };
   });
+}
+
+/** A series not out yet: the date of its first episode ("" when unknown), else null (films: always null). */
+export async function notAiredOf(arr) {
+  if (arr.service !== "sonarr") return null;
+  return notAiredYet(await ask("sonarr", "GET", `/series/${arr.id}`));
 }
 
 /** The releases the indexers offer (raw, ranked by sources.mjs): a film, or one season of a series. */

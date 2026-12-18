@@ -396,3 +396,36 @@ export function seasonsWanted(request, allSeasons) {
   const known = allSeasons.filter((n) => Number.isInteger(n) && n > 0);
   return request.seasons === "all" ? known : known.filter((n) => request.seasons?.includes(n));
 }
+
+const ARR_NAMES = { radarr: "Radarr", sonarr: "Sonarr" };
+const REFUSAL_REASONS = [
+  [/matching series and episodes/i, "Cette source ne correspond à aucun épisode de la série : c’est sans doute un film, une autre série ou une saison pas encore sortie. Choisis une autre source."],
+  [/matching movie|unable to parse/i, "Cette source ne correspond pas à ce film. Choisis une autre source."],
+];
+const REFUSAL_DETAIL_MAX = 160;
+
+/**
+ * Why Radarr / Sonarr refused (the body of their error answer), in plain French. Their own log is out of reach from
+ * Kino, so an unknown reason keeps their words, cut short.
+ */
+export function refusalMessage(service, body) {
+  const name = ARR_NAMES[service] || service;
+  let message = "";
+  try { message = String(JSON.parse(body)?.message || ""); } catch { message = ""; }
+  const known = REFUSAL_REASONS.find(([pattern]) => pattern.test(message));
+  if (known) return known[1];
+  if (!message) return `${name} a refusé l’opération.`;
+  const detail = message.length > REFUSAL_DETAIL_MAX ? `${message.slice(0, REFUSAL_DETAIL_MAX)}…` : message;
+  return `${name} a refusé l’opération (« ${detail} »).`;
+}
+
+/**
+ * A series not out yet (Sonarr's series): the date of its first episode ("" when unknown), else null.
+ * @param {{ status?: string, firstAired?: string } | null} series
+ */
+export function notAiredYet(series, now = Date.now()) {
+  if (!series) return null;
+  const first = Date.parse(series.firstAired || "");
+  if (Number.isFinite(first)) return first > now ? series.firstAired : null;
+  return series.status === "upcoming" ? "" : null;
+}

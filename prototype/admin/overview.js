@@ -3,6 +3,7 @@
 (function () {
   'use strict';
 
+  const { t, n } = window.KinoI18n;
   const A = window.KinoAdmin;
   if (!A) return;
 
@@ -25,60 +26,61 @@
   };
 
   const TRANSCODE_REASONS = {
-    ContainerNotSupported: 'format de fichier non lu par l’appareil',
-    VideoCodecNotSupported: 'format vidéo non lu par l’appareil',
-    AudioCodecNotSupported: 'format audio non lu par l’appareil',
-    SubtitleCodecNotSupported: 'sous-titres à incruster dans l’image',
-    AudioIsExternal: 'piste audio dans un fichier séparé',
-    SecondaryAudioNotSupported: 'piste audio secondaire non gérée',
-    VideoProfileNotSupported: 'profil vidéo non géré',
-    VideoLevelNotSupported: 'niveau vidéo trop élevé pour l’appareil',
-    VideoResolutionNotSupported: 'résolution trop élevée pour l’appareil',
-    VideoBitDepthNotSupported: 'profondeur de couleur non gérée (10 bits)',
-    VideoFramerateNotSupported: 'nombre d’images par seconde non géré',
-    RefFramesNotSupported: 'encodage vidéo trop complexe pour l’appareil',
-    AnamorphicVideoNotSupported: 'vidéo anamorphique non gérée',
-    InterlacedVideoNotSupported: 'vidéo entrelacée non gérée',
-    AudioChannelsNotSupported: 'trop de canaux audio pour l’appareil',
-    AudioProfileNotSupported: 'profil audio non géré',
-    AudioSampleRateNotSupported: 'fréquence audio non gérée',
-    AudioBitDepthNotSupported: 'résolution audio non gérée',
-    ContainerBitrateExceedsLimit: 'débit trop élevé pour la connexion ou la limite fixée',
-    VideoBitrateNotSupported: 'débit vidéo trop élevé',
-    AudioBitrateNotSupported: 'débit audio trop élevé',
-    UnknownVideoStreamInfo: 'informations vidéo inconnues',
-    UnknownAudioStreamInfo: 'informations audio inconnues',
-    DirectPlayError: 'la lecture directe a échoué',
-    VideoRangeTypeNotSupported: 'HDR ou Dolby Vision non géré par l’appareil',
-    VideoCodecTagNotSupported: 'variante du format vidéo non gérée',
-    StreamCountExceedsLimit: 'trop de pistes dans le fichier',
-    VideoRotationNotSupported: 'vidéo pivotée non gérée',
+    ContainerNotSupported: t('format de fichier non lu par l’appareil'),
+    VideoCodecNotSupported: t('format vidéo non lu par l’appareil'),
+    AudioCodecNotSupported: t('format audio non lu par l’appareil'),
+    SubtitleCodecNotSupported: t('sous-titres à incruster dans l’image'),
+    AudioIsExternal: t('piste audio dans un fichier séparé'),
+    SecondaryAudioNotSupported: t('piste audio secondaire non gérée'),
+    VideoProfileNotSupported: t('profil vidéo non géré'),
+    VideoLevelNotSupported: t('niveau vidéo trop élevé pour l’appareil'),
+    VideoResolutionNotSupported: t('résolution trop élevée pour l’appareil'),
+    VideoBitDepthNotSupported: t('profondeur de couleur non gérée (10 bits)'),
+    VideoFramerateNotSupported: t('nombre d’images par seconde non géré'),
+    RefFramesNotSupported: t('encodage vidéo trop complexe pour l’appareil'),
+    AnamorphicVideoNotSupported: t('vidéo anamorphique non gérée'),
+    InterlacedVideoNotSupported: t('vidéo entrelacée non gérée'),
+    AudioChannelsNotSupported: t('trop de canaux audio pour l’appareil'),
+    AudioProfileNotSupported: t('profil audio non géré'),
+    AudioSampleRateNotSupported: t('fréquence audio non gérée'),
+    AudioBitDepthNotSupported: t('résolution audio non gérée'),
+    ContainerBitrateExceedsLimit: t('débit trop élevé pour la connexion ou la limite fixée'),
+    VideoBitrateNotSupported: t('débit vidéo trop élevé'),
+    AudioBitrateNotSupported: t('débit audio trop élevé'),
+    UnknownVideoStreamInfo: t('informations vidéo inconnues'),
+    UnknownAudioStreamInfo: t('informations audio inconnues'),
+    DirectPlayError: t('la lecture directe a échoué'),
+    VideoRangeTypeNotSupported: t('HDR ou Dolby Vision non géré par l’appareil'),
+    VideoCodecTagNotSupported: t('variante du format vidéo non gérée'),
+    StreamCountExceedsLimit: t('trop de pistes dans le fichier'),
+    VideoRotationNotSupported: t('vidéo pivotée non gérée'),
   };
 
   const HW_ACCEL = {
-    nvenc: 'carte graphique NVIDIA', qsv: 'Intel Quick Sync', vaapi: 'VA-API', amf: 'carte graphique AMD',
+    nvenc: t('carte graphique NVIDIA'), qsv: 'Intel Quick Sync', vaapi: 'VA-API', amf: t('carte graphique AMD'),
     videotoolbox: 'VideoToolbox', v4l2m2m: 'V4L2', rkmpp: 'Rockchip',
   };
 
   const SEVERITY = {
-    Trace: ['Détail', 'neutral'], Debug: ['Détail', 'neutral'], Information: ['Info', 'neutral'],
-    Warning: ['Attention', 'warn'], Error: ['Erreur', 'bad'], Critical: ['Critique', 'bad'], None: ['Info', 'neutral'],
+    Trace: [t('Détail'), 'neutral'], Debug: [t('Détail'), 'neutral'], Information: [t('Info'), 'neutral'],
+    Warning: [t('Attention'), 'warn'], Error: [t('Erreur'), 'bad'], Critical: [t('Critique'), 'bad'], None: [t('Info'), 'neutral'],
   };
 
   const TASK_STATUS = {
-    Completed: ['Réussie', 'good'], Failed: ['Échec', 'bad'], Cancelled: ['Arrêtée', 'warn'], Aborted: ['Interrompue', 'bad'],
+    Completed: [t('Réussie'), 'good'], Failed: [t('Échec'), 'bad'], Cancelled: [t('Arrêtée'), 'warn'], Aborted: [t('Interrompue'), 'bad'],
   };
 
   const CATEGORIES = {
-    Library: 'Bibliothèque', Maintenance: 'Entretien', Application: 'Application', 'Live TV': 'Télévision en direct',
-    Trickplay: 'Aperçus de navigation', Subtitles: 'Sous-titres', Metadata: 'Métadonnées', Plugins: 'Extensions',
+    Library: t('Bibliothèque'), Maintenance: t('Entretien'), Application: t('Application'), 'Live TV': t('Télévision en direct'),
+    Trickplay: t('Aperçus de navigation'), Subtitles: t('Sous-titres'), Metadata: t('Métadonnées'), Plugins: t('Extensions'),
   };
 
   // ---------- Formatting ----------
 
-  const nf = new Intl.NumberFormat('fr-FR');
-  const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
-  const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  const locale = () => window.KinoI18n.locale;
+  const nf = { format: (value) => new Intl.NumberFormat(locale()).format(value) };
+  const rtf = { format: (value, unit) => new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(value, unit) };
+  const dtf = { format: (date) => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) };
   const RELATIVE_STEPS = [[60, 'second'], [60, 'minute'], [24, 'hour'], [7, 'day'], [4.35, 'week'], [12, 'month'], [Infinity, 'year']];
 
   function toDate(iso) {
@@ -89,9 +91,9 @@
   /** "il y a 5 minutes", "hier", "il y a 3 semaines". */
   function relative(iso) {
     const d = toDate(iso);
-    if (!d) return 'jamais';
+    if (!d) return t('jamais');
     let value = (d.getTime() - Date.now()) / 1000;
-    if (Math.abs(value) < 45) return 'à l’instant';
+    if (Math.abs(value) < 45) return t('à l’instant');
     for (const [size, unit] of RELATIVE_STEPS) {
       if (Math.abs(value) < size) return rtf.format(Math.round(value), unit);
       value /= size;
@@ -104,7 +106,7 @@
   function duration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return '';
     const s = Math.round(ms / 1000);
-    if (s < 1) return 'moins d’une seconde';
+    if (s < 1) return t('moins d’une seconde');
     if (s < 60) return `${s} s`;
     const m = Math.floor(s / 60);
     if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
@@ -120,16 +122,14 @@
   }
 
   function fileSize(bytes) {
-    const n = Number(bytes) || 0;
-    if (n < 1024) return `${nf.format(n)} o`;
-    const units = ['Ko', 'Mo', 'Go'];
-    let v = n / 1024;
+    const size = Number(bytes) || 0;
+    if (size < 1024) return `${nf.format(size)} ${t('o')}`;
+    const units = [t('Ko'), t('Mo'), t('Go')];
+    let v = size / 1024;
     let i = 0;
     while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
-    return `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${units[i]}`;
+    return `${v.toLocaleString(locale(), { maximumFractionDigits: 1 })} ${units[i]}`;
   }
-
-  const plural = (n, one, many) => `${nf.format(n || 0)} ${n > 1 ? many : one}`;
 
   function safeDecode(value) {
     try { return decodeURIComponent(value); } catch { return value; }
@@ -176,32 +176,32 @@
   }
 
   function errorMessage(err) {
-    return (err && err.message) || 'Une erreur inattendue est survenue.';
+    return (err && err.message) || t('Une erreur inattendue est survenue.');
   }
 
   // ---------- Overview ----------
 
   function serverCard(ui, info, folders) {
     const lines = [
-      ['Nom', info.ServerName || 'Sans nom'],
-      ['Version', info.Version ? `${info.ProductName || 'Serveur'} ${info.Version}` : 'Inconnue'],
-      ['Système', [info.OperatingSystemDisplayName || info.OperatingSystem, info.SystemArchitecture].filter(Boolean).join(' · ') || 'Inconnu'],
+      [t('Nom'), info.ServerName || t('Sans nom')],
+      [t('Version'), info.Version ? `${info.ProductName || t('Serveur')} ${info.Version}` : t('Inconnue')],
+      [t('Système'), [info.OperatingSystemDisplayName || info.OperatingSystem, info.SystemArchitecture].filter(Boolean).join(' · ') || t('Inconnu')],
     ];
-    if (Array.isArray(folders)) lines.push(['Bibliothèques', plural(folders.length, 'bibliothèque', 'bibliothèques')]);
+    if (Array.isArray(folders)) lines.push([t('Bibliothèques'), n(folders.length, '{n} bibliothèque', '{n} bibliothèques', { n: nf.format(folders.length) })]);
     const notes = [];
-    if (info.HasPendingRestart) notes.push(ui.badge('Redémarrage nécessaire pour appliquer des changements', 'warn'));
-    if (info.HasUpdateAvailable) notes.push(ui.badge('Mise à jour disponible', 'good'));
+    if (info.HasPendingRestart) notes.push(ui.badge(t('Redémarrage nécessaire pour appliquer des changements'), 'warn'));
+    if (info.HasUpdateAvailable) notes.push(ui.badge(t('Mise à jour disponible'), 'good'));
     const body = `<dl class="adm-facts">${lines.map(([k, v]) => `<dt>${ui.esc(k)}</dt><dd>${ui.esc(v)}</dd>`).join('')}</dl>`
       + (notes.length ? `<p>${notes.join(' ')}</p>` : '');
-    return ui.card({ title: 'Le serveur', intro: 'Son nom, sa version et la machine sur laquelle il tourne.', body });
+    return ui.card({ title: t('Le serveur'), intro: t('Son nom, sa version et la machine sur laquelle il tourne.'), body });
   }
 
   function countsCard(ui, counts) {
     const items = [
-      ['Films', counts.MovieCount], ['Séries', counts.SeriesCount], ['Épisodes', counts.EpisodeCount],
+      [t('Films'), counts.MovieCount], [t('Séries'), counts.SeriesCount], [t('Épisodes'), counts.EpisodeCount],
     ];
     const body = `<dl class="adm-stats">${items.map(([k, v]) => `<div><dt>${ui.esc(k)}</dt><dd>${ui.esc(nf.format(v || 0))}</dd></div>`).join('')}</dl>`;
-    return ui.card({ title: 'Ta collection', intro: 'Ce que le serveur a trouvé dans tes bibliothèques.', body });
+    return ui.card({ title: t('Ta collection'), intro: t('Ce que le serveur a trouvé dans tes bibliothèques.'), body });
   }
 
   function sessionTitle(item) {
@@ -209,32 +209,32 @@
     if (item.Type === 'Episode') {
       const code = item.ParentIndexNumber != null && item.IndexNumber != null
         ? ` · S${String(item.ParentIndexNumber).padStart(2, '0')}E${String(item.IndexNumber).padStart(2, '0')}` : '';
-      return `${item.SeriesName || 'Série'}${code} · ${item.Name || ''}`;
+      return `${item.SeriesName || t('Série')}${code} · ${item.Name || ''}`;
     }
-    return item.ProductionYear ? `${item.Name} (${item.ProductionYear})` : item.Name || 'Titre inconnu';
+    return item.ProductionYear ? `${item.Name} (${item.ProductionYear})` : item.Name || t('Titre inconnu');
   }
 
   function playMethodCell(ui, s) {
     const method = s.PlayState && s.PlayState.PlayMethod;
-    const t = s.TranscodingInfo;
-    const transcoding = method === 'Transcode' || (t && (t.IsVideoDirect === false || t.IsAudioDirect === false));
+    const tc = s.TranscodingInfo;
+    const transcoding = method === 'Transcode' || (tc && (tc.IsVideoDirect === false || tc.IsAudioDirect === false));
     if (!transcoding) {
       return method === 'DirectStream'
-        ? `${ui.badge('Lecture directe', 'good')}<div class="adm-hint">Seule l’enveloppe du fichier est adaptée, l’image reste intacte.</div>`
-        : `${ui.badge('Lecture directe', 'good')}<div class="adm-hint">Le fichier est lu tel quel, sans effort pour le serveur.</div>`;
+        ? `${ui.badge(t('Lecture directe'), 'good')}<div class="adm-hint">${t('Seule l’enveloppe du fichier est adaptée, l’image reste intacte.')}</div>`
+        : `${ui.badge(t('Lecture directe'), 'good')}<div class="adm-hint">${t('Le fichier est lu tel quel, sans effort pour le serveur.')}</div>`;
     }
-    const reasons = ((t && t.TranscodeReasons) || []).map((r) => TRANSCODE_REASONS[r] || r);
-    const accel = t && HW_ACCEL[t.HardwareAccelerationType];
-    const why = reasons.length ? `Pourquoi : ${reasons.join(', ')}.` : 'Le serveur convertit la vidéo pour cet appareil.';
-    return `${ui.badge('Conversion', 'warn')}<div class="adm-hint">${ui.esc(why)}${accel ? ` ${ui.esc(`Accélérée par : ${accel}.`)}` : ' Faite par le processeur.'}</div>`;
+    const reasons = ((tc && tc.TranscodeReasons) || []).map((r) => TRANSCODE_REASONS[r] || r);
+    const accel = tc && HW_ACCEL[tc.HardwareAccelerationType];
+    const why = reasons.length ? t('Pourquoi : {reasons}.', { reasons: reasons.join(', ') }) : t('Le serveur convertit la vidéo pour cet appareil.');
+    return `${ui.badge(t('Conversion'), 'warn')}<div class="adm-hint">${ui.esc(why)}${accel ? ` ${ui.esc(t('Accélérée par : {accel}.', { accel }))}` : ` ${t('Faite par le processeur.')}`}</div>`;
   }
 
   function progressCell(ui, s) {
     const pos = (s.PlayState && s.PlayState.PositionTicks) || 0;
     const total = (s.NowPlayingItem && s.NowPlayingItem.RunTimeTicks) || 0;
     const pct = total ? Math.min(100, Math.round((pos / total) * 100)) : 0;
-    const paused = s.PlayState && s.PlayState.IsPaused ? ' · en pause' : '';
-    const label = total ? `${clock(pos)} sur ${clock(total)} (${pct} %)${paused}` : `${clock(pos)}${paused}`;
+    const paused = s.PlayState && s.PlayState.IsPaused ? ` · ${t('en pause')}` : '';
+    const label = total ? t('{current} sur {total} ({pct} %){paused}', { current: clock(pos), total: clock(total), pct, paused }) : `${clock(pos)}${paused}`;
     return `<progress max="100" value="${pct}" aria-label="${ui.esc(label)}"></progress><div class="adm-hint">${ui.esc(label)}</div>`;
   }
 
@@ -243,15 +243,15 @@
     if (!watching.length) {
       const connected = (sessions || []).length;
       return ui.empty({
-        title: 'Personne ne regarde en ce moment',
-        text: connected ? `${plural(connected, 'appareil connecté', 'appareils connectés')}, mais aucune lecture en cours.` : 'Aucun appareil connecté récemment.',
+        title: t('Personne ne regarde en ce moment'),
+        text: connected ? t('{devices}, mais aucune lecture en cours.', { devices: n(connected, '{n} appareil connecté', '{n} appareils connectés', { n: nf.format(connected) }) }) : t('Aucun appareil connecté récemment.'),
       });
     }
     return ui.table({
-      columns: [{ label: 'Titre' }, { label: 'Qui' }, { label: 'Progression' }, { label: 'Lecture' }],
+      columns: [{ label: t('Titre') }, { label: t('Qui') }, { label: t('Progression') }, { label: t('Lecture|réglages') }],
       rows: watching.map((s) => [
         ui.esc(sessionTitle(s.NowPlayingItem)),
-        `${ui.esc(s.UserName || 'Inconnu')}<div class="adm-hint">${ui.esc([s.DeviceName, s.Client].filter(Boolean).join(' · '))}</div>`,
+        `${ui.esc(s.UserName || t('Inconnu'))}<div class="adm-hint">${ui.esc([s.DeviceName, s.Client].filter(Boolean).join(' · '))}</div>`,
         progressCell(ui, s),
         playMethodCell(ui, s),
       ]),
@@ -261,8 +261,8 @@
   function sessionsCard(ui, sessionsResult) {
     const body = sessionsResult.status === 'fulfilled' ? sessionsBody(ui, sessionsResult.value) : ui.error(sessionsResult.reason);
     return ui.card({
-      title: 'En train de regarder',
-      intro: 'Les lectures en cours, mises à jour toutes les 10 secondes. « Conversion » veut dire que le serveur adapte la vidéo pour l’appareil.',
+      title: t('En train de regarder'),
+      intro: t('Les lectures en cours, mises à jour toutes les 10 secondes. « Conversion » veut dire que le serveur adapte la vidéo pour l’appareil.'),
       body: `<div data-ov-sessions aria-live="polite">${body}</div>`,
     });
   }
@@ -281,9 +281,9 @@
 
   function activityTable(ui, entries) {
     return ui.table({
-      columns: [{ label: 'Quand' }, { label: 'Événement' }, { label: 'Gravité' }],
+      columns: [{ label: t('Quand') }, { label: t('Événement') }, { label: t('Gravité') }],
       rows: activityRows(ui, entries || []),
-      empty: 'Rien ne s’est passé pour l’instant.',
+      empty: t('Rien ne s’est passé pour l’instant.'),
     });
   }
 
@@ -291,38 +291,38 @@
     const body = result.status === 'fulfilled'
       ? activityTable(ui, (result.value && result.value.Items) || []) : ui.error(result.reason);
     return ui.card({
-      title: 'Activité récente',
-      intro: 'Les derniers événements : connexions, lectures, ajouts à la collection.',
+      title: t('Activité récente'),
+      intro: t('Les derniers événements : connexions, lectures, ajouts à la collection.'),
       body,
-      footer: '<a class="adm-link" href="#/admin/activity">Voir tout le journal</a>',
+      footer: `<a class="adm-link" href="#/admin/activity">${t('Voir tout le journal')}</a>`,
     });
   }
 
   function powerCard(ui, info) {
     const restartHint = info.CanSelfRestart === false
-      ? 'Ton installation ne sait peut-être pas redémarrer seule : il faudra peut-être relancer le serveur à la main.'
-      : 'Utile après un changement de réglage ou si quelque chose semble bloqué.';
+      ? t('Ton installation ne sait peut-être pas redémarrer seule : il faudra peut-être relancer le serveur à la main.')
+      : t('Utile après un changement de réglage ou si quelque chose semble bloqué.');
     const body = `<p class="adm-hint">${ui.esc(restartHint)}</p><div class="adm-actions">`
-      + ui.button({ label: 'Redémarrer le serveur', action: 'restart', variant: 'ghost', icon: ICONS.restart })
-      + ui.button({ label: 'Éteindre le serveur', action: 'shutdown', variant: 'danger', icon: ICONS.power })
+      + ui.button({ label: t('Redémarrer le serveur'), action: 'restart', variant: 'ghost', icon: ICONS.restart })
+      + ui.button({ label: t('Éteindre le serveur'), action: 'shutdown', variant: 'danger', icon: ICONS.power })
       + '</div>';
-    return ui.card({ title: 'Marche et arrêt', intro: 'Ces boutons coupent les lectures en cours.', body });
+    return ui.card({ title: t('Marche et arrêt'), intro: t('Ces boutons coupent les lectures en cours.'), body });
   }
 
   async function confirmPower(ctx, kind) {
     const restart = kind === 'restart';
     const ok = await ctx.ui.confirm({
-      title: restart ? 'Redémarrer le serveur ?' : 'Éteindre le serveur ?',
+      title: restart ? t('Redémarrer le serveur ?') : t('Éteindre le serveur ?'),
       text: restart
-        ? 'Le serveur s’arrête puis se relance tout seul, en général en moins d’une minute. Les lectures en cours sont coupées et personne ne peut regarder pendant ce temps.'
-        : 'Le serveur s’arrête complètement. Plus personne ne pourra rien regarder, ni ici ni sur ses autres appareils, tant que tu ne l’auras pas relancé toi-même sur la machine ou le conteneur Docker. Les lectures en cours sont coupées.',
-      confirmLabel: restart ? 'Redémarrer' : 'Éteindre',
+        ? t('Le serveur s’arrête puis se relance tout seul, en général en moins d’une minute. Les lectures en cours sont coupées et personne ne peut regarder pendant ce temps.')
+        : t('Le serveur s’arrête complètement. Plus personne ne pourra rien regarder, ni ici ni sur ses autres appareils, tant que tu ne l’auras pas relancé toi-même sur la machine ou le conteneur Docker. Les lectures en cours sont coupées.'),
+      confirmLabel: restart ? t('Redémarrer') : t('Éteindre'),
       danger: true,
     });
     if (!ok) return;
     try {
       await ctx.api(restart ? '/System/Restart' : '/System/Shutdown', { method: 'POST' });
-      ctx.ui.toast(restart ? 'Redémarrage demandé. Le serveur revient dans un instant.' : 'Arrêt demandé. Le serveur va s’éteindre.', 'good');
+      ctx.ui.toast(restart ? t('Redémarrage demandé. Le serveur revient dans un instant.') : t('Arrêt demandé. Le serveur va s’éteindre.'), 'good');
     } catch (err) {
       ctx.ui.toast(errorMessage(err), 'bad');
     }
@@ -330,8 +330,8 @@
 
   function overviewHeader(ui) {
     return ui.header({
-      title: 'Vue d’ensemble',
-      intro: 'L’état de ton serveur en un coup d’œil : ce qu’il contient, qui regarde quoi et ce qui s’est passé.',
+      title: t('Vue d’ensemble'),
+      intro: t('L’état de ton serveur en un coup d’œil : ce qu’il contient, qui regarde quoi et ce qui s’est passé.'),
     });
   }
 
@@ -347,13 +347,13 @@
 
   async function renderOverview(view, ctx) {
     const { ui, api } = ctx;
-    mount(view, overviewHeader(ui) + ui.loading('Lecture de l’état du serveur…'));
+    mount(view, overviewHeader(ui) + ui.loading(t('Lecture de l’état du serveur…')));
     const [info, counts, sessions, activity, folders] = await loadOverview(api);
     if (!ctx.isCurrent()) return;
     if (info.status === 'rejected') { mount(view, overviewHeader(ui) + ui.error(info.reason)); return; }
     const root = mount(view, overviewHeader(ui)
       + serverCard(ui, info.value || {}, folders.status === 'fulfilled' ? folders.value : null)
-      + (counts.status === 'fulfilled' ? countsCard(ui, counts.value || {}) : ui.card({ title: 'Ta collection', body: ui.error(counts.reason) }))
+      + (counts.status === 'fulfilled' ? countsCard(ui, counts.value || {}) : ui.card({ title: t('Ta collection'), body: ui.error(counts.reason) }))
       + sessionsCard(ui, sessions)
       + recentActivityCard(ui, activity)
       + powerCard(ui, info.value || {}));
@@ -373,24 +373,24 @@
 
   function activityHeader(ui) {
     return ui.header({
-      title: 'Journal d’activité',
-      intro: 'Tout ce qui s’est passé sur le serveur, du plus récent au plus ancien : connexions, lectures, erreurs.',
+      title: t('Journal d’activité'),
+      intro: t('Tout ce qui s’est passé sur le serveur, du plus récent au plus ancien : connexions, lectures, erreurs.'),
     });
   }
 
   function pager(ui, page, pages) {
     if (pages <= 1) return '';
-    return `<nav class="adm-pager" aria-label="Pages du journal">`
-      + (page > 1 ? ui.button({ label: 'Plus récents', action: `page:${page - 1}`, variant: 'ghost' }) : '')
-      + `<span class="adm-hint">Page ${ui.esc(nf.format(page))} sur ${ui.esc(nf.format(pages))}</span>`
-      + (page < pages ? ui.button({ label: 'Plus anciens', action: `page:${page + 1}`, variant: 'ghost' }) : '')
+    return `<nav class="adm-pager" aria-label="${ui.esc(t('Pages du journal'))}">`
+      + (page > 1 ? ui.button({ label: t('Plus récents'), action: `page:${page - 1}`, variant: 'ghost' }) : '')
+      + `<span class="adm-hint">${t('Page {page} sur {pages}', { page: ui.esc(nf.format(page)), pages: ui.esc(nf.format(pages)) })}</span>`
+      + (page < pages ? ui.button({ label: t('Plus anciens'), action: `page:${page + 1}`, variant: 'ghost' }) : '')
       + '</nav>';
   }
 
   async function renderActivity(view, ctx) {
     const { ui, api } = ctx;
     const page = Math.max(1, parseInt(ctx.arg, 10) || 1);
-    mount(view, activityHeader(ui) + ui.loading('Lecture du journal…'));
+    mount(view, activityHeader(ui) + ui.loading(t('Lecture du journal…')));
     let result;
     try {
       result = await api('/System/ActivityLog/Entries', {
@@ -405,8 +405,8 @@
     const pages = Math.max(1, Math.ceil(total / ACTIVITY_PAGE_SIZE));
     const root = mount(view, activityHeader(ui)
       + ui.card({
-        title: plural(total, 'événement', 'événements'),
-        intro: 'Survole une date pour voir l’heure exacte. « Attention » et « Erreur » méritent un coup d’œil.',
+        title: n(total, '{n} événement', '{n} événements', { n: nf.format(total) }),
+        intro: t('Survole une date pour voir l’heure exacte. « Attention » et « Erreur » méritent un coup d’œil.'),
         body: activityTable(ui, (result && result.Items) || []),
         footer: pager(ui, page, pages),
       }));
@@ -415,60 +415,60 @@
 
   // ---------- Scheduled tasks ----------
 
-  const isRunning = (t) => t.State === 'Running' || t.State === 'Cancelling';
+  const isRunning = (task) => task.State === 'Running' || task.State === 'Cancelling';
 
   function lastRunCell(ui, task) {
     const r = task.LastExecutionResult;
-    if (!r) return '<span class="adm-hint">Jamais lancée</span>';
-    const [label, tone] = TASK_STATUS[r.Status] || ['Inconnu', 'neutral'];
+    if (!r) return `<span class="adm-hint">${t('Jamais lancée')}</span>`;
+    const [label, tone] = TASK_STATUS[r.Status] || [t('Inconnu'), 'neutral'];
     const start = toDate(r.StartTimeUtc);
     const end = toDate(r.EndTimeUtc);
     const took = start && end ? duration(end - start) : '';
-    const meta = [relative(r.EndTimeUtc || r.StartTimeUtc), took && `durée ${took}`].filter(Boolean).join(' · ');
+    const meta = [relative(r.EndTimeUtc || r.StartTimeUtc), took && t('durée {duration}', { duration: took })].filter(Boolean).join(' · ');
     const error = r.ErrorMessage ? `<div class="adm-hint">${ui.esc(r.ErrorMessage)}</div>` : '';
     return `${ui.badge(label, tone)}<div class="adm-hint" title="${ui.esc(fullDate(r.EndTimeUtc))}">${ui.esc(meta)}</div>${error}`;
   }
 
   function stateCell(ui, task) {
-    if (task.State === 'Cancelling') return ui.badge('Arrêt en cours…', 'warn');
-    if (task.State !== 'Running') return '<span class="adm-hint">En attente</span>';
+    if (task.State === 'Cancelling') return ui.badge(t('Arrêt en cours…'), 'warn');
+    if (task.State !== 'Running') return `<span class="adm-hint">${t('En attente')}</span>`;
     const pct = Math.round(task.CurrentProgressPercentage || 0);
-    return `<progress max="100" value="${pct}" aria-label="${ui.esc(`${task.Name} : ${pct} %`)}"></progress>`
-      + `<div class="adm-hint">En cours · ${ui.esc(pct)} %</div>`;
+    return `<progress max="100" value="${pct}" aria-label="${ui.esc(t('{name} : {pct} %', { name: task.Name, pct }))}"></progress>`
+      + `<div class="adm-hint">${t('En cours · {pct} %', { pct: ui.esc(pct) })}</div>`;
   }
 
   function taskAction(ui, task) {
     if (task.State === 'Running') {
-      return ui.button({ label: 'Arrêter', action: `stop:${task.Id}`, variant: 'ghost' });
+      return ui.button({ label: t('Arrêter'), action: `stop:${task.Id}`, variant: 'ghost' });
     }
     if (task.State === 'Cancelling') return '';
-    return ui.button({ label: 'Lancer', action: `start:${task.Id}`, variant: 'ghost' });
+    return ui.button({ label: t('Lancer'), action: `start:${task.Id}`, variant: 'ghost' });
   }
 
   function groupTasks(tasks) {
     const groups = new Map();
-    tasks.filter((t) => !t.IsHidden).forEach((t) => {
-      const key = t.Category || 'Autres';
+    tasks.filter((task) => !task.IsHidden).forEach((task) => {
+      const key = task.Category || '';
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(t);
+      groups.get(key).push(task);
     });
     return [...groups.entries()]
-      .map(([key, list]) => [CATEGORIES[key] || key, [...list].sort((a, b) => a.Name.localeCompare(b.Name, 'fr'))])
-      .sort((a, b) => a[0].localeCompare(b[0], 'fr'));
+      .map(([key, list]) => [CATEGORIES[key] || key || t('Autres'), [...list].sort((a, b) => a.Name.localeCompare(b.Name, locale()))])
+      .sort((a, b) => a[0].localeCompare(b[0], locale()));
   }
 
   function tasksBody(ui, tasks) {
     const groups = groupTasks(tasks || []);
-    if (!groups.length) return ui.empty({ title: 'Aucune tâche', text: 'Le serveur n’a aucune tâche planifiée visible.' });
+    if (!groups.length) return ui.empty({ title: t('Aucune tâche'), text: t('Le serveur n’a aucune tâche planifiée visible.') });
     return groups.map(([category, list]) => ui.card({
       title: category,
       body: ui.table({
-        columns: [{ label: 'Tâche' }, { label: 'Dernière fois' }, { label: 'Maintenant' }, { label: 'Action', className: 'adm-col-action' }],
-        rows: list.map((t) => [
-          `${ui.esc(t.Name)}${t.Description ? `<div class="adm-hint">${ui.esc(t.Description)}</div>` : ''}`,
-          lastRunCell(ui, t),
-          stateCell(ui, t),
-          taskAction(ui, t),
+        columns: [{ label: t('Tâche') }, { label: t('Dernière fois') }, { label: t('Maintenant') }, { label: t('Action'), className: 'adm-col-action' }],
+        rows: list.map((task) => [
+          `${ui.esc(task.Name)}${task.Description ? `<div class="adm-hint">${ui.esc(task.Description)}</div>` : ''}`,
+          lastRunCell(ui, task),
+          stateCell(ui, task),
+          taskAction(ui, task),
         ]),
       }),
     })).join('');
@@ -476,8 +476,8 @@
 
   function tasksHeader(ui) {
     return ui.header({
-      title: 'Tâches planifiées',
-      intro: 'Le travail que le serveur fait tout seul en arrière-plan (analyse des fichiers, nettoyage…). Tu peux en lancer une sans attendre.',
+      title: t('Tâches planifiées'),
+      intro: t('Le travail que le serveur fait tout seul en arrière-plan (analyse des fichiers, nettoyage…). Tu peux en lancer une sans attendre.'),
     });
   }
 
@@ -495,7 +495,7 @@
   async function runTaskAction(ctx, kind, id, refresh) {
     try {
       await ctx.api(`/ScheduledTasks/Running/${encodeURIComponent(id)}`, { method: kind === 'start' ? 'POST' : 'DELETE' });
-      ctx.ui.toast(kind === 'start' ? 'Tâche lancée.' : 'Arrêt de la tâche demandé.', 'good');
+      ctx.ui.toast(kind === 'start' ? t('Tâche lancée.') : t('Arrêt de la tâche demandé.'), 'good');
     } catch (err) {
       ctx.ui.toast(errorMessage(err), 'bad');
     }
@@ -504,7 +504,7 @@
 
   async function renderTasks(view, ctx) {
     const { ui, api } = ctx;
-    mount(view, tasksHeader(ui) + ui.loading('Lecture des tâches…'));
+    mount(view, tasksHeader(ui) + ui.loading(t('Lecture des tâches…')));
     let tasks;
     try { tasks = await api('/ScheduledTasks', { query: { isHidden: false } }); } catch (err) {
       if (ctx.isCurrent()) mount(view, tasksHeader(ui) + ui.error(err));
@@ -541,8 +541,8 @@
 
   function logsHeader(ui, actions) {
     return ui.header({
-      title: 'Journaux',
-      intro: 'Les fichiers où le serveur note tout ce qu’il fait. Utiles pour comprendre un problème ou le signaler.',
+      title: t('Journaux'),
+      intro: t('Les fichiers où le serveur note tout ce qu’il fait. Utiles pour comprendre un problème ou le signaler.'),
       actions,
     });
   }
@@ -550,20 +550,20 @@
   function logsTable(ui, files) {
     const sorted = [...(files || [])].sort((a, b) => String(b.DateModified).localeCompare(String(a.DateModified)));
     return ui.table({
-      columns: [{ label: 'Fichier' }, { label: 'Taille' }, { label: 'Modifié' }, { label: 'Action', className: 'adm-col-action' }],
+      columns: [{ label: t('Fichier') }, { label: t('Taille') }, { label: t('Modifié') }, { label: t('Action'), className: 'adm-col-action' }],
       rows: sorted.map((f) => [
         `<span class="adm-mono">${ui.esc(f.Name)}</span>`,
         ui.esc(fileSize(f.Size)),
         `<span title="${ui.esc(fullDate(f.DateModified))}">${ui.esc(relative(f.DateModified))}</span>`,
-        `<a class="adm-link" href="#/admin/logs/${ui.esc(encodeURIComponent(f.Name))}">Ouvrir<span class="adm-sr"> ${ui.esc(f.Name)}</span></a>`,
+        `<a class="adm-link" href="#/admin/logs/${ui.esc(encodeURIComponent(f.Name))}">${t('Ouvrir')}<span class="adm-sr"> ${ui.esc(f.Name)}</span></a>`,
       ]),
-      empty: 'Aucun fichier journal pour l’instant.',
+      empty: t('Aucun fichier journal pour l’instant.'),
     });
   }
 
   async function renderLogList(view, ctx) {
     const { ui, api } = ctx;
-    mount(view, logsHeader(ui) + ui.loading('Lecture de la liste des journaux…'));
+    mount(view, logsHeader(ui) + ui.loading(t('Lecture de la liste des journaux…')));
     let files;
     try { files = await api('/System/Logs'); } catch (err) {
       if (ctx.isCurrent()) mount(view, logsHeader(ui) + ui.error(err));
@@ -571,8 +571,8 @@
     }
     if (!ctx.isCurrent()) return;
     mount(view, logsHeader(ui) + ui.card({
-      title: plural((files || []).length, 'fichier', 'fichiers'),
-      intro: 'Un nouveau fichier est créé chaque jour. Le plus récent est en haut.',
+      title: n((files || []).length, '{n} fichier', '{n} fichiers', { n: nf.format((files || []).length) }),
+      intro: t('Un nouveau fichier est créé chaque jour. Le plus récent est en haut.'),
       body: logsTable(ui, files),
     }));
   }
@@ -586,16 +586,16 @@
       if (A.ApiError && err instanceof A.ApiError && err.kind !== 'server') throw err;
     }
     const s = window.KinoServer && window.KinoServer.current();
-    if (!s) throw new Error('Session expirée : reconnecte-toi au serveur.');
+    if (!s) throw new Error(t('Session expirée : reconnecte-toi au serveur.'));
     let res;
     try {
       res = await fetch(`${s.url}/System/Logs/Log?name=${encodeURIComponent(name)}`, {
         headers: { Authorization: `MediaBrowser Token="${s.token}"` },
       });
     } catch {
-      throw new Error('Impossible de joindre le serveur. Vérifie qu’il est bien démarré.');
+      throw new Error(t('Impossible de joindre le serveur. Vérifie qu’il est bien démarré.'));
     }
-    if (!res.ok) throw new Error(res.status === 404 ? 'Ce fichier journal n’existe plus.' : `Le serveur a répondu par une erreur (${res.status}).`);
+    if (!res.ok) throw new Error(res.status === 404 ? t('Ce fichier journal n’existe plus.') : t('Le serveur a répondu par une erreur ({status}).', { status: res.status }));
     return res.text();
   }
 
@@ -615,23 +615,23 @@
     const cut = lines.length > LOG_MAX_LINES;
     const shown = cut ? lines.slice(-LOG_MAX_LINES).join('\n') : text;
     const note = cut
-      ? `Le fichier compte ${nf.format(lines.length)} lignes : seules les ${nf.format(LOG_MAX_LINES)} dernières sont affichées. Télécharge-le pour tout voir.`
-      : 'Les lignes les plus récentes sont en bas.';
+      ? t('Le fichier compte {total} lignes : seules les {shown} dernières sont affichées. Télécharge-le pour tout voir.', { total: nf.format(lines.length), shown: nf.format(LOG_MAX_LINES) })
+      : t('Les lignes les plus récentes sont en bas.');
     return ui.card({
       title: name,
       intro: note,
-      body: `<pre class="adm-log" tabindex="0" aria-label="${ui.esc(`Contenu de ${name}`)}" style="font-family:ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;max-height:70vh">${ui.esc(shown || '(fichier vide)')}</pre>`,
+      body: `<pre class="adm-log" tabindex="0" aria-label="${ui.esc(t('Contenu de {name}', { name }))}" style="font-family:ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;max-height:70vh">${ui.esc(shown || t('(fichier vide)'))}</pre>`,
     });
   }
 
   async function renderLogFile(view, ctx, name) {
     const { ui, api } = ctx;
-    const actions = '<a class="adm-link" href="#/admin/logs">Tous les journaux</a>'
-      + ui.button({ label: 'Télécharger', action: 'download', variant: 'primary', icon: ICONS.download });
-    mount(view, logsHeader(ui, actions) + ui.loading('Ouverture du fichier…'));
+    const actions = `<a class="adm-link" href="#/admin/logs">${t('Tous les journaux')}</a>`
+      + ui.button({ label: t('Télécharger'), action: 'download', variant: 'primary', icon: ICONS.download });
+    mount(view, logsHeader(ui, actions) + ui.loading(t('Ouverture du fichier…')));
     let text;
     try { text = await fetchLog(api, name); } catch (err) {
-      if (ctx.isCurrent()) mount(view, logsHeader(ui, '<a class="adm-link" href="#/admin/logs">Tous les journaux</a>') + ui.error(err));
+      if (ctx.isCurrent()) mount(view, logsHeader(ui, `<a class="adm-link" href="#/admin/logs">${t('Tous les journaux')}</a>`) + ui.error(err));
       return;
     }
     if (!ctx.isCurrent()) return;
@@ -639,7 +639,7 @@
     const pre = root.querySelector('.adm-log');
     if (pre) pre.scrollTop = pre.scrollHeight;
     onActions(root, {
-      download: () => { downloadText(name, String(text)); ui.toast('Téléchargement lancé.', 'good'); },
+      download: () => { downloadText(name, String(text)); ui.toast(t('Téléchargement lancé.'), 'good'); },
     });
   }
 
@@ -650,8 +650,8 @@
 
   // ---------- Registration ----------
 
-  A.register({ id: 'overview', group: 'Serveur', label: 'Vue d’ensemble', icon: ICONS.overview, order: 0, render: renderOverview });
-  A.register({ id: 'activity', group: 'Avancé', label: 'Journal d’activité', icon: ICONS.activity, order: 10, render: renderActivity });
-  A.register({ id: 'tasks', group: 'Avancé', label: 'Tâches planifiées', icon: ICONS.tasks, order: 20, render: renderTasks });
-  A.register({ id: 'logs', group: 'Avancé', label: 'Journaux', icon: ICONS.logs, order: 30, render: renderLogs });
+  A.register({ id: 'overview', group: 'Serveur', label: t('Vue d’ensemble'), icon: ICONS.overview, order: 0, render: renderOverview });
+  A.register({ id: 'activity', group: 'Avancé', label: t('Journal d’activité'), icon: ICONS.activity, order: 10, render: renderActivity });
+  A.register({ id: 'tasks', group: 'Avancé', label: t('Tâches planifiées'), icon: ICONS.tasks, order: 20, render: renderTasks });
+  A.register({ id: 'logs', group: 'Avancé', label: t('Journaux'), icon: ICONS.logs, order: 30, render: renderLogs });
 })();

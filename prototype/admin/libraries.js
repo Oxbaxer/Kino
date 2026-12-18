@@ -5,42 +5,44 @@
 
   const A = window.KinoAdmin;
   if (!A) return;
+  const { t, n } = window.KinoI18n;
+  const { locale, lang } = window.KinoI18n;
+  const formatCount = (count) => count.toLocaleString(locale);
 
   const BASE = '#/admin/libraries';
   // Image fetchers that read the files themselves (kept when online fetching is turned off).
   const LOCAL_IMAGE_FETCHERS = ['Embedded Image Extractor', 'Image Extractor', 'Screen Grabber'];
 
   const TYPES = [
-    { value: 'movies', label: 'Films', hint: 'Un dossier de films, un fichier (ou un dossier) par film.', count: 'Movie', unit: ['film', 'films'] },
-    { value: 'tvshows', label: 'Séries', hint: 'Un dossier par série, avec ses saisons et épisodes.', count: 'Series', unit: ['série', 'séries'] },
-    { value: 'music', label: 'Musique', hint: 'Albums et morceaux, rangés par artiste.', count: 'MusicAlbum', unit: ['album', 'albums'] },
-    { value: 'musicvideos', label: 'Clips musicaux', hint: 'Des clips vidéo de musique.', count: 'MusicVideo', unit: ['clip', 'clips'] },
-    { value: 'homevideos', label: 'Vidéos et photos perso', hint: 'Tes propres vidéos et photos, sans recherche en ligne.', count: 'Video,Photo', unit: ['élément', 'éléments'] },
-    { value: 'books', label: 'Livres', hint: 'Livres numériques, BD et livres audio.', count: 'Book,AudioBook', unit: ['livre', 'livres'] },
-    { value: 'mixed', label: 'Films et séries mélangés', hint: 'Un dossier qui contient un peu de tout. À éviter si tu peux trier.', count: 'Movie,Series,Video', unit: ['élément', 'éléments'] },
+    { value: 'movies', label: t('Films'), hint: t('Un dossier de films, un fichier (ou un dossier) par film.'), count: 'Movie', unit: (c) => n(c, '{n} film', '{n} films', { n: formatCount(c) }) },
+    { value: 'tvshows', label: t('Séries'), hint: t('Un dossier par série, avec ses saisons et épisodes.'), count: 'Series', unit: (c) => n(c, '{n} série', '{n} séries', { n: formatCount(c) }) },
+    { value: 'music', label: t('Musique'), hint: t('Albums et morceaux, rangés par artiste.'), count: 'MusicAlbum', unit: (c) => n(c, '{n} album', '{n} albums', { n: formatCount(c) }) },
+    { value: 'musicvideos', label: t('Clips musicaux'), hint: t('Des clips vidéo de musique.'), count: 'MusicVideo', unit: (c) => n(c, '{n} clip', '{n} clips', { n: formatCount(c) }) },
+    { value: 'homevideos', label: t('Vidéos et photos perso'), hint: t('Tes propres vidéos et photos, sans recherche en ligne.'), count: 'Video,Photo', unit: (c) => n(c, '{n} élément', '{n} éléments', { n: formatCount(c) }) },
+    { value: 'books', label: t('Livres'), hint: t('Livres numériques, BD et livres audio.'), count: 'Book,AudioBook', unit: (c) => n(c, '{n} livre', '{n} livres', { n: formatCount(c) }) },
+    { value: 'mixed', label: t('Films et séries mélangés'), hint: t('Un dossier qui contient un peu de tout. À éviter si tu peux trier.'), count: 'Movie,Series,Video', unit: (c) => n(c, '{n} élément', '{n} éléments', { n: formatCount(c) }) },
   ];
-  const BOXSETS = { value: 'boxsets', label: 'Collections', count: 'BoxSet', unit: ['collection', 'collections'] };
+  const BOXSETS = { value: 'boxsets', label: t('Collections'), count: 'BoxSet', unit: (c) => n(c, '{n} collection', '{n} collections', { n: formatCount(c) }) };
 
   const ITEM_TYPE_LABELS = {
-    Movie: 'Films', Series: 'Séries', Season: 'Saisons', Episode: 'Épisodes', MusicAlbum: 'Albums',
-    MusicArtist: 'Artistes', Audio: 'Morceaux', MusicVideo: 'Clips', Video: 'Vidéos', Book: 'Livres',
-    AudioBook: 'Livres audio', BoxSet: 'Collections', Photo: 'Photos', Trailer: 'Bandes-annonces', Person: 'Personnes',
+    Movie: t('Films'), Series: t('Séries'), Season: t('Saisons'), Episode: t('Épisodes'), MusicAlbum: t('Albums'),
+    MusicArtist: t('Artistes'), Audio: t('Morceaux'), MusicVideo: t('Clips'), Video: t('Vidéos'), Book: t('Livres'),
+    AudioBook: t('Livres audio'), BoxSet: t('Collections'), Photo: t('Photos'), Trailer: t('Bandes-annonces'), Person: t('Personnes'),
   };
 
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="M15.5 5.2l3.9-1 3 15.6-3.9 1z"/></svg>';
 
-  const typeInfo = (value) => TYPES.find((t) => t.value === value)
-    || (value === 'boxsets' ? BOXSETS : TYPES.find((t) => t.value === 'mixed'));
-  const plural = (n, [one, many]) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
+  const typeInfo = (value) => TYPES.find((ty) => ty.value === value)
+    || (value === 'boxsets' ? BOXSETS : TYPES.find((ty) => ty.value === 'mixed'));
   const names = (list) => (list || []).map((o) => o.Name);
   const disabledNames = (list) => (list || []).filter((o) => !o.DefaultEnabled).map((o) => o.Name);
   const enabledNames = (list) => (list || []).filter((o) => o.DefaultEnabled).map((o) => o.Name);
 
   function formatDate(iso) {
-    if (!iso) return 'Pas encore';
+    if (!iso) return t('Pas encore');
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime()) || d.getFullYear() < 2000) return 'Pas encore';
-    return d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    if (Number.isNaN(d.getTime()) || d.getFullYear() < 2000) return t('Pas encore');
+    return d.toLocaleString(locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
   // Runs an async action with the clicked button disabled; errors become a toast.
@@ -49,7 +51,7 @@
     try {
       await fn();
     } catch (err) {
-      ui.toast((err && err.message) || 'Une erreur est survenue.', 'bad');
+      ui.toast((err && err.message) || t('Une erreur est survenue.'), 'bad');
     } finally {
       if (btn && btn.isConnected) btn.disabled = false;
     }
@@ -67,7 +69,7 @@
 
   async function loadList(root, ctx) {
     const { ui } = ctx;
-    root.innerHTML = ui.loading('Chargement des médiathèques…');
+    root.innerHTML = ui.loading(t('Chargement des médiathèques…'));
     let libs;
     try {
       libs = (await ctx.api('/Library/VirtualFolders')) || [];
@@ -107,38 +109,38 @@
   }
 
   function listHTML(ui, libs, extras) {
-    const actions = ui.button({ label: 'Analyser toutes les médiathèques', action: 'lib-scan-all', variant: 'ghost' })
-      + ui.button({ label: 'Ajouter une médiathèque', action: 'lib-add', variant: 'primary' });
+    const actions = ui.button({ label: t('Analyser toutes les médiathèques'), action: 'lib-scan-all', variant: 'ghost' })
+      + ui.button({ label: t('Ajouter une médiathèque'), action: 'lib-add', variant: 'primary' });
     const header = ui.header({
-      title: 'Médiathèques',
-      intro: 'Les dossiers du serveur où Kino va chercher tes films, séries et musiques.',
+      title: t('Médiathèques'),
+      intro: t('Les dossiers du serveur où Kino va chercher tes films, séries et musiques.'),
       actions,
     });
     if (!libs.length) {
-      return header + ui.empty({ title: 'Aucune médiathèque pour l’instant', text: 'Ajoute ta première médiathèque : choisis un type, puis le dossier où sont rangés tes fichiers.' });
+      return header + ui.empty({ title: t('Aucune médiathèque pour l’instant'), text: t('Ajoute ta première médiathèque : choisis un type, puis le dossier où sont rangés tes fichiers.') });
     }
     return header + `<div class="adm-lib-list">${libs.map((lib, i) => libraryCard(ui, lib, extras[i])).join('')}</div>`;
   }
 
   function libraryCard(ui, lib, extra) {
-    const t = typeInfo(lib.CollectionType);
+    const info = typeInfo(lib.CollectionType);
     const folders = (lib.Locations || []).length
       ? `<ul class="adm-lib-folders">${lib.Locations.map((p) => `<li><code>${ui.esc(p)}</code></li>`).join('')}</ul>`
-      : '<span class="adm-muted">Aucun dossier</span>';
+      : `<span class="adm-muted">${t('Aucun dossier')}</span>`;
     const scanning = lib.RefreshStatus === 'Active'
-      ? ui.badge(`Analyse en cours${typeof lib.RefreshProgress === 'number' ? ` : ${Math.round(lib.RefreshProgress)} %` : ''}`, 'warn')
+      ? ui.badge(typeof lib.RefreshProgress === 'number' ? t('Analyse en cours : {pct} %', { pct: Math.round(lib.RefreshProgress) }) : t('Analyse en cours'), 'warn')
       : '';
     const body = `<dl class="adm-lib-facts">
-        <dt>Type</dt><dd>${ui.esc(t.label)} ${scanning}</dd>
-        <dt>Dossiers</dt><dd>${folders}</dd>
-        <dt>Contenu</dt><dd>${extra.count == null ? '—' : ui.esc(plural(extra.count, t.unit))}</dd>
-        <dt>Dernière analyse</dt><dd>${ui.esc(formatDate(extra.scanned))}</dd>
+        <dt>${t('Type')}</dt><dd>${ui.esc(info.label)} ${scanning}</dd>
+        <dt>${t('Dossiers')}</dt><dd>${folders}</dd>
+        <dt>${t('Contenu')}</dt><dd>${extra.count == null ? '—' : ui.esc(info.unit(extra.count))}</dd>
+        <dt>${t('Dernière analyse')}</dt><dd>${ui.esc(formatDate(extra.scanned))}</dd>
       </dl>`;
-    const footer = ui.button({ label: 'Analyser maintenant', action: 'lib-scan', variant: 'ghost' })
-      + ui.button({ label: 'Modifier', action: 'lib-edit', variant: 'ghost' })
-      + ui.button({ label: 'Supprimer', action: 'lib-delete', variant: 'danger' });
+    const footer = ui.button({ label: t('Analyser maintenant'), action: 'lib-scan', variant: 'ghost' })
+      + ui.button({ label: t('Modifier'), action: 'lib-edit', variant: 'ghost' })
+      + ui.button({ label: t('Supprimer'), action: 'lib-delete', variant: 'danger' });
     return `<div class="adm-lib" data-lib="${ui.esc(lib.ItemId || '')}" data-name="${ui.esc(lib.Name || '')}">
-      ${ui.card({ title: lib.Name || 'Sans nom', body, footer })}</div>`;
+      ${ui.card({ title: lib.Name || t('Sans nom'), body, footer })}</div>`;
   }
 
   function onListAction(btn, root, ctx) {
@@ -157,7 +159,7 @@
 
   async function scanAll(ctx) {
     await ctx.api('/Library/Refresh', { method: 'POST' });
-    ctx.ui.toast('Analyse de toutes les médiathèques lancée. Les nouveautés arrivent d’ici quelques minutes.', 'good');
+    ctx.ui.toast(t('Analyse de toutes les médiathèques lancée. Les nouveautés arrivent d’ici quelques minutes.'), 'good');
   }
 
   async function scanOne(ctx, id, name) {
@@ -165,20 +167,19 @@
       method: 'POST',
       query: { metadataRefreshMode: 'Default', imageRefreshMode: 'Default', replaceAllMetadata: false, replaceAllImages: false },
     });
-    ctx.ui.toast(`Analyse de « ${name} » lancée.`, 'good');
+    ctx.ui.toast(t('Analyse de « {name} » lancée.', { name }), 'good');
   }
 
   async function removeLibrary(root, ctx, name) {
     const ok = await ctx.ui.confirm({
-      title: `Supprimer la médiathèque « ${name} » ?`,
-      text: 'Elle disparaîtra de Kino pour tout le monde, avec ses fiches et ses images. '
-        + 'Tes fichiers sur le disque ne sont PAS supprimés : ils restent à leur place et tu pourras recréer la médiathèque plus tard.',
-      confirmLabel: 'Supprimer la médiathèque',
+      title: t('Supprimer la médiathèque « {name} » ?', { name }),
+      text: t('Elle disparaîtra de Kino pour tout le monde, avec ses fiches et ses images. Tes fichiers sur le disque ne sont PAS supprimés : ils restent à leur place et tu pourras recréer la médiathèque plus tard.'),
+      confirmLabel: t('Supprimer la médiathèque'),
       danger: true,
     });
     if (!ok) return;
     await ctx.api('/Library/VirtualFolders', { method: 'DELETE', query: { name, refreshLibrary: true } });
-    ctx.ui.toast(`Médiathèque « ${name} » supprimée. Tes fichiers n’ont pas été touchés.`, 'good');
+    ctx.ui.toast(t('Médiathèque « {name} » supprimée. Tes fichiers n’ont pas été touchés.', { name }), 'good');
     if (ctx.isCurrent()) await loadList(root, ctx);
   }
 
@@ -188,7 +189,7 @@
 
   function frName(kind, code, fallback) {
     try {
-      const label = new Intl.DisplayNames(['fr'], { type: kind }).of(code);
+      const label = new Intl.DisplayNames([lang], { type: kind }).of(code);
       return label && label !== code ? label.charAt(0).toUpperCase() + label.slice(1) : fallback || code;
     } catch (err) {
       return fallback || code;
@@ -201,14 +202,14 @@
       ctx.api('/Localization/Cultures').catch(() => null),
       ctx.api('/Localization/Countries').catch(() => null),
     ]);
-    const byLabel = (a, b) => a.label.localeCompare(b.label, 'fr');
+    const byLabel = (a, b) => a.label.localeCompare(b.label, lang);
     const langs = (cultures || []).filter((c) => c.TwoLetterISOLanguageName)
       .map((c) => ({ value: c.TwoLetterISOLanguageName, label: frName('language', c.TwoLetterISOLanguageName, c.DisplayName) }));
     const regions = (countries || []).filter((c) => c.TwoLetterISORegionName)
       .map((c) => ({ value: c.TwoLetterISORegionName, label: frName('region', c.TwoLetterISORegionName, c.DisplayName) }));
     const result = {
-      langs: langs.length ? dedupe(langs).sort(byLabel) : [{ value: 'fr', label: 'Français' }, { value: 'en', label: 'Anglais' }],
-      regions: regions.length ? dedupe(regions).sort(byLabel) : [{ value: 'FR', label: 'France' }, { value: 'US', label: 'États-Unis' }],
+      langs: langs.length ? dedupe(langs).sort(byLabel) : [{ value: 'fr', label: t('Français') }, { value: 'en', label: t('Anglais') }],
+      regions: regions.length ? dedupe(regions).sort(byLabel) : [{ value: 'FR', label: t('France') }, { value: 'US', label: t('États-Unis') }],
     };
     if (langs.length && regions.length) localeCache = result;
     return result;
@@ -273,7 +274,7 @@
 
   async function mountForm(root, ctx, id) {
     const { ui } = ctx;
-    root.innerHTML = ui.loading(id ? 'Chargement de la médiathèque…' : 'Préparation du formulaire…');
+    root.innerHTML = ui.loading(id ? t('Chargement de la médiathèque…') : t('Préparation du formulaire…'));
     let state;
     try {
       state = id ? await editState(ctx, id) : await newState(ctx);
@@ -283,8 +284,8 @@
     }
     if (!ctx.isCurrent()) return;
     if (!state) {
-      root.innerHTML = ui.empty({ title: 'Médiathèque introuvable', text: 'Elle a peut-être été supprimée entre-temps.' })
-        + ui.button({ label: 'Retour aux médiathèques', action: 'lib-cancel', variant: 'ghost' });
+      root.innerHTML = ui.empty({ title: t('Médiathèque introuvable'), text: t('Elle a peut-être été supprimée entre-temps.') })
+        + ui.button({ label: t('Retour aux médiathèques'), action: 'lib-cancel', variant: 'ghost' });
     } else {
       root.innerHTML = formHTML(ui, state);
     }
@@ -321,56 +322,56 @@
   // ---------- Form: markup ----------
 
   function formHTML(ui, s) {
-    const title = s.isNew ? 'Ajouter une médiathèque' : `Modifier « ${s.originalName} »`;
+    const title = s.isNew ? t('Ajouter une médiathèque') : t('Modifier « {name} »', { name: s.originalName });
     const intro = s.isNew
-      ? 'Quelques questions simples. Tu pourras tout changer plus tard.'
-      : `Type : ${typeInfo(s.type).label}. Le type ne peut pas être changé après la création.`;
-    const submit = s.isNew ? 'Créer la médiathèque' : 'Enregistrer';
+      ? t('Quelques questions simples. Tu pourras tout changer plus tard.')
+      : t('Type : {type}. Le type ne peut pas être changé après la création.', { type: typeInfo(s.type).label });
+    const submit = s.isNew ? t('Créer la médiathèque') : t('Enregistrer');
     return ui.header({ title, intro, actions: '' })
       + (s.isNew ? typeCard(ui, s) : '')
       + ui.card({
-        title: s.isNew ? '2. Nom' : 'Nom',
-        body: ui.field({ id: 'lib-name', label: 'Nom de la médiathèque', hint: 'C’est ce qui s’affiche dans le menu de Kino.', type: 'text', value: s.name, required: true }),
+        title: s.isNew ? t('2. Nom') : t('Nom'),
+        body: ui.field({ id: 'lib-name', label: t('Nom de la médiathèque'), hint: t('C’est ce qui s’affiche dans le menu de Kino.'), type: 'text', value: s.name, required: true }),
       })
       + foldersCard(ui, s)
       + `<div id="lib-opts">${optionsHTML(ui, s)}</div>`
-      + `<div class="adm-form-actions">${ui.button({ label: 'Annuler', action: 'lib-cancel', variant: 'ghost' })}${ui.button({ label: submit, action: 'lib-submit', variant: 'primary' })}</div>`;
+      + `<div class="adm-form-actions">${ui.button({ label: t('Annuler'), action: 'lib-cancel', variant: 'ghost' })}${ui.button({ label: submit, action: 'lib-submit', variant: 'primary' })}</div>`;
   }
 
   function typeCard(ui, s) {
     return ui.card({
-      title: '1. Type de contenu',
-      intro: 'Kino s’en sert pour savoir quelles informations chercher.',
+      title: t('1. Type de contenu'),
+      intro: t('Kino s’en sert pour savoir quelles informations chercher.'),
       body: ui.select({
-        id: 'lib-type', label: 'Ce dossier contient', hint: typeInfo(s.type).hint, value: s.type,
-        options: TYPES.map((t) => ({ value: t.value, label: t.label })),
+        id: 'lib-type', label: t('Ce dossier contient'), hint: typeInfo(s.type).hint, value: s.type,
+        options: TYPES.map((ty) => ({ value: ty.value, label: ty.label })),
       }),
     });
   }
 
   function foldersCard(ui, s) {
     return ui.card({
-      title: s.isNew ? '3. Dossiers' : 'Dossiers',
-      intro: 'Où sont rangés tes fichiers sur le serveur. Avec Docker, ils se trouvent sous /media.',
+      title: s.isNew ? t('3. Dossiers') : t('Dossiers'),
+      intro: t('Où sont rangés tes fichiers sur le serveur. Avec Docker, ils se trouvent sous /media.'),
       body: `<div id="lib-folders">${foldersHTML(ui, s.folders)}</div>`,
-      footer: ui.button({ label: 'Ajouter un dossier', action: 'lib-folder-add', variant: 'ghost' }),
+      footer: ui.button({ label: t('Ajouter un dossier'), action: 'lib-folder-add', variant: 'ghost' }),
     });
   }
 
   function foldersHTML(ui, folders) {
-    if (!folders.length) return '<p class="adm-muted">Aucun dossier pour l’instant. Ajoutes-en au moins un.</p>';
-    return `<ul class="adm-lib-folders">${folders.map((p) => `<li data-path="${ui.esc(p)}"><code>${ui.esc(p)}</code> ${ui.button({ label: 'Retirer', action: 'lib-folder-remove', variant: 'ghost' })}</li>`).join('')}</ul>`;
+    if (!folders.length) return `<p class="adm-muted">${t('Aucun dossier pour l’instant. Ajoutes-en au moins un.')}</p>`;
+    return `<ul class="adm-lib-folders">${folders.map((p) => `<li data-path="${ui.esc(p)}"><code>${ui.esc(p)}</code> ${ui.button({ label: t('Retirer'), action: 'lib-folder-remove', variant: 'ghost' })}</li>`).join('')}</ul>`;
   }
 
   function optionsHTML(ui, s) {
     const o = s.opts;
     return ui.card({
-      title: s.isNew ? '4. Langue des informations' : 'Langue des informations',
-      intro: 'Pour les résumés, titres et affiches récupérés en ligne.',
-      body: ui.select({ id: 'lib-lang', label: 'Langue', hint: 'Langue des résumés et des titres.', value: o.PreferredMetadataLanguage || 'fr', options: s.locales.langs })
-        + ui.select({ id: 'lib-country', label: 'Pays', hint: 'Sert pour les titres locaux et les âges conseillés.', value: o.MetadataCountryCode || 'FR', options: s.locales.regions }),
+      title: s.isNew ? t('4. Langue des informations') : t('Langue des informations'),
+      intro: t('Pour les résumés, titres et affiches récupérés en ligne.'),
+      body: ui.select({ id: 'lib-lang', label: t('Langue'), hint: t('Langue des résumés et des titres.'), value: o.PreferredMetadataLanguage || 'fr', options: s.locales.langs })
+        + ui.select({ id: 'lib-country', label: t('Pays'), hint: t('Sert pour les titres locaux et les âges conseillés.'), value: o.MetadataCountryCode || 'FR', options: s.locales.regions }),
     }) + ui.card({
-      title: s.isNew ? '5. Options' : 'Options',
+      title: s.isNew ? t('5. Options') : t('Options'),
       body: mainToggles(ui, s),
     }) + advancedHTML(ui, s);
   }
@@ -382,28 +383,28 @@
   function mainToggles(ui, s) {
     const o = s.opts;
     const video = !['music', 'books'].includes(s.type);
-    return ui.toggle({ id: 'lib-online', label: 'Récupérer les images et résumés en ligne', hint: 'Affiches, résumés, castings et notes depuis TheMovieDB et d’autres bases.', checked: hasOnlineFetchers(o) })
-      + (video ? ui.toggle({ id: 'lib-chapters', label: 'Extraire les chapitres', hint: 'Une image par chapitre, pour sauter directement à une scène. Long au premier passage.', checked: !!o.EnableChapterImageExtraction }) : '')
-      + (video ? ui.toggle({ id: 'lib-trickplay', label: 'Créer des aperçus de défilement (trickplay)', hint: 'Des vignettes s’affichent quand tu fais glisser la barre de lecture. Demande du calcul et de la place.', checked: !!o.EnableTrickplayImageExtraction }) : '')
-      + (['movies', 'mixed'].includes(s.type) ? ui.toggle({ id: 'lib-sagas', label: 'Grouper les films en sagas (collections)', hint: 'Range ensemble les films d’une même saga, comme Le Parrain ou Alien.', checked: !!o.AutomaticallyAddToCollection }) : '')
-      + ui.toggle({ id: 'lib-realtime', label: 'Surveiller le dossier en temps réel', hint: 'Les nouveaux fichiers apparaissent tout seuls. Peut mal marcher sur certains partages réseau.', checked: !!o.EnableRealtimeMonitor });
+    return ui.toggle({ id: 'lib-online', label: t('Récupérer les images et résumés en ligne'), hint: t('Affiches, résumés, castings et notes depuis TheMovieDB et d’autres bases.'), checked: hasOnlineFetchers(o) })
+      + (video ? ui.toggle({ id: 'lib-chapters', label: t('Extraire les chapitres'), hint: t('Une image par chapitre, pour sauter directement à une scène. Long au premier passage.'), checked: !!o.EnableChapterImageExtraction }) : '')
+      + (video ? ui.toggle({ id: 'lib-trickplay', label: t('Créer des aperçus de défilement (trickplay)'), hint: t('Des vignettes s’affichent quand tu fais glisser la barre de lecture. Demande du calcul et de la place.'), checked: !!o.EnableTrickplayImageExtraction }) : '')
+      + (['movies', 'mixed'].includes(s.type) ? ui.toggle({ id: 'lib-sagas', label: t('Grouper les films en sagas (collections)'), hint: t('Range ensemble les films d’une même saga, comme Le Parrain ou Alien.'), checked: !!o.AutomaticallyAddToCollection }) : '')
+      + ui.toggle({ id: 'lib-realtime', label: t('Surveiller le dossier en temps réel'), hint: t('Les nouveaux fichiers apparaissent tout seuls. Peut mal marcher sur certains partages réseau.'), checked: !!o.EnableRealtimeMonitor });
   }
 
   function advancedHTML(ui, s) {
     const o = s.opts;
     const days = String(Number(o.AutomaticRefreshIntervalDays) || 0);
-    const refresh = [{ value: '0', label: 'Jamais' }, { value: '30', label: 'Tous les mois' }, { value: '60', label: 'Tous les 2 mois' }, { value: '90', label: 'Tous les 3 mois' }];
+    const refresh = [{ value: '0', label: t('Jamais') }, { value: '30', label: t('Tous les mois') }, { value: '60', label: t('Tous les 2 mois') }, { value: '90', label: t('Tous les 3 mois') }];
     // Keep a value set elsewhere (7, 14…) instead of silently resetting it.
-    if (!refresh.some((r) => r.value === days)) refresh.splice(1, 0, { value: days, label: `Tous les ${days} jours` });
-    const subs = [{ value: 'AllowAll', label: 'Tous' }, { value: 'AllowText', label: 'Seulement les sous-titres texte' }, { value: 'AllowImage', label: 'Seulement les sous-titres image' }, { value: 'AllowNone', label: 'Aucun' }];
-    return `<details class="adm-advanced"><summary>Options avancées</summary>
-      ${ui.toggle({ id: 'lib-save-local', label: 'Enregistrer images et infos dans tes dossiers', hint: 'Tout est conservé à côté des fichiers, même si tu réinstalles le serveur.', checked: !!o.SaveLocalMetadata })}
-      ${ui.toggle({ id: 'lib-nfo', label: 'Écrire des fichiers .nfo', hint: 'Format de fiches lisible par Kodi et d’autres logiciels.', checked: (o.MetadataSavers || []).includes('Nfo') })}
-      ${ui.toggle({ id: 'lib-embedded-titles', label: 'Utiliser le titre inscrit dans le fichier', hint: 'Si rien n’est trouvé en ligne, prend ce titre plutôt que le nom du fichier.', checked: !!o.EnableEmbeddedTitles })}
-      ${ui.select({ id: 'lib-refresh-days', label: 'Mettre à jour les infos automatiquement', hint: 'Revérifie les fiches en ligne de temps en temps.', value: days, options: refresh })}
-      ${ui.select({ id: 'lib-subs', label: 'Sous-titres intégrés aux fichiers', hint: 'Lesquels proposer pendant la lecture.', value: o.AllowEmbeddedSubtitles || 'AllowAll', options: subs })}
-      ${ui.toggle({ id: 'lib-save-subs', label: 'Ranger les sous-titres téléchargés à côté des vidéos', hint: 'Sinon ils restent dans les données du serveur.', checked: !!o.SaveSubtitlesWithMedia })}
-      ${ui.toggle({ id: 'lib-save-trickplay', label: 'Ranger les aperçus de défilement à côté des vidéos', hint: 'Sinon ils restent dans les données du serveur.', checked: !!o.SaveTrickplayWithMedia })}
+    if (!refresh.some((r) => r.value === days)) refresh.splice(1, 0, { value: days, label: t('Tous les {days} jours', { days }) });
+    const subs = [{ value: 'AllowAll', label: t('Tous') }, { value: 'AllowText', label: t('Seulement les sous-titres texte') }, { value: 'AllowImage', label: t('Seulement les sous-titres image') }, { value: 'AllowNone', label: t('Aucun') }];
+    return `<details class="adm-advanced"><summary>${t('Options avancées')}</summary>
+      ${ui.toggle({ id: 'lib-save-local', label: t('Enregistrer images et infos dans tes dossiers'), hint: t('Tout est conservé à côté des fichiers, même si tu réinstalles le serveur.'), checked: !!o.SaveLocalMetadata })}
+      ${ui.toggle({ id: 'lib-nfo', label: t('Écrire des fichiers .nfo'), hint: t('Format de fiches lisible par Kodi et d’autres logiciels.'), checked: (o.MetadataSavers || []).includes('Nfo') })}
+      ${ui.toggle({ id: 'lib-embedded-titles', label: t('Utiliser le titre inscrit dans le fichier'), hint: t('Si rien n’est trouvé en ligne, prend ce titre plutôt que le nom du fichier.'), checked: !!o.EnableEmbeddedTitles })}
+      ${ui.select({ id: 'lib-refresh-days', label: t('Mettre à jour les infos automatiquement'), hint: t('Revérifie les fiches en ligne de temps en temps.'), value: days, options: refresh })}
+      ${ui.select({ id: 'lib-subs', label: t('Sous-titres intégrés aux fichiers'), hint: t('Lesquels proposer pendant la lecture.'), value: o.AllowEmbeddedSubtitles || 'AllowAll', options: subs })}
+      ${ui.toggle({ id: 'lib-save-subs', label: t('Ranger les sous-titres téléchargés à côté des vidéos'), hint: t('Sinon ils restent dans les données du serveur.'), checked: !!o.SaveSubtitlesWithMedia })}
+      ${ui.toggle({ id: 'lib-save-trickplay', label: t('Ranger les aperçus de défilement à côté des vidéos'), hint: t('Sinon ils restent dans les données du serveur.'), checked: !!o.SaveTrickplayWithMedia })}
       ${typeSpecificHTML(ui, s)}
       <div id="lib-fetchers">${fetchersHTML(ui, s)}</div>
     </details>`;
@@ -412,11 +413,11 @@
   function typeSpecificHTML(ui, s) {
     const o = s.opts;
     if (s.type === 'tvshows' || s.type === 'mixed') {
-      return ui.toggle({ id: 'lib-series-group', label: 'Fusionner une série répartie dans plusieurs dossiers', hint: 'Utile si une même série est rangée à deux endroits.', checked: !!o.EnableAutomaticSeriesGrouping })
-        + ui.field({ id: 'lib-season-zero', label: 'Nom de la saison 0', hint: 'Là où sont rangés les épisodes spéciaux et bonus.', type: 'text', value: o.SeasonZeroDisplayName || '' });
+      return ui.toggle({ id: 'lib-series-group', label: t('Fusionner une série répartie dans plusieurs dossiers'), hint: t('Utile si une même série est rangée à deux endroits.'), checked: !!o.EnableAutomaticSeriesGrouping })
+        + ui.field({ id: 'lib-season-zero', label: t('Nom de la saison 0'), hint: t('Là où sont rangés les épisodes spéciaux et bonus.'), type: 'text', value: o.SeasonZeroDisplayName || '' });
     }
     if (s.type === 'homevideos') {
-      return ui.toggle({ id: 'lib-photos', label: 'Inclure les photos', hint: 'Affiche aussi les images trouvées dans les dossiers.', checked: o.EnablePhotos !== false });
+      return ui.toggle({ id: 'lib-photos', label: t('Inclure les photos'), hint: t('Affiche aussi les images trouvées dans les dossiers.'), checked: o.EnablePhotos !== false });
     }
     return '';
   }
@@ -431,10 +432,10 @@
       if (!meta && !img) return '';
       const label = ITEM_TYPE_LABELS[def.Type] || def.Type;
       return `<fieldset class="adm-lib-fetchers"><legend>${ui.esc(label)}</legend>
-        ${meta ? `<p class="adm-hint">Sources d’informations, de la plus prioritaire à la moins prioritaire :</p>${meta}` : ''}
-        ${img ? `<p class="adm-hint">Sources d’images :</p>${img}` : ''}</fieldset>`;
+        ${meta ? `<p class="adm-hint">${t('Sources d’informations, de la plus prioritaire à la moins prioritaire :')}</p>${meta}` : ''}
+        ${img ? `<p class="adm-hint">${t('Sources d’images :')}</p>${img}` : ''}</fieldset>`;
     }).join('');
-    return blocks ? `<h3 class="adm-subtitle">Sources en ligne</h3>${blocks}` : '';
+    return blocks ? `<h3 class="adm-subtitle">${t('Sources en ligne')}</h3>${blocks}` : '';
   }
 
   function orderedNames(order, available) {
@@ -447,8 +448,8 @@
     if (!ordered.length) return '';
     return `<ul class="adm-lib-fetch-list">${ordered.map((name, i) => `<li data-ftype="${ui.esc(type)}" data-fkind="${kind}" data-fname="${ui.esc(name)}">
         <label><input type="checkbox" data-lib-fetch ${(enabled || []).includes(name) ? 'checked' : ''}> ${ui.esc(name)}</label>
-        ${i > 0 ? ui.button({ label: 'Monter', action: 'lib-fetch-up', variant: 'ghost' }) : ''}
-        ${i < ordered.length - 1 ? ui.button({ label: 'Descendre', action: 'lib-fetch-down', variant: 'ghost' }) : ''}
+        ${i > 0 ? ui.button({ label: t('Monter'), action: 'lib-fetch-up', variant: 'ghost' }) : ''}
+        ${i < ordered.length - 1 ? ui.button({ label: t('Descendre'), action: 'lib-fetch-down', variant: 'ghost' }) : ''}
       </li>`).join('')}</ul>`;
   }
 
@@ -497,17 +498,17 @@
       const hint = select && select.closest('.adm-field') && select.closest('.adm-field').querySelector('.adm-hint');
       if (hint) hint.textContent = typeInfo(type).hint;
     } catch (err) {
-      if (ctx.isCurrent() && seq === state.typeSeq) ctx.ui.toast((err && err.message) || 'Impossible de charger les options de ce type.', 'bad');
+      if (ctx.isCurrent() && seq === state.typeSeq) ctx.ui.toast((err && err.message) || t('Impossible de charger les options de ce type.'), 'bad');
     } finally {
       if (select && seq === state.typeSeq) select.disabled = false;
     }
   }
 
   async function addFolder(root, ctx, state) {
-    const path = await ctx.ui.pickFolder({ title: 'Choisis un dossier du serveur' });
+    const path = await ctx.ui.pickFolder({ title: t('Choisis un dossier du serveur') });
     if (!path || !ctx.isCurrent()) return;
     if (state.folders.includes(path)) {
-      ctx.ui.toast('Ce dossier est déjà dans la liste.', 'warn');
+      ctx.ui.toast(t('Ce dossier est déjà dans la liste.'), 'warn');
       return;
     }
     state.folders = [...state.folders, path];
@@ -627,9 +628,9 @@
   }
 
   function validate(state, name) {
-    if (!name) return 'Donne un nom à la médiathèque.';
-    if (state.taken.some((n) => n.toLowerCase() === name.toLowerCase())) return `Une médiathèque s’appelle déjà « ${name} ». Choisis un autre nom.`;
-    if (!state.folders.length) return 'Ajoute au moins un dossier.';
+    if (!name) return t('Donne un nom à la médiathèque.');
+    if (state.taken.some((other) => other.toLowerCase() === name.toLowerCase())) return t('Une médiathèque s’appelle déjà « {name} ». Choisis un autre nom.', { name });
+    if (!state.folders.length) return t('Ajoute au moins un dossier.');
     return '';
   }
 
@@ -658,8 +659,8 @@
 
   // A later step failed after earlier ones were saved: say what is saved, then reload from the server.
   function reportPartialSave(root, ctx, state, err, done) {
-    const reason = (err && err.message) || 'Une erreur est survenue.';
-    ctx.ui.toast(`${reason} Déjà enregistré : ${done.join(', ')}. Le formulaire a été rechargé depuis le serveur.`, 'bad');
+    const reason = (err && err.message) || t('Une erreur est survenue.');
+    ctx.ui.toast(t('{reason} Déjà enregistré : {done}. Le formulaire a été rechargé depuis le serveur.', { reason, done: done.join(', ') }), 'bad');
     if (!ctx.isCurrent()) return;
     const next = document.createElement('div');
     next.className = root.className;
@@ -672,7 +673,7 @@
     if (state.type !== 'mixed') query.collectionType = state.type;
     const LibraryOptions = { ...applyForm(state.opts, values, state), PathInfos: state.folders.map((Path) => ({ Path })) };
     await ctx.api('/Library/VirtualFolders', { method: 'POST', query, body: { LibraryOptions } });
-    ctx.ui.toast(`Médiathèque « ${name} » créée. Kino commence à analyser tes fichiers.`, 'good');
+    ctx.ui.toast(t('Médiathèque « {name} » créée. Kino commence à analyser tes fichiers.', { name }), 'good');
   }
 
   // Read before write: options are rebuilt from a fresh copy, then folders, then the name.
@@ -680,17 +681,17 @@
   async function updateLibrary(ctx, state, name, values, done) {
     const libs = (await ctx.api('/Library/VirtualFolders')) || [];
     const fresh = libs.find((l) => l.ItemId === state.id);
-    if (!fresh) throw new Error('Cette médiathèque n’existe plus. Elle a peut-être été supprimée entre-temps.');
+    if (!fresh) throw new Error(t('Cette médiathèque n’existe plus. Elle a peut-être été supprimée entre-temps.'));
     const LibraryOptions = applyForm(fresh.LibraryOptions || state.opts, values, state);
     await ctx.api('/Library/VirtualFolders/LibraryOptions', { method: 'POST', body: { Id: state.id, LibraryOptions } });
-    done.push('les options');
+    done.push(t('les options'));
     const renamed = name !== fresh.Name;
     await syncFolders(ctx, fresh, state.folders, !renamed, done);
     if (renamed) {
       await ctx.api('/Library/VirtualFolders/Name', { method: 'POST', query: { name: fresh.Name, newName: name, refreshLibrary: true } });
-      done.push('le nouveau nom');
+      done.push(t('le nouveau nom'));
     }
-    ctx.ui.toast('Modifications enregistrées.', 'good');
+    ctx.ui.toast(t('Modifications enregistrées.'), 'good');
   }
 
   async function syncFolders(ctx, fresh, wanted, refreshAtEnd, done) {
@@ -705,10 +706,10 @@
       // Sequential on purpose: the server rewrites the same library file for each change.
       if (add) {
         await ctx.api('/Library/VirtualFolders/Paths', { method: 'POST', query: { refreshLibrary }, body: { Name: fresh.Name, PathInfo: { Path: path } } });
-        done.push(`l’ajout du dossier ${path}`);
+        done.push(t('l’ajout du dossier {path}', { path }));
       } else {
         await ctx.api('/Library/VirtualFolders/Paths', { method: 'DELETE', query: { name: fresh.Name, path, refreshLibrary } });
-        done.push(`le retrait du dossier ${path}`);
+        done.push(t('le retrait du dossier {path}', { path }));
       }
     }
   }
@@ -732,7 +733,7 @@
   A.register({
     id: 'libraries',
     group: 'Gestion',
-    label: 'Médiathèques',
+    label: t('Médiathèques'),
     icon: ICON,
     order: 10,
     render: async (view, ctx) => {

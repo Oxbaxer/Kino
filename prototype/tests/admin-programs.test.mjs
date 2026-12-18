@@ -1,6 +1,7 @@
 // Tests of Administration › Programmes, the parts without a page (admin/programs.js): node --test prototype/tests
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../i18n.js';
 import '../admin/programs.js';
 
 const { targetOf, savedLabel, runMessage, freshness, newerCount } = globalThis.KinoPrograms;

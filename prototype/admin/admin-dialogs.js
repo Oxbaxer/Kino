@@ -7,6 +7,7 @@
   const UI = window.KinoAdminUI;
   if (!UI) return;
   const { esc, ICONS } = UI;
+  const { t } = window.KinoI18n;
   const PROMPT_TYPES = ['text', 'password', 'number', 'url'];
   const open = new Set();
   let seq = 0;
@@ -47,12 +48,12 @@
   }
 
   const actionsHTML = (okLabel, okClass, okType = 'button') => `<div class="adm-dialog-actions">
-      <button class="btn adm-btn adm-btn--ghost" type="button" data-dlg="cancel">Annuler</button>
+      <button class="btn adm-btn adm-btn--ghost" type="button" data-dlg="cancel">${t('Annuler')}</button>
       <button class="btn adm-btn ${okClass}" type="${okType}" data-dlg="ok">${esc(okLabel)}</button>
     </div>`;
 
   /** Asks a yes / no question. Resolves true only when the user confirms. */
-  function confirm({ title = 'Confirmer ?', text = '', confirmLabel = 'Confirmer', danger = false } = {}) {
+  function confirm({ title = t('Confirmer ?'), text = '', confirmLabel = t('Confirmer'), danger = false } = {}) {
     const okClass = danger ? 'adm-btn--danger-solid' : 'btn-primary adm-btn--primary';
     const { dialog, finish, done } = createDialog((titleId) => `<div class="adm-dialog-body">
         <h2 class="adm-dialog-title" id="${titleId}">${esc(title)}</h2>
@@ -77,7 +78,7 @@
           <label class="adm-label" for="${titleId}-input">${esc(label)}</label>
           <input class="adm-input" id="${titleId}-input" type="${kind}" value="${esc(value)}" autocomplete="${kind === 'password' ? 'new-password' : 'off'}">
         </div>
-        ${actionsHTML('Valider', 'btn-primary adm-btn--primary', 'submit')}
+        ${actionsHTML(t('Valider'), 'btn-primary adm-btn--primary', 'submit')}
       </form>`, null);
     const input = dialog.querySelector('input');
     dialog.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); finish(input.value); });
@@ -103,26 +104,26 @@
   function pickerHTML(titleId, title) {
     return `<div class="adm-dialog-body adm-picker">
       <h2 class="adm-dialog-title" id="${titleId}">${esc(title)}</h2>
-      <p class="adm-hint">Ce sont les dossiers du serveur (la machine ou le conteneur Docker où il tourne), pas ceux de cet appareil.</p>
+      <p class="adm-hint">${t('Ce sont les dossiers du serveur (la machine ou le conteneur Docker où il tourne), pas ceux de cet appareil.')}</p>
       <div class="adm-picker-bar">
-        <button class="btn adm-btn adm-btn--ghost" type="button" data-pick-up>${ICONS.up}<span>Dossier parent</span></button>
-        <p class="adm-picker-path" aria-live="polite"><span class="adm-sr">Dossier ouvert : </span><span class="adm-mono" data-pick-current></span></p>
+        <button class="btn adm-btn adm-btn--ghost" type="button" data-pick-up>${ICONS.up}<span>${t('Dossier parent')}</span></button>
+        <p class="adm-picker-path" aria-live="polite"><span class="adm-sr">${t('Dossier ouvert : ')}</span><span class="adm-mono" data-pick-current></span></p>
       </div>
-      <ul class="adm-picker-list" data-pick-list aria-label="Sous-dossiers"></ul>
+      <ul class="adm-picker-list" data-pick-list aria-label="${esc(t('Sous-dossiers'))}"></ul>
       <form class="adm-field adm-picker-manual" data-pick-form novalidate>
-        <label class="adm-label" for="${titleId}-path">Ou saisis un chemin</label>
+        <label class="adm-label" for="${titleId}-path">${t('Ou saisis un chemin')}</label>
         <div class="adm-picker-go">
           <input class="adm-input adm-mono" id="${titleId}-path" type="text" spellcheck="false" autocomplete="off" placeholder="/media/films">
-          <button class="btn adm-btn adm-btn--ghost" type="submit">Ouvrir</button>
+          <button class="btn adm-btn adm-btn--ghost" type="submit">${t('Ouvrir')}</button>
         </div>
       </form>
-      ${actionsHTML('Choisir ce dossier', 'btn-primary adm-btn--primary')}
+      ${actionsHTML(t('Choisir ce dossier'), 'btn-primary adm-btn--primary')}
     </div>`;
   }
 
   function entriesHTML(entries, atDrives) {
     if (!entries.length) {
-      return `<li class="adm-picker-empty">${atDrives ? 'Le serveur ne signale aucun disque.' : 'Ce dossier ne contient aucun sous-dossier.'}</li>`;
+      return `<li class="adm-picker-empty">${atDrives ? t('Le serveur ne signale aucun disque.') : t('Ce dossier ne contient aucun sous-dossier.')}</li>`;
     }
     const icon = atDrives ? ICONS.drive : ICONS.folder;
     return entries.map((e) => `<li><button class="adm-picker-item" type="button" data-pick-path="${esc(e.Path)}">${icon}<span>${esc(e.Name || e.Path)}</span></button></li>`).join('');
@@ -137,7 +138,7 @@
   }
 
   /** Browses the server's folders. Resolves the chosen folder's path, or null when cancelled. */
-  function pickFolder({ title = 'Choisir un dossier' } = {}) {
+  function pickFolder({ title = t('Choisir un dossier') } = {}) {
     const { dialog, finish, done } = createDialog((titleId) => pickerHTML(titleId, title), null, 'adm-dialog--wide');
     const el = (sel) => dialog.querySelector(sel);
     const state = { path: '', load: 0 };
@@ -168,19 +169,19 @@
     const load = ++state.load;
     const okBtn = dialog.querySelector('[data-dlg="ok"]');
     state.path = path;
-    dialog.querySelector('[data-pick-current]').textContent = path || 'Disques du serveur';
+    dialog.querySelector('[data-pick-current]').textContent = path || t('Disques du serveur');
     dialog.querySelector('[data-pick-up]').disabled = !path;
     okBtn.disabled = true;
-    list.innerHTML = `<li>${UI.loading('Lecture du dossier…')}</li>`;
+    list.innerHTML = `<li>${UI.loading(t('Lecture du dossier…'))}</li>`;
     let html;
     let readable = false;
     try {
       html = entriesHTML(await fetchEntries(path), !path);
       readable = Boolean(path);
     } catch (err) {
-      const message = err?.kind ? err.message : 'Impossible de lire ce dossier.';
+      const message = err?.kind ? err.message : t('Impossible de lire ce dossier.');
       html = `<li class="adm-picker-error" role="alert"><p>${esc(message)}</p>
-        <button class="btn adm-btn adm-btn--ghost" type="button" data-pick-retry>Réessayer</button></li>`;
+        <button class="btn adm-btn adm-btn--ghost" type="button" data-pick-retry>${t('Réessayer')}</button></li>`;
     }
     if (load !== state.load || !dialog.open) return;
     okBtn.disabled = !readable;

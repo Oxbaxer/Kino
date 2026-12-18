@@ -7,57 +7,61 @@
   'use strict';
 
   const R = window.KinoRequests;
+  const { t, n } = window.KinoI18n;
+  const LOCALE = window.KinoI18n.locale;
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M4 18h16"/><path d="M4 21h10"/></svg>';
-  const TITLE = 'Téléchargements';
-  const INTRO = 'Pilote tes téléchargements en cours, mets un titre en priorité, relance un fichier bloqué ou gère tes partages terminés.';
+  const TITLE = t('Téléchargements');
+  const INTRO = t('Pilote tes téléchargements en cours, mets un titre en priorité, relance un fichier bloqué ou gère tes partages terminés.');
   const SEEDING = [
-    { value: 1, label: '1 jour' }, { value: 2, label: '2 jours' }, { value: 7, label: '1 semaine' },
-    { value: 14, label: '2 semaines' }, { value: 30, label: '1 mois' }, { value: 0, label: 'Sans limite' },
+    { value: 1, label: t('1 jour') }, { value: 2, label: t('2 jours') }, { value: 7, label: t('1 semaine') },
+    { value: 14, label: t('2 semaines') }, { value: 30, label: t('1 mois') }, { value: 0, label: t('Sans limite') },
   ];
-  const SEEDING_HINT = 'Le fichier partagé est le même que celui de ta bibliothèque : partager plus longtemps ne prend aucune place en plus, mais occupe l’envoi de ta connexion (celui qui sert aussi à regarder Kino hors de chez toi). Les sites privés demandent souvent de partager un minimum : regarde leur règlement.';
+  const SEEDING_HINT = t('Le fichier partagé est le même que celui de ta bibliothèque : partager plus longtemps ne prend aucune place en plus, mais occupe l’envoi de ta connexion (celui qui sert aussi à regarder Kino hors de chez toi). Les sites privés demandent souvent de partager un minimum : regarde leur règlement.');
   const REFRESH_MS = 5000;
   const STATE = {
-    downloading: ['En cours', 'good'], starting: ['Démarrage', 'neutral'], waiting: ['En attente', 'warn'],
-    queued: ['En file', 'neutral'], paused: ['En pause', 'neutral'], checking: ['Vérification', 'neutral'],
-    sharing: ['Partagé', 'neutral'], shared: ['Partage arrêté', 'neutral'], error: ['Erreur', 'bad'], other: ['Inconnu', 'neutral'],
+    downloading: [t('En cours'), 'good'], starting: [t('Démarrage'), 'neutral'], waiting: [t('En attente'), 'warn'],
+    queued: [t('En file'), 'neutral'], paused: [t('En pause'), 'neutral'], checking: [t('Vérification'), 'neutral'],
+    sharing: [t('Partagé'), 'neutral'], shared: [t('Partage arrêté'), 'neutral'], error: [t('Erreur'), 'bad'], other: [t('Inconnu'), 'neutral'],
   };
   const VPN_SHORT = {
-    connected: ['Connecté', 'good'],
-    firewalled: ['Limité (sans port)', 'warn'],
-    disconnected: ['Coupé', 'bad'],
+    connected: [t('Connecté'), 'good'],
+    firewalled: [t('Limité (sans port)'), 'warn'],
+    disconnected: [t('Coupé'), 'bad'],
   };
   const FILTERS = [
-    { id: 'all', label: 'Tout' },
-    { id: 'active', label: 'En cours' },
-    { id: 'stalled', label: 'Bloqués' },
-    { id: 'shared', label: 'Partagés' },
+    { id: 'all', label: t('Tout') },
+    { id: 'active', label: t('En cours') },
+    { id: 'stalled', label: t('Bloqués') },
+    { id: 'shared', label: t('Partagés') },
   ];
   const SORTS = [
-    { value: 'default', label: 'Par défaut' },
-    { value: 'progress', label: 'Progression' },
-    { value: 'speed', label: 'Vitesse' },
-    { value: 'size', label: 'Taille' },
-    { value: 'ratio', label: 'Ratio' },
+    { value: 'default', label: t('Par défaut') },
+    { value: 'progress', label: t('Progression') },
+    { value: 'speed', label: t('Vitesse') },
+    { value: 'size', label: t('Taille') },
+    { value: 'ratio', label: t('Ratio') },
   ];
 
-  const sizeFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-  const ratioFR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-  const intFR = new Intl.NumberFormat('fr-FR');
+  const sizeFR = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+  const ratioFR = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+  const intFR = new Intl.NumberFormat(LOCALE);
 
   // { items, vpn, speedMode, freeGb, summary, busy: Set, globalBusy, seedingDays, filter, sort, query, closedGroups: Set }
   let state = null;
 
   const ui = () => window.KinoAdmin.ui;
-  const size = (bytes) => (bytes >= 1e9 ? `${sizeFR.format(bytes / 1e9)} Go` : bytes >= 1e6 ? `${sizeFR.format(bytes / 1e6)} Mo` : `${Math.max(0, Math.round(bytes / 1e3))} Ko`);
-  const speed = (bps) => (bps > 0 ? `${size(bps)}/s` : '0 Ko/s');
+  const size = (bytes) => (bytes >= 1e9 ? t('{size} Go', { size: sizeFR.format(bytes / 1e9) })
+    : bytes >= 1e6 ? t('{size} Mo', { size: sizeFR.format(bytes / 1e6) })
+      : t('{size} Ko', { size: Math.max(0, Math.round(bytes / 1e3)) }));
+  const speed = (bps) => (bps > 0 ? `${size(bps)}/s` : t('0 Ko/s'));
 
   /** « 12 min », « 2 h 05 », « 1 j 4 h ». */
   function duration(seconds) {
     const m = Math.max(1, Math.round(seconds / 60));
-    if (m < 60) return `${m} min`;
+    if (m < 60) return t('{m} min', { m });
     const h = Math.floor(m / 60);
-    if (h < 24) return `${h} h ${String(m % 60).padStart(2, '0')}`;
-    return `${Math.floor(h / 24)} j ${h % 24} h`;
+    if (h < 24) return t('{h} h {m}', { h, m: String(m % 60).padStart(2, '0') });
+    return t('{d} j {h} h', { d: Math.floor(h / 24), h: h % 24 });
   }
 
   function norm(text) {
@@ -98,10 +102,10 @@
       if (q && !norm(`${d.title} ${d.release}`).includes(q)) return false;
       return true;
     });
-    if (state.sort === 'progress') list = [...list].sort((a, b) => b.progress - a.progress || a.title.localeCompare(b.title, 'fr'));
-    else if (state.sort === 'speed') list = [...list].sort((a, b) => (b.speed + b.upSpeed) - (a.speed + a.upSpeed) || a.title.localeCompare(b.title, 'fr'));
-    else if (state.sort === 'size') list = [...list].sort((a, b) => b.size - a.size || a.title.localeCompare(b.title, 'fr'));
-    else if (state.sort === 'ratio') list = [...list].sort((a, b) => (b.ratio || 0) - (a.ratio || 0) || a.title.localeCompare(b.title, 'fr'));
+    if (state.sort === 'progress') list = [...list].sort((a, b) => b.progress - a.progress || a.title.localeCompare(b.title, LOCALE));
+    else if (state.sort === 'speed') list = [...list].sort((a, b) => (b.speed + b.upSpeed) - (a.speed + a.upSpeed) || a.title.localeCompare(b.title, LOCALE));
+    else if (state.sort === 'size') list = [...list].sort((a, b) => b.size - a.size || a.title.localeCompare(b.title, LOCALE));
+    else if (state.sort === 'ratio') list = [...list].sort((a, b) => (b.ratio || 0) - (a.ratio || 0) || a.title.localeCompare(b.title, LOCALE));
     return list;
   }
 
@@ -134,32 +138,32 @@
   function kpiHTML() {
     const u = ui();
     const s = computeSummary(state.items);
-    const [vpnLabel, vpnTone] = VPN_SHORT[state.vpn] || ['Inconnu', 'neutral'];
+    const [vpnLabel, vpnTone] = VPN_SHORT[state.vpn] || [t('Inconnu'), 'neutral'];
     const limited = state.speedMode === 'limited';
     const speedBtn = state.speedMode
-      ? u.button({ label: limited ? 'Débit réduit (soirée)' : 'Débit normal', action: 'speed-mode', variant: limited ? 'primary' : 'default' })
+      ? u.button({ label: limited ? t('Débit réduit (soirée)') : t('Débit normal'), action: 'speed-mode', variant: limited ? 'primary' : 'default' })
       : '';
-    const spaceText = state.freeGb != null ? `${intFR.format(state.freeGb)} Go` : '—';
+    const spaceText = state.freeGb != null ? t('{size} Go', { size: intFR.format(state.freeGb) }) : '—';
     const spaceTone = state.freeGb != null && state.freeGb < 30 ? 'bad' : state.freeGb != null && state.freeGb < 80 ? 'warn' : 'good';
     return `<div class="dl-kpis">
       <div class="dl-kpi">
-        <span class="small muted">Réception</span>
+        <span class="small muted">${t('Réception')}</span>
         <strong class="dl-kpi-val">${u.esc(speed(s.dlSpeed))}</strong>
-        <span class="small muted">${s.activeCount ? `Reste ${u.esc(size(s.totalLeftBytes))} · ${s.activeCount} en cours` : 'Aucun téléchargement actif'}</span>
+        <span class="small muted">${s.activeCount ? t('Reste {size} · {count} en cours', { size: u.esc(size(s.totalLeftBytes)), count: s.activeCount }) : t('Aucun téléchargement actif')}</span>
       </div>
       <div class="dl-kpi">
-        <span class="small muted">Envoi</span>
+        <span class="small muted">${t('Envoi')}</span>
         <strong class="dl-kpi-val">${u.esc(speed(s.upSpeed))}</strong>
-        <span class="small muted">${s.sharedCount} fichier${s.sharedCount > 1 ? 's' : ''} partagé${s.sharedCount > 1 ? 's' : ''}</span>
+        <span class="small muted">${n(s.sharedCount, '{n} fichier partagé', '{n} fichiers partagés')}</span>
       </div>
       <div class="dl-kpi">
-        <span class="small muted">Espace disque</span>
+        <span class="small muted">${t('Espace disque')}</span>
         <strong class="dl-kpi-val">${u.esc(spaceText)}</strong>
-        <span class="small muted">${state.freeGb != null ? u.badge(spaceTone === 'good' ? 'Confortable' : spaceTone === 'warn' ? 'Surveille' : 'Presque plein', spaceTone) : 'Non mesuré'}</span>
+        <span class="small muted">${state.freeGb != null ? u.badge(spaceTone === 'good' ? t('Confortable') : spaceTone === 'warn' ? t('Surveille') : t('Presque plein'), spaceTone) : t('Non mesuré')}</span>
       </div>
       <div class="dl-kpi">
-        <span class="small muted">VPN &amp; débit</span>
-        <div class="dl-kpi-row">${u.badge(`VPN : ${vpnLabel}`, vpnTone)}</div>
+        <span class="small muted">${u.esc(t('VPN & débit'))}</span>
+        <div class="dl-kpi-row">${u.badge(t('VPN : {state}', { state: vpnLabel }), vpnTone)}</div>
         ${speedBtn ? `<div class="dl-kpi-act">${speedBtn}</div>` : '<span class="small muted">qBittorrent</span>'}
       </div>
     </div>`;
@@ -177,77 +181,77 @@
     const counts = { all: total, active, stalled, shared };
 
     const chips = FILTERS.map((f) => {
-      const n = counts[f.id];
-      const warn = f.id === 'stalled' && n > 0 ? ' dl-chip--warn' : '';
-      return `<button class="dl-chip${warn}" type="button" data-dl-filter="${f.id}" aria-pressed="${state.filter === f.id}">${u.esc(f.label)} <span class="dl-chip-n">${n}</span></button>`;
+      const count = counts[f.id];
+      const warn = f.id === 'stalled' && count > 0 ? ' dl-chip--warn' : '';
+      return `<button class="dl-chip${warn}" type="button" data-dl-filter="${f.id}" aria-pressed="${state.filter === f.id}">${u.esc(f.label)} <span class="dl-chip-n">${count}</span></button>`;
     }).join('');
 
     const sortOpts = SORTS.map((o) => `<option value="${o.value}"${state.sort === o.value ? ' selected' : ''}>${u.esc(o.label)}</option>`).join('');
 
     const bulk = [
-      running > 0 ? u.button({ label: 'Tout en pause', action: 'pause-all' }) : '',
-      paused > 0 ? u.button({ label: 'Tout reprendre', action: 'resume-all' }) : '',
-      clearable > 0 ? u.button({ label: `Arrêter les partages (${clearable})`, action: 'clear-shared' }) : '',
-      u.button({ label: 'Actualiser', action: 'refresh' }),
+      running > 0 ? u.button({ label: t('Tout en pause'), action: 'pause-all' }) : '',
+      paused > 0 ? u.button({ label: t('Tout reprendre'), action: 'resume-all' }) : '',
+      clearable > 0 ? u.button({ label: t('Arrêter les partages ({count})', { count: clearable }), action: 'clear-shared' }) : '',
+      u.button({ label: t('Actualiser'), action: 'refresh' }),
     ].filter(Boolean).join('');
 
     return `<div class="dl-toolbar">
-      <div class="dl-filters" role="group" aria-label="Filtrer les téléchargements">${chips}</div>
+      <div class="dl-filters" role="group" aria-label="${u.esc(t('Filtrer les téléchargements'))}">${chips}</div>
       <div class="dl-controls">
-        <input class="dl-search" type="search" placeholder="Filtrer par titre…" value="${u.esc(state.query)}" data-dl-search aria-label="Filtrer par titre">
-        <select class="dl-sort" data-dl-sort aria-label="Trier par">${sortOpts}</select>
+        <input class="dl-search" type="search" placeholder="${u.esc(t('Filtrer par titre…'))}" value="${u.esc(state.query)}" data-dl-search aria-label="${u.esc(t('Filtrer par titre'))}">
+        <select class="dl-sort" data-dl-sort aria-label="${u.esc(t('Trier par'))}">${sortOpts}</select>
       </div>
-      <div class="dl-bulk">${state.globalBusy ? '<span class="small muted">Action en cours…</span>' : bulk}</div>
+      <div class="dl-bulk">${state.globalBusy ? `<span class="small muted">${t('Action en cours…')}</span>` : bulk}</div>
     </div>`;
   }
 
   function statsLines(d) {
     const lines = [];
     if (d.done) {
-      const parts = [size(d.size), `partagé depuis ${duration(d.sharedFor)}`];
-      if (d.eta && state.seedingDays !== 0) parts.push(`fin dans ${duration(d.eta)}`);
+      const parts = [size(d.size), t('partagé depuis {time}', { time: duration(d.sharedFor) })];
+      if (d.eta && state.seedingDays !== 0) parts.push(t('fin dans {time}', { time: duration(d.eta) }));
       lines.push(parts.join(' · '));
     } else {
       const now = [`${sizeFR.format(d.progress)} %`, `${size(d.size - d.left)} / ${size(d.size)}`];
       if (d.speed > 0) now.push(speed(d.speed));
-      if (d.eta) now.push(`reste ${duration(d.eta)}`);
+      if (d.eta) now.push(t('reste {time}', { time: duration(d.eta) }));
       lines.push(now.join(' · '));
     }
     const c = d.connected || { seeds: 0, peers: 0 };
     const net = [];
-    if (d.uploaded > 0 || d.ratio > 0) net.push(`Envoyé ${size(d.uploaded)} (ratio ${ratioFR.format(d.ratio || 0)})`);
-    else net.push(`Ratio ${ratioFR.format(d.ratio || 0)}`);
+    if (d.uploaded > 0 || d.ratio > 0) net.push(t('Envoyé {size} (ratio {ratio})', { size: size(d.uploaded), ratio: ratioFR.format(d.ratio || 0) }));
+    else net.push(t('Ratio {ratio}', { ratio: ratioFR.format(d.ratio || 0) }));
     if (d.upSpeed > 0) net.push(`↑ ${speed(d.upSpeed)}`);
-    net.push(c.seeds + c.peers > 0 ? `${c.seeds} partageur${c.seeds > 1 ? 's' : ''}, ${c.peers} pair${c.peers > 1 ? 's' : ''}` : 'Aucun pair connecté');
+    net.push(c.seeds + c.peers > 0 ? `${n(c.seeds, '{n} partageur', '{n} partageurs')}, ${n(c.peers, '{n} pair', '{n} pairs')}` : t('Aucun pair connecté'));
     lines.push(net.join(' · '));
     return lines;
   }
 
   function actionsHTML(d) {
     const u = ui();
-    if (state.busy.has(d.id)) return '<span class="small muted">Un instant…</span>';
-    if (d.done && d.inQueue) return '<span class="small muted">Rangement dans la bibliothèque…</span>';
-    if (d.done) return u.button({ label: 'Arrêter le partage', action: 'remove' });
+    if (state.busy.has(d.id)) return `<span class="small muted">${t('Un instant…')}</span>`;
+    if (d.done && d.inQueue) return `<span class="small muted">${t('Rangement dans la bibliothèque…')}</span>`;
+    if (d.done) return u.button({ label: t('Arrêter le partage'), action: 'remove' });
     const btns = [];
     if (d.priority > 1 || d.state === 'queued' || d.state === 'waiting') {
-      btns.push(u.button({ label: 'Prioritaire', action: 'top' }));
+      btns.push(u.button({ label: t('Prioritaire'), action: 'top' }));
     }
     if (isStalled(d)) {
-      btns.push(u.button({ label: 'Relancer', action: 'reannounce' }));
-      btns.push(u.button({ label: 'Changer de source', action: 'change-source', variant: 'primary' }));
+      btns.push(u.button({ label: t('Relancer'), action: 'reannounce' }));
+      btns.push(u.button({ label: t('Changer de source'), action: 'change-source', variant: 'primary' }));
     }
-    btns.push(d.state === 'paused' ? u.button({ label: 'Reprendre', action: 'resume' }) : u.button({ label: 'Pause', action: 'pause' }));
-    btns.push(u.button({ label: 'Retirer', action: 'remove', variant: 'danger' }));
+    btns.push(d.state === 'paused' ? u.button({ label: t('Reprendre'), action: 'resume' }) : u.button({ label: t('Pause'), action: 'pause' }));
+    btns.push(u.button({ label: t('Retirer'), action: 'remove', variant: 'danger' }));
     return btns.join('');
   }
 
   function itemHTML(d) {
     const u = ui();
     const [label, tone] = STATE[d.state] || STATE.other;
-    const bar = d.done ? '' : `<progress class="dl-progress" max="100" value="${u.esc(d.progress)}" aria-label="Progression de ${u.esc(d.title)}">${u.esc(d.progress)} %</progress>`;
+    const bar = d.done ? '' : `<progress class="dl-progress" max="100" value="${u.esc(d.progress)}" aria-label="${t('Progression de {title}', { title: u.esc(d.title) })}">${u.esc(d.progress)} %</progress>`;
     const warn = d.problem
       ? `<p class="small dl-problem">${u.esc(d.problem)}</p>`
-      : (isStalled(d) && !d.done ? '<p class="small dl-problem">Bloqué : aucun partageur actif. Essaie « Relancer » ou « Changer de source ».</p>' : '');
+      : (isStalled(d) && !d.done ? `<p class="small dl-problem">${t('Bloqué : aucun partageur actif. Essaie « Relancer » ou « Changer de source ».')}</p>` : '');
     return `<li class="req-adm-item${isStalled(d) ? ' dl-item--stalled' : ''}" data-id="${u.esc(d.id)}">
       <div class="cat-head">
         <div class="dl-main">
@@ -271,10 +275,10 @@
     const stalledCount = g.items.filter(isStalled).length;
     const open = !state.closedGroups.has(g.name) ? ' open' : '';
     const meta = [
-      `${g.items.length} épisodes`,
+      n(g.items.length, '{n} épisode', '{n} épisodes'),
       `${pct} %`,
       dl > 0 ? speed(dl) : '',
-      stalledCount ? `${stalledCount} bloqué${stalledCount > 1 ? 's' : ''}` : '',
+      stalledCount ? n(stalledCount, '{n} bloqué', '{n} bloqués') : '',
     ].filter(Boolean).join(' · ');
     return `<li class="dl-group-wrap">
       <details class="dl-group" data-dl-group="${u.esc(g.name)}"${open}>
@@ -290,8 +294,8 @@
   function listHTML(items) {
     if (!items.length) {
       const empty = state.items.length
-        ? 'Aucun téléchargement ne correspond à ce filtre.'
-        : 'Rien ne se télécharge ni ne se partage en ce moment.';
+        ? t('Aucun téléchargement ne correspond à ce filtre.')
+        : t('Rien ne se télécharge ni ne se partage en ce moment.');
       return `<p class="adm-hint">${ui().esc(empty)}</p>`;
     }
     const entries = groupItems(items);
@@ -302,17 +306,17 @@
     const u = ui();
     if (state.seedingDays === null) return '';
     return u.card({
-      title: 'Durée de partage automatique',
-      intro: 'Combien de temps un fichier terminé reste partagé avant que Kino l’arrête et fasse le ménage dans Téléchargements.',
-      body: `${u.select({ id: 'seeding-days', label: 'Partager pendant', value: state.seedingDays, options: SEEDING, hint: SEEDING_HINT })}
-        <div class="req-adm-actions">${u.button({ label: 'Enregistrer', action: 'save-seeding' })}</div>`,
+      title: t('Durée de partage automatique'),
+      intro: t('Combien de temps un fichier terminé reste partagé avant que Kino l’arrête et fasse le ménage dans Téléchargements.'),
+      body: `${u.select({ id: 'seeding-days', label: t('Partager pendant'), value: state.seedingDays, options: SEEDING, hint: SEEDING_HINT })}
+        <div class="req-adm-actions">${u.button({ label: t('Enregistrer'), action: 'save-seeding' })}</div>`,
     });
   }
 
   function bodyHTML() {
     const filtered = filterAndSort(state.items);
     return kpiHTML() + ui().card({
-      title: `File et partages (${filtered.length})`,
+      title: t('File et partages ({count})', { count: filtered.length }),
       body: toolbarHTML() + listHTML(filtered),
     });
   }
@@ -342,17 +346,17 @@
   async function confirmRemove(d, changeSource) {
     if (d.done) {
       return ui().confirm({
-        title: `Arrêter le partage de ${d.title} ?`, confirmLabel: 'Arrêter le partage',
-        text: 'Le fichier reste dans ta bibliothèque : seule la copie partagée du dossier Téléchargements est enlevée.',
+        title: t('Arrêter le partage de {title} ?', { title: d.title }), confirmLabel: t('Arrêter le partage'),
+        text: t('Le fichier reste dans ta bibliothèque : seule la copie partagée du dossier Téléchargements est enlevée.'),
       });
     }
     return ui().confirm({
-      title: changeSource ? `Changer de source pour ${d.title} ?` : `Retirer ${d.title} ?`,
+      title: changeSource ? t('Changer de source pour {title} ?', { title: d.title }) : t('Retirer {title} ?', { title: d.title }),
       danger: !changeSource,
-      confirmLabel: changeSource ? 'Retirer et choisir une source' : 'Retirer',
+      confirmLabel: changeSource ? t('Retirer et choisir une source') : t('Retirer'),
       text: changeSource
-        ? 'Ce téléchargement bloqué va être arrêté et mis de côté, puis Kino t’ouvre directement la page Demandes pour choisir une autre source.'
-        : 'Le téléchargement s’arrête pour de bon et ce qui est déjà téléchargé est effacé. La demande revient « à valider » pour choisir une autre source ou la refuser.',
+        ? t('Ce téléchargement bloqué va être arrêté et mis de côté, puis Kino t’ouvre directement la page Demandes pour choisir une autre source.')
+        : t('Le téléchargement s’arrête pour de bon et ce qui est déjà téléchargé est effacé. La demande revient « à valider » pour choisir une autre source ou la refuser.'),
     });
   }
 
@@ -366,14 +370,15 @@
     draw(view);
     try {
       await R.downloads[apiAction](id);
+      const named = { title: d.title };
       const done = {
-        pause: 'est en pause.',
-        resume: 'reprend.',
-        top: 'passe en priorité.',
-        reannounce: 'relance la recherche de partageurs.',
-        remove: d.done ? 'n’est plus partagé.' : 'est retiré.',
+        pause: t('{title} est en pause.', named),
+        resume: t('{title} reprend.', named),
+        top: t('{title} passe en priorité.', named),
+        reannounce: t('{title} relance la recherche de partageurs.', named),
+        remove: d.done ? t('{title} n’est plus partagé.', named) : t('{title} est retiré.', named),
       };
-      ui().toast(`${d.title} ${done[apiAction]}`, 'good');
+      ui().toast(done[apiAction], 'good');
       if (changeSource) {
         location.hash = '#/admin/requests';
         return;
@@ -398,9 +403,9 @@
     }
     if (action === 'clear-shared') {
       const ok = await ui().confirm({
-        title: 'Arrêter tous les partages terminés ?',
-        confirmLabel: 'Arrêter tous les partages',
-        text: 'Tous les fichiers déjà rangés dans ta bibliothèque seront retirés de la liste de partage. Ta bibliothèque n’est pas touchée.',
+        title: t('Arrêter tous les partages terminés ?'),
+        confirmLabel: t('Arrêter tous les partages'),
+        text: t('Tous les fichiers déjà rangés dans ta bibliothèque seront retirés de la liste de partage. Ta bibliothèque n’est pas touchée.'),
       });
       if (!ok) return;
     }
@@ -409,17 +414,17 @@
     try {
       if (action === 'pause-all') {
         const res = await R.downloads.pauseAll();
-        ui().toast(res.count ? `${res.count} téléchargement${res.count > 1 ? 's mis' : ' mis'} en pause.` : 'Rien à mettre en pause.', 'good');
+        ui().toast(res.count ? n(res.count, '{n} téléchargement mis en pause.', '{n} téléchargements mis en pause.') : t('Rien à mettre en pause.'), 'good');
       } else if (action === 'resume-all') {
         const res = await R.downloads.resumeAll();
-        ui().toast(res.count ? `${res.count} téléchargement${res.count > 1 ? 's repris' : ' repris'}.` : 'Rien à reprendre.', 'good');
+        ui().toast(res.count ? n(res.count, '{n} téléchargement repris.', '{n} téléchargements repris.') : t('Rien à reprendre.'), 'good');
       } else if (action === 'clear-shared') {
         const res = await R.downloads.clearShared();
-        ui().toast(res.count ? `${res.count} partage${res.count > 1 ? 's arrêtés' : ' arrêté'}.` : 'Aucun partage à arrêter.', 'good');
+        ui().toast(res.count ? n(res.count, '{n} partage arrêté.', '{n} partages arrêtés.') : t('Aucun partage à arrêter.'), 'good');
       } else if (action === 'speed-mode') {
         const res = await R.downloads.toggleSpeedMode();
         state.speedMode = res.speedMode;
-        ui().toast(res.speedMode === 'limited' ? 'Mode débit réduit activé (idéal en soirée).' : 'Mode débit normal rétabli.', 'good');
+        ui().toast(res.speedMode === 'limited' ? t('Mode débit réduit activé (idéal en soirée).') : t('Mode débit normal rétabli.'), 'good');
       }
     } catch (err) {
       ui().toast(err.message, 'bad');
@@ -434,7 +439,7 @@
     try {
       const out = await R.saveSettings({ seedingDays: days });
       state.seedingDays = out.seedingDays;
-      ui().toast(out.notice || 'Durée de partage enregistrée : elle vaut aussi pour les fichiers déjà partagés.', out.notice ? 'neutral' : 'good');
+      ui().toast(out.notice || t('Durée de partage enregistrée : elle vaut aussi pour les fichiers déjà partagés.'), out.notice ? 'neutral' : 'good');
       await refresh(view).catch(() => draw(view));
     } catch (err) {
       ui().toast(err.message, 'bad');
@@ -468,9 +473,9 @@
 
   async function render(view, ctx) {
     const u = ctx.ui;
-    view.innerHTML = u.loading('Chargement des téléchargements…');
+    view.innerHTML = u.loading(t('Chargement des téléchargements…'));
     if (!(await R.available())) {
-      if (ctx.isCurrent()) view.innerHTML = u.header({ title: TITLE, intro: INTRO }) + u.empty({ title: 'Les téléchargements ne sont pas activés', text: 'Le service des demandes ne répond pas. Voir docker/README.md, « Requests and downloads ».' });
+      if (ctx.isCurrent()) view.innerHTML = u.header({ title: TITLE, intro: INTRO }) + u.empty({ title: t('Les téléchargements ne sont pas activés'), text: t('Le service des demandes ne répond pas. Voir docker/README.md, « Requests and downloads ».') });
       return;
     }
     try {
@@ -520,5 +525,5 @@
     keepFresh(view, ctx);
   }
 
-  window.KinoAdmin.register({ id: 'downloads', group: 'Gestion', label: 'Téléchargements', order: 18, icon: ICON, render });
+  window.KinoAdmin.register({ id: 'downloads', group: 'Gestion', label: t('Téléchargements'), order: 18, icon: ICON, render });
 })();

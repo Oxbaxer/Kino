@@ -1,6 +1,19 @@
 {
-  "version": "2026.12.14.10",
+  "version": "2026.12.18",
   "history": [
+    {
+      "version": "2026.12.18",
+      "items": [
+        "Quand Radarr ou Sonarr refuse une source, Administration › Demandes dit pourquoi en clair (par exemple « cette source ne correspond à aucun épisode : c’est sans doute un film ») et garde le message affiché dans la demande.",
+        "Une série pas encore sortie est signalée, avec la date du premier épisode."
+      ]
+    },
+    {
+      "version": "2026.12.15",
+      "items": [
+        "L’Administration est maintenant en anglais aussi, quand Kino est en anglais. Les messages venant de Radarr, Sonarr ou du serveur restent tels quels."
+      ]
+    },
     {
       "version": "2026.12.14.10",
       "items": [

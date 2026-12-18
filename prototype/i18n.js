@@ -23,7 +23,9 @@
 
   /** t, n and the locale for one language and one dictionary (French → that language). */
   function translator(lang, dictionary) {
-    const word = (fr) => (lang !== 'fr' && Object.hasOwn(dictionary, fr) ? dictionary[fr] : fr);
+    // A key may end with a context (« Lecture|réglages »): French shows the word alone, English can differ per context.
+    const bare = (fr) => fr.replace(/\|[^|{}\s]+$/u, '');
+    const word = (fr) => (lang !== 'fr' && Object.hasOwn(dictionary, fr) ? dictionary[fr] : bare(fr));
     const t = (fr, vars) => fill(word(fr), vars);
     const n = (count, one, many, vars) => {
       const singular = lang === 'fr' ? Math.abs(count) < 2 : Math.abs(count) === 1;

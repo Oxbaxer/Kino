@@ -4,6 +4,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const F = window.KinoFeatures;
   const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
   const BRANDING_READ = '/Branding/Configuration';
@@ -42,7 +43,7 @@
 
   async function render(view, ctx) {
     const { ui, api } = ctx;
-    view.innerHTML = ui.loading('Chargement…');
+    view.innerHTML = ui.loading(t('Chargement…'));
     let values;
     try {
       values = F.readFromCss((await api(BRANDING_READ))?.CustomCss);
@@ -52,11 +53,11 @@
     }
     if (!ctx.isCurrent()) return;
     view.innerHTML = ui.header({
-      title: 'Fonctionnalités',
-      intro: 'Choisis ce que Kino propose à tout le monde sur ce serveur. Ce que tu coupes disparaît des menus et des fiches ; rien n’est effacé, tout revient si tu le rallumes.',
+      title: t('Fonctionnalités'),
+      intro: t('Choisis ce que Kino propose à tout le monde sur ce serveur. Ce que tu coupes disparaît des menus et des fiches ; rien n’est effacé, tout revient si tu le rallumes.'),
     }) + `<form class="adm-features" novalidate>${ui.card({
-      title: 'Pour tout le monde',
-      intro: 'Les droits de chaque personne (télécharger, séance commune) se règlent aussi dans Utilisateurs.',
+      title: t('Pour tout le monde'),
+      intro: t('Les droits de chaque personne (télécharger, séance commune) se règlent aussi dans Utilisateurs.'),
       body: F.FEATURES.map((f) => featureHTML(ui, f, values)).join(''),
     })}</form>`;
     const form = view.querySelector('form');
@@ -68,5 +69,5 @@
     ui.saveBar(form, { onSave: (v) => save(api, settingsFrom(v)), onReset: syncOptions });
   }
 
-  if (F) window.KinoAdmin.register({ id: 'features', group: 'Serveur', label: 'Fonctionnalités', order: 15, icon: ICON, render });
+  if (F) window.KinoAdmin.register({ id: 'features', group: 'Serveur', label: t('Fonctionnalités'), order: 15, icon: ICON, render });
 })();

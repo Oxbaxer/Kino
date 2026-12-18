@@ -6,6 +6,7 @@
 (function () {
   'use strict';
 
+  const { t, n } = window.KinoI18n;
   const H = window.KinoHealthChecks;
   const SEEN_KEY = 'kino-health-seen';
   const EVERY_MS = 30 * 60000;
@@ -46,8 +47,11 @@
   /** The Administration button's spoken name: pending requests (requests.js), then the health news. */
   function label(pending = Number(document.querySelector('[data-pending-count]:not([hidden])')?.textContent) || 0) {
     const { count } = current();
-    const parts = [pending ? `${pending} demande${pending > 1 ? 's' : ''} en attente` : '', count ? `${count} point${count > 1 ? 's' : ''} à regarder sur le serveur` : ''].filter(Boolean);
-    return parts.length ? `Administration : ${parts.join(', ')}` : 'Administration';
+    const parts = [
+      pending ? n(pending, '{n} demande en attente', '{n} demandes en attente') : '',
+      count ? n(count, '{n} point à regarder sur le serveur', '{n} points à regarder sur le serveur') : '',
+    ].filter(Boolean);
+    return parts.length ? t('Administration : {parts}', { parts: parts.join(', ') }) : t('Administration');
   }
 
   function dot(el, level) {

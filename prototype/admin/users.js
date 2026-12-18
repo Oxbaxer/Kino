@@ -4,6 +4,7 @@
 (function () {
   'use strict';
 
+  const { t } = window.KinoI18n;
   const NEVER_BEFORE_YEAR = 2000;    // Jellyfin uses 0001-01-01 for "never"
   const enc = encodeURIComponent;
 
@@ -11,14 +12,13 @@
     + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/>'
     + '<path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>';
 
-  const SELF_ACCOUNT_NOTE = 'C’est ton propre profil : tu ne peux ni le désactiver ni le supprimer d’ici, '
-    + 'sinon tu perdrais l’accès à l’administration. Connecte-toi avec un autre compte administrateur pour le faire.';
+  const SELF_ACCOUNT_NOTE = t('C’est ton propre profil : tu ne peux ni le désactiver ni le supprimer d’ici, sinon tu perdrais l’accès à l’administration. Connecte-toi avec un autre compte administrateur pour le faire.');
 
   /* ---------- Helpers ---------- */
 
   function policyKit() {
     const kit = window.KinoAdminUsersPolicy;
-    if (!kit) throw new Error('Les réglages des profils n’ont pas pu être chargés. Recharge la page.');
+    if (!kit) throw new Error(t('Les réglages des profils n’ont pas pu être chargés. Recharge la page.'));
     return kit;
   }
 
@@ -33,23 +33,23 @@
   }
 
   function errorText(err) {
-    return err && err.message ? err.message : 'Une erreur inattendue est survenue. Réessaie dans un instant.';
+    return err && err.message ? err.message : t('Une erreur inattendue est survenue. Réessaie dans un instant.');
   }
 
   const TIME_UNITS = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
 
   function relTime(iso) {
-    const t = iso ? Date.parse(iso) : NaN;
-    if (Number.isNaN(t) || new Date(t).getFullYear() < NEVER_BEFORE_YEAR) return 'Jamais';
-    const diff = (t - Date.now()) / 1000;
-    const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+    const time = iso ? Date.parse(iso) : NaN;
+    if (Number.isNaN(time) || new Date(time).getFullYear() < NEVER_BEFORE_YEAR) return t('Jamais');
+    const diff = (time - Date.now()) / 1000;
+    const rtf = new Intl.RelativeTimeFormat(window.KinoI18n.lang, { numeric: 'auto' });
     const unit = TIME_UNITS.find(([, s]) => Math.abs(diff) >= s);
-    return unit ? rtf.format(Math.round(diff / unit[1]), unit[0]) : 'À l’instant';
+    return unit ? rtf.format(Math.round(diff / unit[1]), unit[0]) : t('À l’instant');
   }
 
   function initial(name) {
     const first = Array.from(String(name || '').trim())[0];
-    return first ? first.toLocaleUpperCase('fr') : '?';
+    return first ? first.toLocaleUpperCase(window.KinoI18n.lang) : '?';
   }
 
   function note(ui, text) {
@@ -128,7 +128,7 @@
 
   async function saveName(ctx, id, values) {
     const name = String(values['u-name'] || '').trim();
-    if (!name) throw new Error('Le nom ne peut pas être vide.');
+    if (!name) throw new Error(t('Le nom ne peut pas être vide.'));
     const user = await ctx.api(`/Users/${enc(id)}`);
     await ctx.api('/Users', { method: 'POST', query: { userId: id }, body: { ...user, Name: name } });
   }
@@ -146,7 +146,7 @@
 
   function deviceLabel(d) {
     if (!d) return '—';
-    const name = d.CustomName || d.Name || 'Appareil inconnu';
+    const name = d.CustomName || d.Name || t('Appareil inconnu');
     return d.AppName ? `${name} · ${d.AppName}` : name;
   }
 
@@ -158,15 +158,15 @@
   function userBadges(u, ui) {
     const p = u.Policy || {};
     return [
-      p.IsAdministrator && ui.badge('Administrateur', 'good'),
-      p.IsDisabled && ui.badge('Désactivé', 'bad'),
-      hasParental(p) && ui.badge('Contrôle parental', 'warn'),
-      isSelf(u.Id) && ui.badge('Toi', 'neutral'),
+      p.IsAdministrator && ui.badge(t('Administrateur'), 'good'),
+      p.IsDisabled && ui.badge(t('Désactivé|compte'), 'bad'),
+      hasParental(p) && ui.badge(t('Contrôle parental'), 'warn'),
+      isSelf(u.Id) && ui.badge(t('Toi'), 'neutral'),
     ].filter(Boolean).join(' ');
   }
 
   function userCell(u, ui) {
-    const name = u.Name || 'Sans nom';
+    const name = u.Name || t('Sans nom');
     return `<span class="adm-users-who"><span class="adm-avatar" aria-hidden="true">${ui.esc(initial(name))}</span>`
       + `<a href="#/admin/users/${ui.esc(enc(u.Id))}">${ui.esc(name)}</a>`
       + `<span class="adm-users-badges">${userBadges(u, ui)}</span></span>`;
@@ -174,22 +174,22 @@
 
   async function renderList(view, ctx) {
     const { ui } = ctx;
-    view.innerHTML = ui.loading('Chargement des profils…');
+    view.innerHTML = ui.loading(t('Chargement des profils…'));
     // Devices only feed the "Dernier appareil" column: if they fail, the column shows "—".
     const devicesP = ctx.api('/Devices').catch(() => null);
     const [users, devices] = await Promise.all([ctx.api('/Users'), devicesP]);
     if (!ctx.isCurrent()) return;
     const last = lastDeviceByUser(devices && devices.Items);
-    const sorted = [...(users || [])].sort((a, b) => String(a.Name).localeCompare(String(b.Name), 'fr'));
+    const sorted = [...(users || [])].sort((a, b) => String(a.Name).localeCompare(String(b.Name), window.KinoI18n.lang));
     const rows = sorted.map((u) => [userCell(u, ui), ui.esc(relTime(u.LastActivityDate)),
       ui.esc(deviceLabel(last.get(normId(u.Id))))]);
     const root = createRoot(view, ui.header({
-      title: 'Utilisateurs',
-      intro: 'Un profil par personne : chacun retrouve ses films, sa progression et ses limites.',
-      actions: ui.button({ label: 'Ajouter un utilisateur', action: 'users-new', variant: 'primary' }),
+      title: t('Utilisateurs'),
+      intro: t('Un profil par personne : chacun retrouve ses films, sa progression et ses limites.'),
+      actions: ui.button({ label: t('Ajouter un utilisateur'), action: 'users-new', variant: 'primary' }),
     }) + ui.table({
-      columns: [{ label: 'Profil' }, { label: 'Dernière activité' }, { label: 'Dernier appareil' }],
-      rows, empty: 'Aucun profil pour l’instant. Ajoute-en un pour ta famille ou tes amis.',
+      columns: [{ label: t('Profil') }, { label: t('Dernière activité') }, { label: t('Dernier appareil') }],
+      rows, empty: t('Aucun profil pour l’instant. Ajoute-en un pour ta famille ou tes amis.'),
     }));
     onAction(root, { 'users-new': () => ctx.go('#/admin/users/new') });
     const invites = document.createElement('div');
@@ -206,7 +206,7 @@
   /* ---------- Create ---------- */
 
   function backLink(ui) {
-    return `<p class="adm-users-back"><a href="#/admin/users">${ui.esc('← Tous les utilisateurs')}</a></p>`;
+    return `<p class="adm-users-back"><a href="#/admin/users">${ui.esc(t('← Tous les utilisateurs'))}</a></p>`;
   }
 
   function policyCards(P, policy, data, ui) {
@@ -214,22 +214,22 @@
   }
 
   function createHtml(P, data, ui) {
-    const identity = ui.field({ id: 'u-name', label: 'Nom', required: true, placeholder: 'Léa' })
-      + ui.field({ id: 'u-password', label: 'Mot de passe', type: 'password',
-        hint: 'Facultatif. Sans mot de passe, toute personne chez toi peut ouvrir ce profil : pratique pour la télé du salon, moins pour un adulte.' })
-      + ui.select({ id: 'u-preset', label: 'Modèle', value: 'adult',
-        hint: 'Il pré-remplit les réglages ci-dessous ; tu peux tout ajuster.',
-        options: P.PRESETS.map((p) => ({ value: p.id, label: `${p.label} : ${p.hint}` })) });
+    const identity = ui.field({ id: 'u-name', label: t('Nom'), required: true, placeholder: t('Léa') })
+      + ui.field({ id: 'u-password', label: t('Mot de passe'), type: 'password',
+        hint: t('Facultatif. Sans mot de passe, toute personne chez toi peut ouvrir ce profil : pratique pour la télé du salon, moins pour un adulte.') })
+      + ui.select({ id: 'u-preset', label: t('Modèle'), value: 'adult',
+        hint: t('Il pré-remplit les réglages ci-dessous ; tu peux tout ajuster.'),
+        options: P.PRESETS.map((p) => ({ value: p.id, label: t('{label} : {hint}', { label: p.label, hint: p.hint }) })) });
     return backLink(ui)
-      + ui.header({ title: 'Ajouter un utilisateur', intro: 'Un nom, un modèle, et c’est prêt.' })
-      + ui.card({ title: 'Identité', body: identity })
+      + ui.header({ title: t('Ajouter un utilisateur'), intro: t('Un nom, un modèle, et c’est prêt.') })
+      + ui.card({ title: t('Identité'), body: identity })
       + `<div data-users-policy>${policyCards(P, P.applyPreset({}, 'adult', data.ratings), data, ui)}</div>`
-      + `<div class="adm-users-actions">${ui.button({ label: 'Créer le profil', action: 'users-create', variant: 'primary' })}</div>`;
+      + `<div class="adm-users-actions">${ui.button({ label: t('Créer le profil'), action: 'users-create', variant: 'primary' })}</div>`;
   }
 
   async function renderCreate(view, ctx) {
     const { ui } = ctx;
-    view.innerHTML = ui.loading('Préparation du formulaire…');
+    view.innerHTML = ui.loading(t('Préparation du formulaire…'));
     const data = { ...(await loadRefs(ctx)), self: false };
     if (!ctx.isCurrent()) return;
     const P = policyKit();
@@ -249,7 +249,7 @@
     const values = ui.formValues(root);
     const name = String(values['u-name'] || '').trim();
     if (!name) {
-      ui.toast('Donne un nom à ce profil.', 'bad');
+      ui.toast(t('Donne un nom à ce profil.'), 'bad');
       const field = root.querySelector('#u-name');
       if (field) field.focus();
       return null;
@@ -279,9 +279,9 @@
     }
     try {
       await savePolicy(ctx, created.Id, (policy) => policyKit().readAll(values, policy, data));
-      ui.toast(`Le profil « ${name} » est prêt.`, 'good');
+      ui.toast(t('Le profil « {name} » est prêt.', { name }), 'good');
     } catch (err) {
-      ui.toast(`Le profil « ${name} » a été créé, mais ses réglages n’ont pas pu être appliqués : ${errorText(err)}`, 'bad');
+      ui.toast(t('Le profil « {name} » a été créé, mais ses réglages n’ont pas pu être appliqués : {error}', { name, error: errorText(err) }), 'bad');
     }
     ctx.go(`#/admin/users/${enc(created.Id)}`);
   }
@@ -290,30 +290,30 @@
 
   function tabs() {
     const policyTabs = policyKit().SECTIONS.map((s) => ({ id: s.id, label: s.label, render: renderPolicyTab(s) }));
-    return [{ id: 'profil', label: 'Profil', render: renderProfileTab }, ...policyTabs,
-      { id: 'compte', label: 'Compte', render: renderAccountTab }];
+    return [{ id: 'profil', label: t('Profil'), render: renderProfileTab }, ...policyTabs,
+      { id: 'compte', label: t('Compte'), render: renderAccountTab }];
   }
 
   function tabsNav(id, active, list, ui) {
-    const links = list.map((t) => `<a class="adm-tab${t.id === active ? ' is-active' : ''}"`
-      + ` href="#/admin/users/${ui.esc(enc(id))}/${ui.esc(t.id)}"${t.id === active ? ' aria-current="page"' : ''}>`
-      + `${ui.esc(t.label)}</a>`).join('');
-    return `<nav class="adm-tabs" aria-label="${ui.esc('Réglages du profil')}">${links}</nav>`;
+    const links = list.map((tab) => `<a class="adm-tab${tab.id === active ? ' is-active' : ''}"`
+      + ` href="#/admin/users/${ui.esc(enc(id))}/${ui.esc(tab.id)}"${tab.id === active ? ' aria-current="page"' : ''}>`
+      + `${ui.esc(tab.label)}</a>`).join('');
+    return `<nav class="adm-tabs" aria-label="${ui.esc(t('Réglages du profil'))}">${links}</nav>`;
   }
 
   function userHeader(user, ui) {
     return backLink(ui)
-      + ui.header({ title: user.Name || 'Sans nom', intro: `Dernière activité : ${relTime(user.LastActivityDate)}` })
+      + ui.header({ title: user.Name || t('Sans nom'), intro: t('Dernière activité : {when}', { when: relTime(user.LastActivityDate) }) })
       + `<p class="adm-users-badges">${userBadges(user, ui)}</p>`;
   }
 
   async function renderUser(view, ctx, id, tab) {
     const { ui } = ctx;
-    view.innerHTML = ui.loading('Chargement du profil…');
+    view.innerHTML = ui.loading(t('Chargement du profil…'));
     const [user, refs] = await Promise.all([ctx.api(`/Users/${enc(id)}`), loadRefs(ctx)]);
     if (!ctx.isCurrent()) return;
     const list = tabs();
-    const active = list.find((t) => t.id === tab) || list[0];
+    const active = list.find((entry) => entry.id === tab) || list[0];
     const data = { ...refs, self: isSelf(user.Id) };
     const rerender = () => renderUser(view, ctx, id, active.id).catch((err) => showError(view, ctx, err));
     const root = createRoot(view, userHeader(user, ui) + tabsNav(user.Id, active.id, list, ui)
@@ -342,13 +342,13 @@
   function renderProfileTab(panel, ctx, user, data, rerender) {
     const { ui } = ctx;
     const intro = user.HasPassword
-      ? 'Ce profil est protégé par un mot de passe.'
-      : 'Ce profil n’a pas de mot de passe : toute personne chez toi peut l’ouvrir.';
-    const buttons = ui.button({ label: user.HasPassword ? 'Changer le mot de passe' : 'Définir un mot de passe', action: 'users-password' })
-      + (user.HasPassword && !data.self ? ui.button({ label: 'Retirer le mot de passe', action: 'users-password-remove', variant: 'ghost' }) : '');
-    panel.innerHTML = ui.card({ title: 'Profil', intro: 'Le nom affiché sur l’écran de choix des profils.',
-      body: `<div data-users-form>${ui.field({ id: 'u-name', label: 'Nom', value: user.Name || '', required: true })}</div>` })
-      + ui.card({ title: 'Mot de passe', intro, footer: buttons });
+      ? t('Ce profil est protégé par un mot de passe.')
+      : t('Ce profil n’a pas de mot de passe : toute personne chez toi peut l’ouvrir.');
+    const buttons = ui.button({ label: user.HasPassword ? t('Changer le mot de passe') : t('Définir un mot de passe'), action: 'users-password' })
+      + (user.HasPassword && !data.self ? ui.button({ label: t('Retirer le mot de passe'), action: 'users-password-remove', variant: 'ghost' }) : '');
+    panel.innerHTML = ui.card({ title: t('Profil'), intro: t('Le nom affiché sur l’écran de choix des profils.'),
+      body: `<div data-users-form>${ui.field({ id: 'u-name', label: t('Nom'), value: user.Name || '', required: true })}</div>` })
+      + ui.card({ title: t('Mot de passe'), intro, footer: buttons });
     ui.saveBar(panel.querySelector('[data-users-form]'), { onSave: (values) => saveName(ctx, user.Id, values), onReset: rerender });
     onAction(panel, {
       'users-password': () => changePassword(ctx, user, data, rerender),
@@ -357,16 +357,16 @@
   }
 
   async function askNewPassword(ui) {
-    const first = await ui.prompt({ title: 'Nouveau mot de passe', label: 'Nouveau mot de passe', type: 'password', value: '' });
+    const first = await ui.prompt({ title: t('Nouveau mot de passe'), label: t('Nouveau mot de passe'), type: 'password', value: '' });
     if (first === null) return null;
     if (!first) {
-      ui.toast('Le mot de passe ne peut pas être vide. Rien n’a été changé.', 'warn');
+      ui.toast(t('Le mot de passe ne peut pas être vide. Rien n’a été changé.'), 'warn');
       return null;
     }
-    const again = await ui.prompt({ title: 'Confirmation', label: 'Retape le nouveau mot de passe', type: 'password', value: '' });
+    const again = await ui.prompt({ title: t('Confirmation'), label: t('Retape le nouveau mot de passe'), type: 'password', value: '' });
     if (again === null) return null;
     if (again !== first) {
-      ui.toast('Les deux mots de passe ne correspondent pas. Rien n’a été changé.', 'bad');
+      ui.toast(t('Les deux mots de passe ne correspondent pas. Rien n’a été changé.'), 'bad');
       return null;
     }
     return first;
@@ -376,7 +376,7 @@
     const { ui } = ctx;
     let current = null;
     if (data.self && user.HasPassword) {
-      current = await ui.prompt({ title: 'Ton mot de passe actuel', label: 'Mot de passe actuel', type: 'password', value: '' });
+      current = await ui.prompt({ title: t('Ton mot de passe actuel'), label: t('Mot de passe actuel'), type: 'password', value: '' });
       if (current === null) return;
     }
     const next = await askNewPassword(ui);
@@ -384,7 +384,7 @@
     try {
       await ctx.api('/Users/Password', { method: 'POST', query: { userId: user.Id },
         body: { CurrentPw: current, NewPw: next, ResetPassword: false } });
-      ui.toast('Mot de passe enregistré.', 'good');
+      ui.toast(t('Mot de passe enregistré.'), 'good');
       rerender();
     } catch (err) {
       ui.toast(errorText(err), 'bad');
@@ -393,12 +393,12 @@
 
   async function removePassword(ctx, user, rerender) {
     const { ui } = ctx;
-    const ok = await ui.confirm({ title: 'Retirer le mot de passe ?', danger: true, confirmLabel: 'Retirer le mot de passe',
-      text: `Toute personne ayant accès à un appareil connecté à ton serveur pourra ouvrir le profil « ${user.Name} » sans rien taper.` });
+    const ok = await ui.confirm({ title: t('Retirer le mot de passe ?'), danger: true, confirmLabel: t('Retirer le mot de passe'),
+      text: t('Toute personne ayant accès à un appareil connecté à ton serveur pourra ouvrir le profil « {name} » sans rien taper.', { name: user.Name }) });
     if (!ok) return;
     try {
       await ctx.api('/Users/Password', { method: 'POST', query: { userId: user.Id }, body: { ResetPassword: true } });
-      ui.toast('Mot de passe retiré.', 'good');
+      ui.toast(t('Mot de passe retiré.'), 'good');
       rerender();
     } catch (err) {
       ui.toast(errorText(err), 'bad');
@@ -411,14 +411,14 @@
     const { ui } = ctx;
     const disabled = Boolean(user.Policy && user.Policy.IsDisabled);
     const status = disabled
-      ? 'Ce profil est désactivé : il ne peut plus se connecter. Son historique et ses réglages sont conservés.'
-      : 'Ce profil est actif.';
+      ? t('Ce profil est désactivé : il ne peut plus se connecter. Son historique et ses réglages sont conservés.')
+      : t('Ce profil est actif.');
     const selfNote = data.self ? note(ui, SELF_ACCOUNT_NOTE) : '';
-    panel.innerHTML = ui.card({ title: 'État du compte', intro: status, body: selfNote,
-      footer: data.self ? '' : ui.button({ label: disabled ? 'Réactiver le profil' : 'Désactiver le profil', action: 'users-toggle-disabled' }) })
-      + ui.card({ title: 'Supprimer le profil', body: selfNote,
-        intro: 'Efface définitivement ce profil, son historique et ses réglages. Les films eux-mêmes ne sont pas touchés.',
-        footer: data.self ? '' : ui.button({ label: 'Supprimer le profil', action: 'users-delete', variant: 'danger' }) });
+    panel.innerHTML = ui.card({ title: t('État du compte'), intro: status, body: selfNote,
+      footer: data.self ? '' : ui.button({ label: disabled ? t('Réactiver le profil') : t('Désactiver le profil'), action: 'users-toggle-disabled' }) })
+      + ui.card({ title: t('Supprimer le profil'), body: selfNote,
+        intro: t('Efface définitivement ce profil, son historique et ses réglages. Les films eux-mêmes ne sont pas touchés.'),
+        footer: data.self ? '' : ui.button({ label: t('Supprimer le profil'), action: 'users-delete', variant: 'danger' }) });
     onAction(panel, {
       'users-toggle-disabled': () => toggleDisabled(ctx, user, rerender),
       'users-delete': () => deleteUser(ctx, user),
@@ -430,13 +430,13 @@
     if (isSelf(user.Id)) return;
     const disable = !(user.Policy && user.Policy.IsDisabled);
     if (disable) {
-      const ok = await ui.confirm({ title: `Désactiver « ${user.Name} » ?`, confirmLabel: 'Désactiver',
-        text: 'Ce profil ne pourra plus se connecter. Rien n’est effacé : tu pourras le réactiver à tout moment.' });
+      const ok = await ui.confirm({ title: t('Désactiver « {name} » ?', { name: user.Name }), confirmLabel: t('Désactiver|compte'),
+        text: t('Ce profil ne pourra plus se connecter. Rien n’est effacé : tu pourras le réactiver à tout moment.') });
       if (!ok) return;
     }
     try {
       await savePolicy(ctx, user.Id, (policy) => ({ ...policy, IsDisabled: disable }));
-      ui.toast(disable ? 'Profil désactivé.' : 'Profil réactivé.', 'good');
+      ui.toast(disable ? t('Profil désactivé.') : t('Profil réactivé.'), 'good');
       rerender();
     } catch (err) {
       ui.toast(errorText(err), 'bad');
@@ -446,12 +446,12 @@
   async function deleteUser(ctx, user) {
     const { ui } = ctx;
     if (isSelf(user.Id)) return;
-    const ok = await ui.confirm({ title: `Supprimer « ${user.Name} » ?`, danger: true, confirmLabel: 'Supprimer définitivement',
-      text: 'Son historique, sa progression et ses réglages seront effacés pour toujours. Les films ne sont pas touchés. Cette action est irréversible.' });
+    const ok = await ui.confirm({ title: t('Supprimer « {name} » ?', { name: user.Name }), danger: true, confirmLabel: t('Supprimer définitivement'),
+      text: t('Son historique, sa progression et ses réglages seront effacés pour toujours. Les films ne sont pas touchés. Cette action est irréversible.') });
     if (!ok) return;
     try {
       await ctx.api(`/Users/${enc(user.Id)}`, { method: 'DELETE' });
-      ui.toast(`Le profil « ${user.Name} » a été supprimé.`, 'good');
+      ui.toast(t('Le profil « {name} » a été supprimé.', { name: user.Name }), 'good');
       ctx.go('#/admin/users');
     } catch (err) {
       ui.toast(errorText(err), 'bad');
@@ -473,6 +473,6 @@
   }
 
   if (window.KinoAdmin && typeof window.KinoAdmin.register === 'function') {
-    window.KinoAdmin.register({ id: 'users', group: 'Gestion', label: 'Utilisateurs', icon: ICON, order: 20, render });
+    window.KinoAdmin.register({ id: 'users', group: 'Gestion', label: t('Utilisateurs'), icon: ICON, order: 20, render });
   }
 })();

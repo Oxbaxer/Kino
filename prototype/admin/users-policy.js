@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  const { t, n } = window.KinoI18n;
   const MBIT = 1000000;
   const KID_MAX_SCORE = 12;          // "Enfant" preset: highest rating score allowed
   const GUEST_BITRATE_MBIT = 8;      // "Invité" preset: remote streaming limit
@@ -13,29 +14,29 @@
   const DEFAULT_SCHEDULE = { DayOfWeek: 'Everyday', StartHour: 8, EndHour: 20 };
 
   const SCHEDULE_DAYS = [
-    { value: 'Everyday', label: 'Tous les jours' },
-    { value: 'Weekday', label: 'Du lundi au vendredi' },
-    { value: 'Weekend', label: 'Le week-end' },
-    { value: 'Monday', label: 'Le lundi' },
-    { value: 'Tuesday', label: 'Le mardi' },
-    { value: 'Wednesday', label: 'Le mercredi' },
-    { value: 'Thursday', label: 'Le jeudi' },
-    { value: 'Friday', label: 'Le vendredi' },
-    { value: 'Saturday', label: 'Le samedi' },
-    { value: 'Sunday', label: 'Le dimanche' },
+    { value: 'Everyday', label: t('Tous les jours') },
+    { value: 'Weekday', label: t('Du lundi au vendredi') },
+    { value: 'Weekend', label: t('Le week-end') },
+    { value: 'Monday', label: t('Le lundi') },
+    { value: 'Tuesday', label: t('Le mardi') },
+    { value: 'Wednesday', label: t('Le mercredi') },
+    { value: 'Thursday', label: t('Le jeudi') },
+    { value: 'Friday', label: t('Le vendredi') },
+    { value: 'Saturday', label: t('Le samedi') },
+    { value: 'Sunday', label: t('Le dimanche') },
   ];
 
   const SYNCPLAY_OPTIONS = [
-    { value: 'CreateAndJoinGroups', label: 'Peut lancer et rejoindre une séance' },
-    { value: 'JoinGroups', label: 'Peut seulement rejoindre une séance' },
-    { value: 'None', label: 'Pas de séance commune' },
+    { value: 'CreateAndJoinGroups', label: t('Peut lancer et rejoindre une séance') },
+    { value: 'JoinGroups', label: t('Peut seulement rejoindre une séance') },
+    { value: 'None', label: t('Pas de séance commune') },
   ];
 
   const PRESETS = [
-    { id: 'adult', label: 'Adulte', hint: 'Toutes les médiathèques, sans limite d’âge.' },
-    { id: 'child', label: 'Enfant', hint: 'Films adaptés à son âge, sans suppression ni téléchargement.' },
-    { id: 'guest', label: 'Invité', hint: 'Seulement les médiathèques choisies, sans téléchargement, qualité limitée hors de chez toi.' },
-    { id: 'admin', label: 'Administrateur', hint: 'Gère tout le serveur, comme toi.' },
+    { id: 'adult', label: t('Adulte'), hint: t('Toutes les médiathèques, sans limite d’âge.') },
+    { id: 'child', label: t('Enfant'), hint: t('Films adaptés à son âge, sans suppression ni téléchargement.') },
+    { id: 'guest', label: t('Invité'), hint: t('Seulement les médiathèques choisies, sans téléchargement, qualité limitée hors de chez toi.') },
+    { id: 'admin', label: t('Administrateur'), hint: t('Gère tout le serveur, comme toi.') },
   ];
 
   const BASE_POLICY = {
@@ -96,8 +97,8 @@
   }
 
   function toNumber(value, fallback) {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : fallback;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
   }
 
   function idOf(prefix, raw) {
@@ -119,22 +120,22 @@
     const enabled = new Set((policy.EnabledFolders || []).map((x) => String(x).replace(/-/g, '').toLowerCase()));
     const folders = data.folders || [];
     const list = folders.map((f) => ui.toggle({
-      id: idOf('u-lib-', f.Id), label: f.Name || 'Médiathèque sans nom',
+      id: idOf('u-lib-', f.Id), label: f.Name || t('Médiathèque sans nom'),
       checked: enabled.has(String(f.Id).replace(/-/g, '').toLowerCase()),
     })).join('');
     const selfNote = data.self
-      ? note(ui, 'C’est ton propre profil : tu gardes l’accès à toutes les médiathèques, pour ne jamais te couper de ton serveur.') : '';
-    return selfNote + ui.toggle({ id: 'u-allfolders', label: 'Toutes les médiathèques',
-      hint: 'Y compris celles que tu ajouteras plus tard.', checked: policy.EnableAllFolders !== false })
-      + group(ui, { legend: 'Seulement celles-ci', when: 'u-allfolders', is: false,
-        body: list || note(ui, 'Aucune médiathèque sur le serveur pour l’instant.') });
+      ? note(ui, t('C’est ton propre profil : tu gardes l’accès à toutes les médiathèques, pour ne jamais te couper de ton serveur.')) : '';
+    return selfNote + ui.toggle({ id: 'u-allfolders', label: t('Toutes les médiathèques'),
+      hint: t('Y compris celles que tu ajouteras plus tard.'), checked: policy.EnableAllFolders !== false })
+      + group(ui, { legend: t('Seulement celles-ci'), when: 'u-allfolders', is: false,
+        body: list || note(ui, t('Aucune médiathèque sur le serveur pour l’instant.')) });
   }
 
   function mediasRead(values, policy, data) {
     const all = values['u-allfolders'] === true;
     const chosen = (data.folders || []).filter((f) => values[idOf('u-lib-', f.Id)] === true).map((f) => f.Id);
     if (!all && chosen.length === 0) {
-      throw new Error('Choisis au moins une médiathèque, ou coche « Toutes les médiathèques ».');
+      throw new Error(t('Choisis au moins une médiathèque, ou coche « Toutes les médiathèques ».'));
     }
     return { ...policy, EnableAllFolders: all, EnabledFolders: all ? [] : chosen };
   }
@@ -147,11 +148,11 @@
   }
 
   function ratingLabel(g) {
-    const fr = g.names.filter((n) => /^FR-/i.test(n));
+    const fr = g.names.filter((name) => /^FR-/i.test(name));
     const examples = (fr.length ? fr : g.names).slice(0, 3).join(', ');
-    const base = g.score <= 0 ? 'Tous publics uniquement' : `Jusqu’à ${g.score} ans`;
-    const level = g.sub === null ? '' : `, niveau ${g.sub}`;
-    return examples ? `${base}${level} (ex. : ${examples})` : `${base}${level}`;
+    const base = g.score <= 0 ? t('Tous publics uniquement') : n(g.score, 'Jusqu’à {n} an', 'Jusqu’à {n} ans');
+    const level = g.sub === null ? '' : t(', niveau {sub}', { sub: g.sub });
+    return examples ? t('{label} (ex. : {examples})', { label: `${base}${level}`, examples }) : `${base}${level}`;
   }
 
   function ratingOptions(ratings, current) {
@@ -165,8 +166,8 @@
       groups.set(key, { ...prev, names: [...prev.names, String(r.Name || '')] });
     });
     const sorted = [...groups.values()].sort((a, b) => a.score - b.score || (a.sub ?? -1) - (b.sub ?? -1));
-    const options = [{ value: '', label: 'Aucune limite' }, ...sorted.map((g) => ({ value: g.key, label: ratingLabel(g) }))];
-    if (current && !groups.has(current)) options.push({ value: current, label: 'Limite actuelle (réglée ailleurs)' });
+    const options = [{ value: '', label: t('Aucune limite') }, ...sorted.map((g) => ({ value: g.key, label: ratingLabel(g) }))];
+    if (current && !groups.has(current)) options.push({ value: current, label: t('Limite actuelle (réglée ailleurs)') });
     return options;
   }
 
@@ -174,29 +175,29 @@
     const schedules = policy.AccessSchedules || [];
     const s = schedules[0] || DEFAULT_SCHEDULE;
     const extra = schedules.length > 1
-      ? note(ui, `${schedules.length - 1} autre(s) plage(s) horaire(s) existent déjà : elles sont conservées.`) : '';
+      ? note(ui, n(schedules.length - 1, '{n} autre plage horaire existe déjà : elle est conservée.', '{n} autres plages horaires existent déjà : elles sont conservées.')) : '';
     const selfNote = data.self
-      ? note(ui, 'Pas d’horaires sur ton propre profil : en dehors de la plage, tu ne pourrais plus te connecter pour la retirer.') : '';
-    return selfNote + ui.toggle({ id: 'u-schedule', label: 'Limiter les horaires',
-      hint: 'En dehors de la plage choisie, ce profil ne peut pas se connecter.', checked: schedules.length > 0 })
-      + group(ui, { legend: 'Plage autorisée', when: 'u-schedule', is: true, body:
-        ui.select({ id: 'u-sched-day', label: 'Jours', value: s.DayOfWeek, options: SCHEDULE_DAYS })
-        + ui.field({ id: 'u-sched-start', label: 'À partir de (heure)', type: 'number', min: 0, max: 23, value: s.StartHour })
-        + ui.field({ id: 'u-sched-end', label: 'Jusqu’à (heure)', type: 'number', min: 1, max: 24, value: s.EndHour })
+      ? note(ui, t('Pas d’horaires sur ton propre profil : en dehors de la plage, tu ne pourrais plus te connecter pour la retirer.')) : '';
+    return selfNote + ui.toggle({ id: 'u-schedule', label: t('Limiter les horaires'),
+      hint: t('En dehors de la plage choisie, ce profil ne peut pas se connecter.'), checked: schedules.length > 0 })
+      + group(ui, { legend: t('Plage autorisée'), when: 'u-schedule', is: true, body:
+        ui.select({ id: 'u-sched-day', label: t('Jours'), value: s.DayOfWeek, options: SCHEDULE_DAYS })
+        + ui.field({ id: 'u-sched-start', label: t('À partir de (heure)'), type: 'number', min: 0, max: 23, value: s.StartHour })
+        + ui.field({ id: 'u-sched-end', label: t('Jusqu’à (heure)'), type: 'number', min: 1, max: 24, value: s.EndHour })
         + extra });
   }
 
   function parentalBody(policy, data, ui) {
     const current = ratingKey(policy.MaxParentalRating, policy.MaxParentalSubRating);
     const unrated = (policy.BlockUnratedItems || []).some((k) => UNRATED_KINDS.includes(k));
-    return ui.select({ id: 'u-rating', label: 'Âge maximum des films et séries',
-      hint: 'Les titres classés au-dessus seront invisibles pour ce profil.',
+    return ui.select({ id: 'u-rating', label: t('Âge maximum des films et séries'),
+      hint: t('Les titres classés au-dessus seront invisibles pour ce profil.'),
       value: current, options: ratingOptions(data.ratings, current) })
-      + ui.toggle({ id: 'u-unrated', label: 'Masquer les titres sans classification',
-        hint: 'Prudent pour un enfant : un film sans âge indiqué reste caché.', checked: unrated })
-      + ui.field({ id: 'u-tags', label: 'Étiquettes bloquées', value: (policy.BlockedTags || []).join(', '),
-        placeholder: 'horreur, violence',
-        hint: 'Mots séparés par des virgules. Les titres portant une de ces étiquettes sont cachés.' })
+      + ui.toggle({ id: 'u-unrated', label: t('Masquer les titres sans classification'),
+        hint: t('Prudent pour un enfant : un film sans âge indiqué reste caché.'), checked: unrated })
+      + ui.field({ id: 'u-tags', label: t('Étiquettes bloquées'), value: (policy.BlockedTags || []).join(', '),
+        placeholder: t('horreur, violence'),
+        hint: t('Mots séparés par des virgules. Les titres portant une de ces étiquettes sont cachés.') })
       + scheduleBody(policy, data, ui);
   }
 
@@ -206,7 +207,7 @@
     const start = toNumber(values['u-sched-start'], NaN);
     const end = toNumber(values['u-sched-end'], NaN);
     if (!(start >= 0 && end <= 24 && start < end)) {
-      throw new Error('La plage horaire doit commencer avant de finir, entre 0 h et 24 h.');
+      throw new Error(t('La plage horaire doit commencer avant de finir, entre 0 h et 24 h.'));
     }
     const first = (policy.AccessSchedules || [])[0] || {};
     return [{ ...first, DayOfWeek: values['u-sched-day'] || 'Everyday', StartHour: start, EndHour: end }, ...kept];
@@ -215,7 +216,7 @@
   function parentalRead(values, policy) {
     const [score, sub] = String(values['u-rating'] || '').split(':');
     const others = (policy.BlockUnratedItems || []).filter((k) => !UNRATED_KINDS.includes(k));
-    const tags = String(values['u-tags'] || '').split(',').map((t) => t.trim()).filter(Boolean);
+    const tags = String(values['u-tags'] || '').split(',').map((tag) => tag.trim()).filter(Boolean);
     return {
       ...policy,
       MaxParentalRating: score === '' || score === undefined ? null : toNumber(score, null),
@@ -230,22 +231,22 @@
 
   function lectureBody(policy, data, ui) {
     const mbit = Math.round((policy.RemoteClientBitrateLimit || 0) / MBIT * 10) / 10;
-    return ui.toggle({ id: 'u-transcode', label: 'Autoriser la conversion vidéo',
-      hint: 'Le serveur adapte le film quand l’appareil ne sait pas le lire tel quel. Plus gourmand.',
+    return ui.toggle({ id: 'u-transcode', label: t('Autoriser la conversion vidéo'),
+      hint: t('Le serveur adapte le film quand l’appareil ne sait pas le lire tel quel. Plus gourmand.'),
       checked: policy.EnableVideoPlaybackTranscoding !== false })
-      + ui.toggle({ id: 'u-remux', label: 'Autoriser le changement d’emballage',
-        hint: 'Change seulement le format du fichier, sans toucher à l’image : rapide et sans perte.',
+      + ui.toggle({ id: 'u-remux', label: t('Autoriser le changement d’emballage'),
+        hint: t('Change seulement le format du fichier, sans toucher à l’image : rapide et sans perte.'),
         checked: policy.EnablePlaybackRemuxing !== false })
-      + ui.field({ id: 'u-bitrate', label: 'Débit maximum hors de chez toi (Mbit/s)', type: 'number', min: 0,
-        value: mbit, hint: '0 = pas de limite. 8 Mbit/s suffisent pour une bonne HD.' })
-      + ui.field({ id: 'u-sessions', label: 'Écrans en même temps', type: 'number', min: 0,
-        value: policy.MaxActiveSessions || 0, hint: '0 = illimité.' })
-      + (data.self ? note(ui, 'Écrans illimités sur ton propre profil : sinon une session oubliée pourrait t’empêcher de te reconnecter.') : '')
-      + `<details class="adm-advanced"><summary>${ui.esc('Options avancées')}</summary>`
-      + ui.toggle({ id: 'u-audio-transcode', label: 'Autoriser la conversion du son',
+      + ui.field({ id: 'u-bitrate', label: t('Débit maximum hors de chez toi (Mbit/s)'), type: 'number', min: 0,
+        value: mbit, hint: t('0 = pas de limite. 8 Mbit/s suffisent pour une bonne HD.') })
+      + ui.field({ id: 'u-sessions', label: t('Écrans en même temps'), type: 'number', min: 0,
+        value: policy.MaxActiveSessions || 0, hint: t('0 = illimité.') })
+      + (data.self ? note(ui, t('Écrans illimités sur ton propre profil : sinon une session oubliée pourrait t’empêcher de te reconnecter.')) : '')
+      + `<details class="adm-advanced"><summary>${ui.esc(t('Options avancées'))}</summary>`
+      + ui.toggle({ id: 'u-audio-transcode', label: t('Autoriser la conversion du son'),
         checked: policy.EnableAudioPlaybackTranscoding !== false })
-      + ui.toggle({ id: 'u-force-remote', label: 'Toujours convertir les sources distantes',
-        hint: 'Pour les chaînes et flux venant d’internet.', checked: policy.ForceRemoteSourceTranscoding === true })
+      + ui.toggle({ id: 'u-force-remote', label: t('Toujours convertir les sources distantes'),
+        hint: t('Pour les chaînes et flux venant d’internet.'), checked: policy.ForceRemoteSourceTranscoding === true })
       + '</details>';
   }
 
@@ -266,18 +267,18 @@
 
   function permissionsBody(policy, data, ui) {
     const selfNote = data.self
-      ? note(ui, 'C’est ton propre profil : tu ne peux pas te retirer le rôle d’administrateur, sinon plus personne ne pourrait gérer le serveur depuis ce compte. Tu gardes aussi l’accès depuis l’extérieur, pour pouvoir gérer le serveur hors de chez toi. Demande à un autre administrateur de le faire.')
+      ? note(ui, t('C’est ton propre profil : tu ne peux pas te retirer le rôle d’administrateur, sinon plus personne ne pourrait gérer le serveur depuis ce compte. Tu gardes aussi l’accès depuis l’extérieur, pour pouvoir gérer le serveur hors de chez toi. Demande à un autre administrateur de le faire.'))
       : '';
-    const t = (id, label, hint, checked) => ui.toggle({ id, label, hint, checked: checked === true });
-    return t('u-admin', 'Administrateur', 'Peut tout gérer : profils, médiathèques, réglages du serveur.', policy.IsAdministrator)
+    const toggle = (id, label, hint, checked) => ui.toggle({ id, label, hint, checked: checked === true });
+    return toggle('u-admin', t('Administrateur'), t('Peut tout gérer : profils, médiathèques, réglages du serveur.'), policy.IsAdministrator)
       + selfNote
-      + t('u-delete', 'Supprimer des films et séries', 'Efface les fichiers du disque. À réserver aux adultes de confiance.', policy.EnableContentDeletion)
-      + t('u-download', 'Télécharger', 'Copier un film sur son appareil pour le regarder hors ligne.', policy.EnableContentDownloading)
-      + t('u-collections', 'Gérer les collections', 'Créer et modifier des collections de films.', policy.EnableCollectionManagement)
-      + t('u-subtitles', 'Gérer les sous-titres', 'Chercher et ajouter des sous-titres depuis internet.', policy.EnableSubtitleManagement)
-      + t('u-remote', 'Accès depuis l’extérieur', 'Regarder hors de ton réseau domestique.', policy.EnableRemoteAccess !== false)
-      + ui.select({ id: 'u-syncplay', label: 'Regarder ensemble (SyncPlay)',
-        hint: 'Lancer un film en même temps sur plusieurs écrans, chacun chez soi.',
+      + toggle('u-delete', t('Supprimer des films et séries'), t('Efface les fichiers du disque. À réserver aux adultes de confiance.'), policy.EnableContentDeletion)
+      + toggle('u-download', t('Télécharger'), t('Copier un film sur son appareil pour le regarder hors ligne.'), policy.EnableContentDownloading)
+      + toggle('u-collections', t('Gérer les collections'), t('Créer et modifier des collections de films.'), policy.EnableCollectionManagement)
+      + toggle('u-subtitles', t('Gérer les sous-titres'), t('Chercher et ajouter des sous-titres depuis internet.'), policy.EnableSubtitleManagement)
+      + toggle('u-remote', t('Accès depuis l’extérieur'), t('Regarder hors de ton réseau domestique.'), policy.EnableRemoteAccess !== false)
+      + ui.select({ id: 'u-syncplay', label: t('Regarder ensemble (SyncPlay)'),
+        hint: t('Lancer un film en même temps sur plusieurs écrans, chacun chez soi.'),
         value: policy.SyncPlayAccess || 'CreateAndJoinGroups', options: SYNCPLAY_OPTIONS });
   }
 
@@ -295,14 +296,14 @@
   }
 
   const SECTIONS = [
-    { id: 'medias', label: 'Médiathèques', title: 'Accès aux médiathèques',
-      intro: 'Ce que ce profil peut voir dans Kino.', body: mediasBody, read: mediasRead },
-    { id: 'parental', label: 'Contrôle parental', title: 'Contrôle parental',
-      intro: 'Limite d’âge, sujets à éviter et horaires.', body: parentalBody, read: parentalRead },
-    { id: 'lecture', label: 'Lecture', title: 'Lecture',
-      intro: 'Qualité et nombre d’écrans.', body: lectureBody, read: lectureRead },
-    { id: 'permissions', label: 'Permissions', title: 'Permissions',
-      intro: 'Ce que ce profil a le droit de faire.', body: permissionsBody, read: permissionsRead },
+    { id: 'medias', label: t('Médiathèques'), title: t('Accès aux médiathèques'),
+      intro: t('Ce que ce profil peut voir dans Kino.'), body: mediasBody, read: mediasRead },
+    { id: 'parental', label: t('Contrôle parental'), title: t('Contrôle parental'),
+      intro: t('Limite d’âge, sujets à éviter et horaires.'), body: parentalBody, read: parentalRead },
+    { id: 'lecture', label: t('Lecture|réglages'), title: t('Lecture|réglages'),
+      intro: t('Qualité et nombre d’écrans.'), body: lectureBody, read: lectureRead },
+    { id: 'permissions', label: t('Permissions'), title: t('Permissions'),
+      intro: t('Ce que ce profil a le droit de faire.'), body: permissionsBody, read: permissionsRead },
   ];
 
   /** Applies every section's form values to `policy`; returns a new policy. Throws Error (French). */

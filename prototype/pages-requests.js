@@ -1,8 +1,10 @@
 // Kino prototype: the requests pages (docs/design/requests-contract.md).
 //   #/decouvrir/<movie|tv>/<tmdbId>  a title outside the library, with « Demander le téléchargement »
 //   #/wishlist                       « Souhaits »: the user's requests and where each one stands
+//   #/wishlist/explorer              « Explorer »: the catalogue to browse (requests-discover.js)
+//   #/wishlist/explorer/<platform>   one streaming platform's films and series
 // The old « Se procurer » list becomes requests the first time Souhaits opens (KinoRequests.migrateWishes).
-// API: window.KinoRequestsPage = { renderTitle(kind, tmdbId), renderList() }.
+// API: window.KinoRequestsPage = { renderTitle(kind, tmdbId), renderList(tab, platform) }.
 (function () {
   'use strict';
 
@@ -278,13 +280,34 @@
     return `<p class="small muted">${n(items.length, '{n} demande', '{n} demandes')}</p><ul class="req-list">${items.map(itemHTML).join('')}</ul>`;
   }
 
-  const listPage = (body) => `<div class="page">
+  const EXPLORE_HASH = '#/wishlist/explorer';
+  /** « Mes demandes » | « Explorer », as links so Back and the remote move between them. */
+  const tabsHTML = (explore) => `<nav class="req-tabs" aria-label="${t('Souhaits')}">
+      <a class="req-tab" href="${LIST_HASH}"${explore ? '' : ' aria-current="page"'}>${t('Mes demandes')}</a>
+      <a class="req-tab" href="${EXPLORE_HASH}"${explore ? ' aria-current="page"' : ''}>${t('Explorer le catalogue')}</a></nav>`;
+
+  const listPage = (body, explore = false) => `<div class="page">
     <header class="page-head"><div><h1 class="display">${t('Souhaits')}</h1>
-      <p class="muted req-intro">${t('Les films et séries que tu as demandés. L’administrateur valide chaque demande ; tu vois ici où elle en est.')}</p></div>
+      <p class="muted req-intro">${explore ? t('Ce qui sort et ce qui plaît en ce moment. Choisis un titre pour le demander.')
+        : t('Les films et séries que tu as demandés. L’administrateur valide chaque demande ; tu vois ici où elle en est.')}</p></div>
       <button class="btn" type="button" data-action="search">${UI.ICONS.search} ${t('Chercher un titre')}</button></header>
+    ${tabsHTML(explore)}
     <p class="small req-live" id="req-status" role="status"></p>
-    <section class="req-section" aria-label="${t('Mes demandes')}">${body}</section>
+    <section class="${explore ? 'req-discover' : 'req-section'}" aria-label="${explore ? t('Explorer le catalogue') : t('Mes demandes')}">${body}</section>
   </div>`;
+
+  /** The catalogue, or one platform's page (#/wishlist/explorer/<platform>). */
+  async function renderExplore(platform) {
+    clearTimeout(liveTimer);
+    const hash = location.hash;
+    UI.page('wishlist', listPage(`<p class="shelf-empty" role="status">${t('Chargement…')}</p>`, true));
+    S.setAmbient(null);
+    const root = document.querySelector('#main .req-discover');
+    if (!(await R.available())) { if (location.hash === hash && document.contains(root)) root.innerHTML = unavailableHTML(); return; }
+    if (location.hash !== hash || !document.contains(root)) return;
+    if (platform) window.KinoRequestsDiscover.mountPlatform(root, decodeURIComponent(platform));
+    else window.KinoRequestsDiscover.mount(root);
+  }
 
   /** Brings the old « Se procurer » list in once per user and session; says what happened. */
   async function migrateOnce() {
@@ -298,7 +321,8 @@
     return `${n(out.created, 'Ta liste « Se procurer » est devenue des demandes ({n} nouvelle).', 'Ta liste « Se procurer » est devenue des demandes ({n} nouvelles).')}${lost}`;
   }
 
-  async function renderList() {
+  async function renderList(tab, platform) {
+    if (tab === 'explorer') return renderExplore(platform);
     clearTimeout(liveTimer);
     UI.page('wishlist', listPage(`<p class="shelf-empty" role="status">${t('Chargement…')}</p>`));
     S.setAmbient(null);

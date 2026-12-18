@@ -13,20 +13,8 @@
   const REMEMBER = 'kino-search-outside';   // the box stays ticked for the rest of the visit
 
   function resultHTML(result) {
-    const owned = R.inLibrary(result);
     const request = R.mineFor(result.kind, result.tmdbId);
-    const href = owned ? `#/film/${owned.id}` : `#/decouvrir/${result.kind}/${result.tmdbId}`;
-    const badge = owned ? `<span class="req-badge req-badge--available">${t('Dans ta bibliothèque')}</span>`
-      : request && request.status !== 'refused' ? `<span class="req-badge req-badge--${esc(request.status)}">${esc(R.statusOf(request).label)}</span>` : '';
-    const poster = result.poster
-      ? `<img src="${esc(result.poster)}" alt="" loading="lazy" decoding="async">`
-      : `<span class="req-poster-blank" aria-hidden="true">${esc(result.title.slice(0, 1).toUpperCase())}</span>`;
-    return `<a class="req-result" href="${esc(href)}">
-      <span class="req-result-poster">${poster}</span>
-      <span class="req-result-title">${esc(result.title)}</span>
-      <span class="small muted">${[result.kind === 'tv' ? t('Série') : t('Film'), result.year].filter(Boolean).join(' · ')}</span>
-      ${badge}
-    </a>`;
+    return window.KinoRequestsDiscover.cardHTML(result, R.inLibrary(result), request, request ? R.statusOf(request).label : '');
   }
 
   /** Adds the box and the results outside the library to the open search overlay. */

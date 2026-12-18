@@ -429,3 +429,115 @@ export function notAiredYet(series, now = Date.now()) {
   if (Number.isFinite(first)) return first > now ? series.firstAired : null;
   return series.status === "upcoming" ? "" : null;
 }
+
+const NOT_FILMS = [10763, 10764, 10767];
+const ANIMATION = 16;   // TMDb genre, for films and series   // TMDb genres News, Reality, Talk: not for a film library
+
+/**
+ * The streaming platforms to browse: TMDb's provider ids (every offer of one platform), the country whose catalogue is
+ * shown (France, or the United States for those that only exist there) and, when not a subscription, its offers. A fixed list: the page sends a key, never an id.
+ */
+export const PLATFORMS = [
+  { key: "netflix", name: "Netflix", providers: [8], region: "FR" },
+  { key: "prime", name: "Prime Video", providers: [119], region: "FR" },
+  { key: "disney", name: "Disney+", providers: [337], region: "FR" },
+  { key: "apple", name: "Apple TV+", providers: [350], region: "FR" },
+  { key: "max", name: "Max", providers: [1899], region: "FR" },
+  { key: "paramount", name: "Paramount+", providers: [531, 2303], region: "FR" },
+  { key: "canal", name: "Canal+", providers: [381, 345], region: "FR" },
+  { key: "crunchyroll", name: "Crunchyroll", providers: [283, 1968], region: "FR" },
+  // ADN is on TMDb only as its Amazon channel (the same catalogue); Arte is free, not a subscription.
+  { key: "adn", name: "ADN", providers: [2173], region: "FR" },
+  { key: "arte", name: "Arte", providers: [234], region: "FR", offers: "free|ads|flatrate" },
+  { key: "hulu", name: "Hulu", providers: [15], region: "US" },
+  { key: "peacock", name: "Peacock", providers: [386], region: "US" },
+];
+/** The orders a platform's catalogue can be shown in. */
+export const PLATFORM_SORTS = ["popular", "newest", "oldest", "rated"];
+
+/** TMDb's parameters for one order: by date, the date of the film's release or of the series' first episode. */
+function platformSort(sort, kind, now) {
+  const order = sort || "popular";
+  if (!PLATFORM_SORTS.includes(order)) throw new InputError("Ce tri n’existe pas.");
+  const date = kind === "movie" ? "primary_release_date" : "first_air_date";
+  if (order === "newest") return { sort_by: `${date}.desc`, [`${date}.lte`]: now.toISOString().slice(0, 10) };
+  if (order === "oldest") return { sort_by: `${date}.asc`, [`${date}.gte`]: "1900-01-01" };
+  if (order === "rated") return { sort_by: "vote_average.desc", "vote_count.gte": "200" };
+  return {};
+}
+
+const POPULAR = { sort_by: "popularity.desc", include_adult: "false", without_genres: NOT_FILMS.join("|") };
+
+/**
+ * The TMDb route of one catalogue list (« Tendances », « Films populaires »… or a genre). Only these, so the page can
+ * never make the service ask TMDb anything else. TMDb's own « popular » lists are worldwide (talk shows, local hits):
+ * these ask for titles enough people rated. Throws InputError.
+ * @param {{ list?: string, kind?: string, genre?: string, platform?: string, sort?: string }} query
+ * @param {Date} [now] today, for « Plus récents » (nothing announced for later)
+ */
+export function discoverQuery({ list, kind, genre, platform, sort } = {}, now = new Date()) {
+  switch (list) {
+    case "trending": return { route: "/trending/all/week", params: {}, kind: null };
+    case "movies": return { route: "/discover/movie", params: { ...POPULAR, "vote_count.gte": "300" }, kind: "movie" };
+    case "series": return { route: "/trending/tv/week", params: {}, kind: "tv" };
+    case "animefilms": return { route: "/discover/movie", params: { ...POPULAR, "vote_count.gte": "100",
+      with_original_language: "ja", with_genres: String(ANIMATION) }, kind: "movie" };
+    case "platform": {
+      const where = PLATFORMS.find((p) => p.key === platform);
+      if (!where || !KINDS.includes(kind)) throw new InputError("Cette plateforme n’existe pas.");
+      const chosen = genre === undefined || genre === null || genre === "" ? "" : String(genre);
+      if (chosen && !/^\d{1,6}$/.test(chosen)) throw new InputError("Ce genre n’existe pas.");
+      return { route: `/discover/${kind}`, params: { ...POPULAR, "vote_count.gte": "10", watch_region: where.region,
+        with_watch_providers: where.providers.join("|"), with_watch_monetization_types: where.offers || "flatrate",
+        ...(chosen ? { with_genres: chosen } : {}), ...platformSort(sort, kind, now) }, kind };
+    }
+    case "anime": {
+      // Japanese animated series, all of them or one genre among them (« Animés · Drame »).
+      const extra = genre === undefined || genre === null || genre === "" ? "" : String(genre);
+      if (extra && !/^\d{1,6}$/.test(extra)) throw new InputError("Ce genre n’existe pas.");
+      return { route: "/discover/tv", params: { ...POPULAR, "vote_count.gte": "50", with_original_language: "ja",
+        with_genres: extra && extra !== String(ANIMATION) ? `${ANIMATION},${extra}` : String(ANIMATION) }, kind: "tv" };
+    }
+    case "genre":
+      if (!KINDS.includes(kind) || !/^\d{1,6}$/.test(String(genre || ""))) throw new InputError("Ce genre n’existe pas.");
+      return { route: `/discover/${kind}`, params: { ...POPULAR, "vote_count.gte": "100", with_genres: String(genre) }, kind };
+    default: throw new InputError("Cette liste n’existe pas.");
+  }
+}
+
+/** The titles of a catalogue list, like the search's (toResult); `kind` fills in what TMDb leaves out. */
+export function discoverResults(json, kind) {
+  return (json?.results || [])
+    .filter((item) => !(item.genre_ids || []).some((g) => NOT_FILMS.includes(g)))
+    .map((item) => toResult(kind && !item.media_type ? { ...item, media_type: kind } : item)).filter(Boolean);
+}
+
+/** How far a catalogue row goes (20 titles a page): enough to browse, not the whole of TMDb. */
+export const DISCOVER_MAX_PAGES = 15;
+
+/** The page asked for (1 when none). Throws InputError. */
+export function discoverPage(value) {
+  if (value === undefined || value === null || value === "") return 1;
+  const page = Number(value);
+  if (!Number.isInteger(page) || page < 1 || page > DISCOVER_MAX_PAGES) throw new InputError("Cette page n’existe pas.");
+  return page;
+}
+
+/** Whether TMDb has another page after `page`, within the limit. */
+export function discoverHasMore(json, page) {
+  return page < Math.min(Number(json?.total_pages) || 0, DISCOVER_MAX_PAGES);
+}
+
+/**
+ * The platform tiles: key, name, logo (TMDb's, of the platform's first provider in its country) and how many films and
+ * series its catalogue holds (null when TMDb did not say).
+ * @param {typeof PLATFORMS} platforms
+ * @param {Record<string, Array<{ provider_id: number, logo_path?: string }>>} providerLists TMDb's providers, per country
+ * @param {Array<number | null>} counts in the order of `platforms`
+ */
+export function platformCards(platforms, providerLists, counts) {
+  return platforms.map((p, i) => {
+    const provider = (providerLists[p.region] || []).find((x) => x.provider_id === p.providers[0]);
+    return { key: p.key, name: p.name, logo: image(provider?.logo_path, "w154"), count: Number.isFinite(counts[i]) ? counts[i] : null };
+  });
+}

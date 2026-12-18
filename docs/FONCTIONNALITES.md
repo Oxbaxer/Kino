@@ -77,6 +77,13 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
 - **Souhaits et demandes** : notez les films et séries que vous aimeriez voir ; s'ils ne sont pas dans la collection,
   demandez-les au propriétaire. Un bandeau « Nouveau » vous prévient quand ils arrivent, avec un bouton **Ouvrir**
   direct dès que le film ou les premiers épisodes sont disponibles.
+- **Explorer le catalogue** (dans Souhaits) : en haut, les plateformes de streaming avec leur logo (Netflix, Prime Video,
+  Disney+, Apple TV+, Max, Paramount+, Canal+, Crunchyroll, ADN, Arte, Hulu, Peacock) ; cliquer sur l'une d'elles ouvre
+  tout son catalogue de films ou de séries, à trier (populaires, plus récents, plus anciens, mieux notés) et à filtrer par
+  genre. Puis les tendances de la semaine et un rayon par genre (films, séries ou animés japonais) ; chaque rangée se fait
+  glisser à la souris (clic maintenu, comme sur l'accueil) ou avec les flèches ‹ ›, du doigt ou à la télécommande, et
+  continue de se remplir au fil du défilement. Choisissez un titre pour le demander ; ceux déjà dans la collection ou déjà
+  demandés sont signalés.
 
 ### À votre goût
 

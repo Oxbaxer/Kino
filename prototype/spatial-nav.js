@@ -8,7 +8,7 @@
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), '
     + 'textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   /** Mouse helpers the remote does not need: a shelf is moved with its own arrows and opened with OK. */
-  const SKIP = '.shelf-arrow, .cap-title';
+  const SKIP = '.shelf-arrow, .cap-title, .req-row-nav';   // mouse-only arrows: the remote moves through the titles
   const DIRS = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
   /** How much a sideways offset counts against a candidate, compared with distance straight ahead. */
   const SIDEWAYS_WEIGHT = 2;

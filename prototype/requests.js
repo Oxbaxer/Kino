@@ -2,7 +2,7 @@
 // Search outside the library (TMDb), « Demander le téléchargement », the user's requests.
 // Every call carries the user's server token; the service asks the server who that is.
 // The administrator's side: sources, approval, refusal, settings, and the count of pending requests.
-// API: window.KinoRequests = { available, search, title, list, ask, cancel, importWishes, migrateWishes,
+// API: window.KinoRequests = { available, search, title, discover, genres, platforms, list, ask, cancel, importWishes, migrateWishes,
 //   statusOf, inLibrary, mineFor, forget, sources, approve, refuse, settings, saveSettings, pendingCount,
 //   paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges, setCategory, categories, createCategory,
 //   updateCategory, deleteCategory, orderCategories, indexers, downloads }.
@@ -67,6 +67,15 @@
 
   const search = (q) => call('GET', `/search?q=${encodeURIComponent(q)}`);
   const title = (kind, tmdbId) => call('GET', `/titles/${encodeURIComponent(kind)}/${encodeURIComponent(tmdbId)}`);
+  /** One page of a catalogue list (« Explorer »): { list, kind?, genre?, page? } → { results, more }. */
+  const discover = ({ list, kind = '', genre = '', platform = '', sort = '', page = 1 }) =>
+    call('GET', `/discover?${new URLSearchParams({ list, kind, genre: String(genre), platform, sort, page: String(page) })}`);
+  let genreList = null;
+  /** The genres of films and series, asked once per visit. */
+  const genres = () => (genreList ||= call('GET', '/discover/genres').catch((err) => { genreList = null; throw err; }));
+  let platformList = null;
+  /** The streaming platforms to browse [{ key, name }], asked once per visit. */
+  const platforms = () => (platformList ||= call('GET', '/discover/platforms').catch((err) => { platformList = null; throw err; }));
 
   /** The user's requests (all of them for an administrator with `all`), newest first. */
   async function list({ all = false } = {}) {
@@ -275,7 +284,7 @@
   function forget() { mine = null; health = null; pending = null; fresh = null; }
 
   window.KinoRequests = {
-    available, search, title, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
+    available, search, title, discover, genres, platforms, list, ask, cancel, importWishes, migrateWishes, statusOf, inLibrary, mineFor, forget,
     sources, packs, approve, refuse, close, settings, saveSettings, pendingCount, paintAdminBadge, news, markNewsSeen, paintNewsBadge, paintBadges,
     setCategory, categories, createCategory, updateCategory, deleteCategory, orderCategories, indexers, downloads,
   };

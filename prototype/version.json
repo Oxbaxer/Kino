@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.18",
+  "version": "2026.12.18.1",
   "history": [
+    {
+      "version": "2026.12.18.1",
+      "items": [
+        "Souhaits › « Explorer le catalogue » : en haut, les plateformes de streaming avec leur logo (Netflix, Prime Video, Disney+, Apple TV+, Max, Paramount+, Canal+, Crunchyroll, ADN, Arte, Hulu, Peacock) : choisis-en une pour parcourir tous ses films ou toutes ses séries, triés par popularité, du plus récent au plus ancien ou par note, et par genre. Puis les tendances de la semaine et un rayon par genre pour les films, les séries et les animés japonais. Chaque rangée se fait glisser à la souris (clic maintenu, comme sur l’accueil) ou avec les flèches ‹ ›, du doigt ou avec la télécommande, et continue de se remplir au fil du défilement. Choisis un titre pour le demander ; ceux déjà dans ta bibliothèque ou déjà demandés sont signalés."
+      ]
+    },
     {
       "version": "2026.12.18",
       "items": [

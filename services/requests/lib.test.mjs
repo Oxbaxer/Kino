@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   InputError, tmdbAuth, toResult, toDetails, parseRequestInput, newRequest, activeFor, joinRequest,
-  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor, refusalMessage, notAiredYet,
+  cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval, approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, seasonsWanted, isFollowed, followRequest, newsFor, refusalMessage, notAiredYet, discoverQuery, discoverResults, discoverPage, discoverHasMore, DISCOVER_MAX_PAGES, PLATFORMS, platformCards,
 } from "./lib.mjs";
 
 const ANNE = { id: "u1", name: "Anne", admin: false };
@@ -279,4 +279,108 @@ test("a series with no episode out yet says when the first one comes", () => {
   assert.equal(notAiredYet({ status: "continuing", firstAired: "2020-01-01T00:00:00Z" }, now), null);
   assert.equal(notAiredYet({ status: "continuing", firstAired: "2027-01-01T00:00:00Z" }, now), "2027-01-01T00:00:00Z");
   assert.equal(notAiredYet(null, now), null);
+});
+
+test("the catalogue lists are a fixed set of TMDb routes", () => {
+  const now = Date.parse("2026-12-18T12:00:00Z");
+  assert.deepEqual(discoverQuery({ list: "trending" }, now), { route: "/trending/all/week", params: {}, kind: null });
+  const movies = discoverQuery({ list: "movies" }, now);
+  assert.equal(movies.route, "/discover/movie");
+  assert.equal(movies.kind, "movie");
+  assert.equal(movies.params["vote_count.gte"], "300", "only films enough people have seen, not the world's obscure hits");
+  assert.deepEqual(discoverQuery({ list: "series" }, now), { route: "/trending/tv/week", params: {}, kind: "tv" },
+    "the series of the week: TMDb's « popular » series are endless shows (Doraemon, The Simpsons)");
+  assert.equal(movies.params.without_genres, "10763|10764|10767", "no news, reality or talk shows");
+  for (const gone of ["upcoming", "newseries"]) assert.throws(() => discoverQuery({ list: gone }, now), InputError, `${gone} was removed`);
+  const animeFilms = discoverQuery({ list: "animefilms" }, now);
+  assert.deepEqual([animeFilms.route, animeFilms.kind, animeFilms.params.with_genres, animeFilms.params.with_original_language],
+    ["/discover/movie", "movie", "16", "ja"], "Japanese animated films");
+  const genre = discoverQuery({ list: "genre", kind: "tv", genre: "16" }, now);
+  assert.deepEqual([genre.route, genre.kind, genre.params.with_genres], ["/discover/tv", "tv", "16"]);
+  assert.throws(() => discoverQuery({ list: "../../account" }, now), InputError);
+  assert.throws(() => discoverQuery({ list: "genre", kind: "person", genre: "16" }, now), InputError);
+  assert.throws(() => discoverQuery({ list: "genre", kind: "movie", genre: "16&x=1" }, now), InputError);
+});
+
+test("catalogue results get their kind when TMDb leaves it out, people are dropped", () => {
+  const json = { results: [
+    { id: 1, title: "Dune", release_date: "2021-09-15", poster_path: "/a.jpg" },
+    { id: 2, name: "Quelqu'un", media_type: "person" },
+  ] };
+  const out = discoverResults(json, "movie");
+  assert.equal(out.length, 1);
+  assert.equal(out[0].kind, "movie");
+  assert.equal(out[0].year, 2021);
+  assert.equal(discoverResults({ results: [{ id: 3, name: "Lupin", media_type: "tv" }, { id: 4, name: "X", media_type: "person" }] }, null).length, 1);
+  assert.deepEqual(discoverResults({}, "tv"), []);
+  assert.equal(discoverResults({ results: [{ id: 5, name: "Late Show", media_type: "tv", genre_ids: [10767] }] }, null).length, 0,
+    "trending has no filter of its own: talk shows dropped here");
+});
+
+test("a catalogue list goes page by page, up to a limit", () => {
+  assert.equal(discoverPage(undefined), 1);
+  assert.equal(discoverPage("3"), 3);
+  assert.equal(discoverPage(String(DISCOVER_MAX_PAGES)), DISCOVER_MAX_PAGES);
+  for (const bad of ["0", "-1", "2.5", "abc", String(DISCOVER_MAX_PAGES + 1)]) assert.throws(() => discoverPage(bad), InputError, bad);
+  assert.equal(discoverHasMore({ total_pages: 40 }, 2), true);
+  assert.equal(discoverHasMore({ total_pages: 2 }, 2), false);
+  assert.equal(discoverHasMore({ total_pages: 500 }, DISCOVER_MAX_PAGES), false, "never past the limit");
+  assert.equal(discoverHasMore({}, 1), false);
+});
+
+test("anime is Japanese animated series, all or one genre", () => {
+  const all = discoverQuery({ list: "anime" });
+  assert.deepEqual([all.route, all.kind, all.params.with_genres, all.params.with_original_language], ["/discover/tv", "tv", "16", "ja"]);
+  assert.equal(discoverQuery({ list: "anime", genre: "18" }).params.with_genres, "16,18", "animation AND drama");
+  assert.equal(discoverQuery({ list: "anime", genre: "16" }).params.with_genres, "16");
+  assert.throws(() => discoverQuery({ list: "anime", genre: "18|99" }), InputError);
+});
+
+test("a platform's catalogue: its films or its series, in its country", () => {
+  const netflix = discoverQuery({ list: "platform", kind: "movie", platform: "netflix" });
+  assert.deepEqual([netflix.route, netflix.kind, netflix.params.with_watch_providers, netflix.params.watch_region, netflix.params.with_watch_monetization_types],
+    ["/discover/movie", "movie", "8", "FR", "flatrate"]);
+  assert.equal(discoverQuery({ list: "platform", kind: "tv", platform: "hulu" }).params.watch_region, "US", "Hulu is American only");
+  assert.equal(discoverQuery({ list: "platform", kind: "tv", platform: "paramount" }).params.with_watch_providers, "531|2303",
+    "every offer of one platform");
+  const arte = discoverQuery({ list: "platform", kind: "tv", platform: "arte" }).params;
+  assert.deepEqual([arte.with_watch_providers, arte.with_watch_monetization_types], ["234", "free|ads|flatrate"], "Arte is free");
+  assert.equal(discoverQuery({ list: "platform", kind: "tv", platform: "adn" }).params.with_watch_providers, "2173");
+  assert.throws(() => discoverQuery({ list: "platform", kind: "movie", platform: "8" }), InputError, "keys only, never a raw id");
+  assert.throws(() => discoverQuery({ list: "platform", kind: "anime", platform: "netflix" }), InputError);
+  assert.ok(PLATFORMS.every((p) => /^[a-z]+$/.test(p.key) && p.name && p.providers.length && /^[A-Z]{2}$/.test(p.region)));
+  assert.equal(new Set(PLATFORMS.map((p) => p.key)).size, PLATFORMS.length);
+});
+
+test("a platform tile: its name, TMDb's logo of its first provider and how many films and series it has", () => {
+  const lists = { FR: [{ provider_id: 8, logo_path: "/netflix.jpg" }, { provider_id: 337, logo_path: "/disney.jpg" }], US: [{ provider_id: 15, logo_path: "/hulu.jpg" }] };
+  const platforms = [
+    { key: "netflix", name: "Netflix", providers: [8], region: "FR" },
+    { key: "hulu", name: "Hulu", providers: [15], region: "US" },
+    { key: "max", name: "Max", providers: [1899], region: "FR" },
+  ];
+  assert.deepEqual(platformCards(platforms, lists, [8374, 2044, null]), [
+    { key: "netflix", name: "Netflix", logo: "https://image.tmdb.org/t/p/w154/netflix.jpg", count: 8374 },
+    { key: "hulu", name: "Hulu", logo: "https://image.tmdb.org/t/p/w154/hulu.jpg", count: 2044 },
+    { key: "max", name: "Max", logo: null, count: null },
+  ]);
+});
+
+test("a platform's catalogue sorted (popular, newest, oldest, best rated) and narrowed to one genre", () => {
+  const now = new Date("2026-12-18T10:00:00Z");
+  const q = (extra) => discoverQuery({ list: "platform", kind: "movie", platform: "netflix", ...extra }, now).params;
+  assert.equal(q({}).sort_by, "popularity.desc", "popular by default");
+  const newest = q({ sort: "newest" });
+  assert.equal(newest.sort_by, "primary_release_date.desc");
+  assert.equal(newest["primary_release_date.lte"], "2026-12-18", "nothing announced for later");
+  const series = discoverQuery({ list: "platform", kind: "tv", platform: "netflix", sort: "oldest" }, now).params;
+  assert.equal(series.sort_by, "first_air_date.asc");
+  assert.ok(series["first_air_date.gte"], "titles with no date left out");
+  const rated = q({ sort: "rated" });
+  assert.equal(rated.sort_by, "vote_average.desc");
+  assert.ok(Number(rated["vote_count.gte"]) >= 100, "a mark given by enough people");
+  assert.equal(q({ genre: "18" }).with_genres, "18");
+  assert.equal(q({ genre: "" }).with_genres, undefined);
+  assert.throws(() => q({ sort: "random" }), InputError);
+  assert.throws(() => q({ genre: "18|35" }), InputError);
 });

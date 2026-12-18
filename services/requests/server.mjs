@@ -5,6 +5,11 @@
 //   GET  /health                      { tmdb: boolean }
 //   GET  /search?q=                   TMDb films and series, in French
 //   GET  /titles/:kind/:tmdbId        one title (kind: movie | tv), with its seasons
+//   GET  /discover?list=&kind=&genre=&platform=&page= a catalogue list (trending, movies, series, animefilms, anime,
+//                                     genre, platform),
+//                                     one page of ~20: { results, more }
+//   GET  /discover/genres             the genres of films and series, to browse
+//   GET  /discover/platforms          the streaming platforms to browse [{ key, name, logo, count }]
 //   GET  /requests[?all=1]            my requests (all of them for an administrator with all=1)
 //   POST /requests                    { kind, tmdbId, seasons }  → « Demander le téléchargement »
 //   DELETE /requests/:id              cancels a pending request
@@ -32,7 +37,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
-  InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, parseRequestInput,
+  InputError, HttpError, LIMITS, DEFAULT_SETTINGS, loadConfig, tmdbAuth, toResult, toDetails, discoverQuery, discoverResults, discoverPage, discoverHasMore, PLATFORMS, platformCards, KINDS, parseRequestInput,
   newRequest, activeFor, joinRequest, cancelRequest, visibleTo, parseWishes, bestMatch, parseApproval,
   approveRequest, refuseRequest, allOnDisk, closeAsAvailable, reopenRequest, reaskRequest, canReask, parseSettings, isFollowed, followRequest, newsFor,
 } from "./lib.mjs";
@@ -169,6 +174,65 @@ async function tmdb(route, params = {}) {
 async function search(q) {
   const json = await tmdb("/search/multi", { query: q, include_adult: "false", page: "1" });
   return (json.results || []).map(toResult).filter(Boolean);
+}
+
+const discovered = new Map();   // "route?params" → { results, until }
+const DISCOVER_CACHE_MS = 6 * 60 * 60 * 1000;
+const DISCOVER_CACHE_MAX = 500;
+
+/** One page (~20 titles) of a catalogue list, kept 6 h: the same for everyone, and TMDb changes it slowly. */
+async function discover(query, pageValue) {
+  const { route, params, kind } = discoverQuery(query);
+  const page = discoverPage(pageValue);
+  const key = `${route}?${new URLSearchParams({ ...params, page: String(page) })}`;
+  const hit = discovered.get(key);
+  if (hit && hit.until > Date.now()) return hit.results;
+  const json = await tmdb(route, { ...params, page: String(page) });
+  const results = { results: discoverResults(json, kind), more: discoverHasMore(json, page) };
+  if (discovered.size >= DISCOVER_CACHE_MAX) discovered.clear();
+  discovered.set(key, { results, until: Date.now() + DISCOVER_CACHE_MS });
+  return results;
+}
+
+/** How many films and series a platform's catalogue holds (null when TMDb does not answer). */
+async function platformCount(platform) {
+  try {
+    const pages = await Promise.all(KINDS.map((kind) => {
+      const { route, params } = discoverQuery({ list: "platform", kind, platform: platform.key });
+      return tmdb(route, { ...params, page: "1" });
+    }));
+    return pages.reduce((sum, json) => sum + (Number(json.total_results) || 0), 0);
+  } catch {
+    return null;
+  }
+}
+
+/** The platform tiles with their logos and counts, kept 6 h (only once everything answered). */
+async function discoverPlatforms() {
+  const key = "platforms";
+  const hit = discovered.get(key);
+  if (hit && hit.until > Date.now()) return hit.results;
+  const regions = [...new Set(PLATFORMS.map((p) => p.region))];
+  const lists = Object.fromEntries(await Promise.all(regions.map(async (region) => {
+    const json = await tmdb("/watch/providers/movie", { watch_region: region }).catch(() => ({}));
+    return [region, json.results || []];
+  })));
+  const counts = await Promise.all(PLATFORMS.map(platformCount));
+  const results = platformCards(PLATFORMS, lists, counts);
+  if (results.every((p) => p.logo && p.count !== null)) discovered.set(key, { results, until: Date.now() + DISCOVER_CACHE_MS });
+  return results;
+}
+
+/** The genres of films and of series, with their TMDb ids, to browse by genre. */
+async function discoverGenres() {
+  const key = "genres";
+  const hit = discovered.get(key);
+  if (hit && hit.until > Date.now()) return hit.results;
+  const [movie, tv] = await Promise.all([tmdb("/genre/movie/list"), tmdb("/genre/tv/list")]);
+  const pick = (json) => (json.genres || []).filter((g) => Number.isInteger(g.id) && g.name).map((g) => ({ id: g.id, name: String(g.name).slice(0, 60) }));
+  const results = { movie: pick(movie), tv: pick(tv) };
+  discovered.set(key, { results, until: Date.now() + DISCOVER_CACHE_MS });
+  return results;
 }
 
 async function details(kind, tmdbId) {
@@ -644,6 +708,15 @@ async function route(req, url) {
   if (req.method === "GET" && parts[0] === "search" && parts.length === 1) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, LIMITS.query);
     return q.length < 2 ? [] : search(q);
+  }
+  if (req.method === "GET" && parts[0] === "discover" && parts.length === 2 && parts[1] === "genres") return discoverGenres();
+  if (req.method === "GET" && parts[0] === "discover" && parts.length === 2 && parts[1] === "platforms") {
+    return discoverPlatforms();
+  }
+  if (req.method === "GET" && parts[0] === "discover" && parts.length === 1) {
+    const q = url.searchParams;
+    return discover({ list: q.get("list") || "", kind: q.get("kind") || "", genre: q.get("genre") || "", platform: q.get("platform") || "", sort: q.get("sort") || "" },
+      q.get("page"));
   }
   if (req.method === "GET" && parts[0] === "titles" && parts.length === 3) {
     const tmdbId = Number(parts[2]);

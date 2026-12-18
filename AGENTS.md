@@ -69,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (325 tests as of 2026-12-18); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (352 tests as of 2026-12-18); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -230,6 +230,156 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-18 · Claude · Catalogue: platforms first; three rows removed (v2026.12.18.1, uncommitted)
+- What: « Explorer le catalogue » now shows « Plateformes de streaming », then « Tendances de la semaine », then « Par
+  genre » (`requests-discover.js ROWS` = trending only; their English removed). The service still knows the lists
+  `movies`, `series` and `animefilms` (unused by the page now; can be removed later).
+- Why: the owner: « met les plateformes de streaming en haut, laisse Tendances de la semaine et la recherche par Genre,
+  retire Films d’animation japonais, Séries de la semaine, Films populaires ».
+- Verified: 352/352 tests. In a separate tab: the three sections in that order, only the trending list asked. Not verified:
+  on the owner's signed-in server.
+- State: uncommitted; page live after a reload (no restart needed).
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · A platform's catalogue sorted and filtered by genre (v2026.12.18.1, uncommitted)
+- What: service `lib.mjs`: `PLATFORM_SORTS` (popular, newest, oldest, rated) and `platformSort` (release date of a film or
+  first episode of a series; « newest » stops at today, « oldest » leaves out undated titles, « rated » asks 200+ votes);
+  `discoverQuery` platform list takes `sort` and one `genre` (digits only); `server.mjs` passes `sort`. Page:
+  `requests-discover.js platformFiltersHTML` (« Afficher » Films | Séries, « Trier par », « Genre » Tous + the kind's genres),
+  `genreFor` (a genre both kinds have stays, else « Tous »). CSS, English.
+- Why: the owner: « maintenant j'aimerais des filtres pour les trier (date de sortie par exemple) ».
+- Verified: 352/352 tests. `kino-requests` restarted; real TMDb on Netflix: newest films from 2026, oldest from 1913, best
+  rated (Le Voyage de Chihiro…), Disney+ dramas best rated (Your Name., Le Cercle des poètes disparus…). In a separate tab
+  (service answers faked, real page code): choices pressed, the right query sent, Action → Séries gives « Tous » (found
+  and fixed: it gave the first genre). Not verified: on the owner's signed-in server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Platforms: they did not open; now tiles with logos and a page each (v2026.12.18.1, uncommitted)
+- What: bug: `requests.js platforms` was written but left out of `window.KinoRequests`, so « Par plateforme » never drew
+  (the separate-tab check had stubbed `KinoRequests` and missed it). New `tests/requests-api.test.mjs`: every function the
+  header announces is published (fails without the fix). Service: `lib.mjs platformCards` (TMDb logo of the first provider,
+  films + series count), `server.mjs discoverPlatforms` (`/watch/providers/movie` per country, one count per platform,
+  kept 6 h only when complete). Page: « Plateformes de streaming » tiles (logo, name, « 8 078 films et séries »), each opens
+  `#/wishlist/explorer/<key>` (`requests-discover.js mountPlatform`: Films | Séries, a grid that keeps filling as the page
+  scrolls, `fillGrid`; unknown key says so); router passes `parts[2]`. CSS, English.
+- Why: the owner, with a screenshot of tiles from another app: « ça ne marche pas, de plus je souhaiterais que les plateformes
+  apparaissent avec leur logos; en cliquant dessus j'arrive sur une liste qui ne contient que les sélections des plateformes ».
+- Verified: 349/349 tests. `kino-requests` restarted; real TMDb: 12 logos and counts (Netflix 8,078, Prime Video 6,571…
+  Arte 142). In a separate tab with only the service's answers faked (real requests.js): 12 tiles, Disney+ page, 60 titles
+  after scrolling, Séries, back link, unknown platform. Not verified: on the owner's signed-in server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Catalogue platforms: ADN and Arte (v2026.12.18.1, uncommitted)
+- What: `lib.mjs PLATFORMS`: ADN (TMDb has it only as its Amazon channel, 2173: same catalogue), Arte (234, free: a
+  platform may name its `offers`, here free|ads|flatrate instead of subscription only), Crunchyroll also through its
+  Amazon channel (283|1968). Crunchyroll was already there.
+- Why: the owner: « ajoute aussi Arte et ADN et crunchyroll ».
+- Verified: 347/347 tests (Arte and ADN asserted in the platform test). `kino-requests` restarted; real TMDb: ADN 85 films /
+  349 series (Akira, The End of Evangelion; Hunter x Hunter…), Arte 107 / 35 (Le Nom de la rose; Twin Peaks…), Crunchyroll
+  123 / 1,170. Not verified: on the owner's server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Catalogue: platforms, Japanese animated films; two rows removed (v2026.12.18.1, uncommitted)
+- What: service: `lib.mjs PLATFORMS` (fixed list: key, name, TMDb provider ids, country: Netflix 8, Prime Video 119,
+  Disney+ 337, Apple TV+ 350, Max 1899, Paramount+ 531|2303, Canal+ 381|345, Crunchyroll 283 in France; Hulu 15 and Peacock
+  386 in the US, where they only exist), `discoverQuery` lists `platform` (subscription catalogue, 10+ votes, the page sends
+  a key, never an id) and `animefilms`; `upcoming` and `newseries` removed; `GET /discover/platforms`. Page:
+  « Films d’animation japonais » row, « Par plateforme » section (buttons; choosing one shows « Films sur … » and
+  « Séries sur … »), « Bientôt au cinéma » and « Nouvelles séries » gone. English in en-requests.js.
+- Why: the owner: « oui ajoute un rayon films d'animation japonais mais retire les sections Nouvelles séries, Bientôt au
+  cinéma. J'aimerais aussi pouvoir faire des recherches sur les catalogues des plateformes (Disney, Paramount, hulu,
+  Netflix, amazon, etc) ». Provider ids read from TMDb's FR and US lists (read-only).
+- Verified: 347/347 tests. `kino-requests` restarted; real TMDb: Japanese animated films 463 (Le Voyage de Chihiro, Your
+  Name.…); every platform returns films and series (Netflix 5,557 / 2,521, Apple TV+ 107 / 178, Crunchyroll 85 / 1,143…).
+  In a separate tab: rows in order, platform buttons, Netflix shows its two rows. Not verified: on the owner's server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · « Animés » beside Films and Séries in the catalogue (v2026.12.18.1, uncommitted)
+- What: service list `anime` (`lib.mjs discoverQuery`): `/discover/tv`, Japanese original language, animation genre, AND one
+  more genre when chosen, 50+ votes. Client (`requests-discover.js withAnime`, `genreQuery`): a third button « Animés »
+  in « Par genre », its genres are « Tous » then the series genres that fit anime (not Animation, Kids, News, Reality,
+  Soap, Talk, War & Politics); choosing it shows all anime at once; switching keeps a shared genre (Drame → Drame).
+  Anime films are not in it (TMDb lists films and series apart; films › Animation has them). English in en-requests.js.
+- Why: the owner: « Il faudrait rajouter une catégorie à Films et Série. Rajoute manga animé ».
+- Verified: 345/345 tests (1 service, 2 client). `kino-requests` restarted; real TMDb: all anime 1,080 titles (Doraemon,
+  Pokémon, Bleach…), Drame 375 (Les Carnets de l'apothicaire, Frieren…), Comédie 492. In a separate tab: buttons, « Tous »
+  first, Drame, links open the series page. Not verified: on the owner's signed-in server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Changing genre no longer scrolls the page up (v2026.12.18.1, uncommitted)
+- What: the genre row sits at the bottom of the page; refilling it with « Chargement… » made the page shorter, so the
+  browser scrolled a reader at the bottom back up. `requests-discover.js fill` keeps the row's height while it loads, and
+  only the latest genre fills it (two quick clicks); switching Films / Séries keeps the genre shown when the other kind
+  has it (`sameGenre`, else its first genre) instead of emptying the row. The ‹ › handler now sits on each row's own
+  wrapper (a refilled row no longer adds handlers to its slot).
+- Why: the owner: « quand je clic en bas sur le genre, et que je veux changer de genre, la page remonte vers le haut ».
+- Verified: 342/342 tests (1 new). In a separate tab, scrolled to the bottom: changing genre, then Films → Séries, left
+  the page where it was (no scroll at all); two quick clicks showed only the last genre. Not verified: on the owner's
+  signed-in server.
+- State: uncommitted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Catalogue rows dragged with the mouse (v2026.12.18.1, uncommitted)
+- What: `requests-discover.js dragToScroll`: mouse button held and moved (6 px or more, `isDrag`) drags the row, like the
+  home page's shelves, with a glide on a quick release (`glideDistance`: speed × 320 ms, at most 1,600 px); the click
+  after a drag is swallowed so no title opens; no ghost image. Mouse only (fingers already swipe); ‹ › stay. CSS: grab /
+  grabbing cursor, no snapping while dragging.
+- Why: the owner: « pourquoi on peut pas mettre en place le même principe de slide avec la souris que sur la page
+  accueil… maintien du clic enfoncé et glisser vers la gauche, ou vers la droite ».
+- Verified: 341/341 tests (2 new). In a separate tab with a real mouse: a drag across a poster moved the row (with glide)
+  and opened nothing; a plain click then opened the title. Not verified: with the owner's mouse on their signed-in server.
+- State: uncommitted; page live after a reload.
+- Next: the owner tries it.
+
+### 2026-12-18 · Claude · Catalogue rows: ‹ › buttons for the mouse (v2026.12.18.1, uncommitted)
+- What: each row of « Explorer le catalogue » has ‹ › buttons on its sides (`requests-discover.js rowHTML`, `navState`:
+  ‹ hidden at the start, › hidden at the end of the last page) that move it by 90 % of its width; the next page still
+  loads near the end. With a fine pointer the scrollbar is hidden; on touch screens the buttons are hidden (swipe). The
+  buttons are out of the Tab order and skipped by `spatial-nav.js` (SKIP), so the remote moves through the titles.
+- Why: the owner: « c'est vraiment pas utilisable avec une souris, la barre de slide n'est pas la bonne solution ».
+- Verified: 339/339 tests (2 new). In a separate tab: real mouse click on › moves the row, ‹ appears, the next page loads,
+  › disappears at the end (40 of 40 titles); phone size (touch emulated): no buttons, no scrollbar. Not verified: on the
+  owner's signed-in server and with their mouse.
+- State: uncommitted; page live after a reload.
+- Next: the owner tries the catalogue with the mouse.
+
+### 2026-12-18 · Claude · Endless rows in « Explorer le catalogue » (v2026.12.18.1, uncommitted)
+- What: `GET /discover` takes `page` and answers `{ results, more }` (`lib.mjs discoverPage`, `discoverHasMore`, at most
+  `DISCOVER_MAX_PAGES` = 15 pages of 20, each page kept 6 h). `requests-discover.js fill`: when a row is scrolled within
+  one screen of its end (`nearEnd`; also by the arrows, which scroll it) it adds the next page, drops titles already shown
+  (`onlyNew`: TMDb's trending pages repeat some), shows « Chargement… » at the end, and « Réessayer » there if a page fails.
+- Why: the owner, looking at the catalogue: « Il faudrait mettre en place du "end-less scroll" sur les catégories ».
+- Verified: 337/337 tests (1 in lib.test.mjs, 2 in requests-discover.test.mjs). `kino-requests` restarted; paging the real
+  TMDb: trending 263 titles (33 repeats dropped), popular films 300, series of the week 239, soon in cinemas 120 (6 pages),
+  new series 73, a genre 300. In a separate tab with stubbed pages: only page 1 at first, more on scrolling, stops at the
+  last page, a failed page is asked again, no title twice. Not verified: on the owner's signed-in server.
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner looks at the catalogue again.
+
+### 2026-12-18 · Claude · « Explorer le catalogue » in Souhaits (v2026.12.18.1, uncommitted)
+- What: the owner asked how close Kino is to Seerr; the catalogue to browse was the main gap. Service: `lib.mjs
+  discoverQuery` (a fixed set of lists: trending (week), popular films (`/discover/movie`, 300+ votes), series of the
+  week (`/trending/tv/week`: TMDb's « popular » series are endless shows), soon in French cinemas (60 days), new series
+  (began in the last 90 days), a genre; no news, reality or talk shows) and `discoverResults`; `server.mjs`
+  `GET /discover`, `GET /discover/genres` (signed-in users, rate-limited, kept 6 h). Client: new
+  `prototype/requests-discover.js` (rows that scroll sideways, genre buttons, badges « Dans ta bibliothèque » / request
+  state), tabs « Mes demandes » | « Explorer le catalogue » on Souhaits (`#/wishlist/explorer`, app.js passes the tab),
+  the search's results reuse `cardHTML`; requests.css, en-requests.js, FONCTIONNALITES, TECHNICAL §8.
+- Why: the owner: « oui on commence par les catalogue ».
+- Verified: 334/334 tests (2 in lib.test.mjs, 7 in requests-discover.test.mjs). `kino-requests` restarted; inside it every
+  list returns 19–20 French titles from the real TMDb. Page on the fake-server harness in a separate tab with real TMDb
+  data stubbed in: rows, posters, badges, links, a failing row says why, genres (films / series), arrows move along a row,
+  phone width with no sideways overflow, English. Not verified: the page on the owner's signed-in server (real
+  `/requests-api/discover` calls through nginx).
+- State: uncommitted; kino-requests restarted; page live after a reload.
+- Next: the owner opens Souhaits › Explorer le catalogue. Then, from the Seerr comparison: auto-approval for trusted
+  members, « Signaler un problème ».
+
 ### 2026-12-18 · Claude · Plain reasons when Radarr / Sonarr refuse a source (v2026.12.18)
 - What: `lib.mjs refusalMessage(service, body)` turns their error answer into French (« ne correspond à aucun épisode…
   sans doute un film », « ne correspond pas à ce film »; else their own words, cut at 160 characters) and
@@ -243,7 +393,8 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   2026-12-25 for Harry Potter, null for an aired series and a film. Panel on the fake-server harness in a separate tab with
   stubbed sources: note with the date, refusal kept in the panel. Not verified: a real refusal on screen.
 - State: committed `6af1d14`, pushed; tests run `50376063219` and release run `50376063013` green, release `v2026.12.18` published; kino-requests restarted. The push first got 403 (active `gh` account was another one); with the owner's OK, `gh auth switch --user Oxbaxer`.
-- Next: the owner reloads Administration › Demandes and opens Harry Potter.
+- Owner check (2026-12-18): « Ça marche, je vois l'avertissement ».
+- Next: nothing.
 
 ### 2026-12-18 · Claude · « Harry Potter » will not download (investigation, read-only)
 - What: the pending request is the TV series « Harry Potter » (TMDb 224377, Sonarr id 20): Sonarr says « upcoming »,

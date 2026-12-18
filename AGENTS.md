@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -230,6 +230,13 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-18 · Claude · Catalogue committed, pushed and released (v2026.12.18.1)
+- What: committed `bd0f174` (all the « Explorer le catalogue » entries below) and pushed.
+- Why: the owner: « Oui, envoie ».
+- Verified: tests run `50385494419` and release run `50385494470` green, release `v2026.12.18.1` published.
+- State: pushed and released; kino-requests already runs this code.
+- Next: the owner uses the catalogue on their server.
+
 ### 2026-12-18 · Claude · Catalogue: platforms first; three rows removed (v2026.12.18.1, uncommitted)
 - What: « Explorer le catalogue » now shows « Plateformes de streaming », then « Tendances de la semaine », then « Par
   genre » (`requests-discover.js ROWS` = trending only; their English removed). The service still knows the lists
@@ -238,7 +245,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   retire Films d’animation japonais, Séries de la semaine, Films populaires ».
 - Verified: 352/352 tests. In a separate tab: the three sections in that order, only the trending list asked. Not verified:
   on the owner's signed-in server.
-- State: uncommitted; page live after a reload (no restart needed).
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; page live after a reload (no restart needed).
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · A platform's catalogue sorted and filtered by genre (v2026.12.18.1, uncommitted)
@@ -252,7 +259,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   rated (Le Voyage de Chihiro…), Disney+ dramas best rated (Your Name., Le Cercle des poètes disparus…). In a separate tab
   (service answers faked, real page code): choices pressed, the right query sent, Action → Séries gives « Tous » (found
   and fixed: it gave the first genre). Not verified: on the owner's signed-in server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Platforms: they did not open; now tiles with logos and a page each (v2026.12.18.1, uncommitted)
@@ -268,7 +275,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 349/349 tests. `kino-requests` restarted; real TMDb: 12 logos and counts (Netflix 8,078, Prime Video 6,571…
   Arte 142). In a separate tab with only the service's answers faked (real requests.js): 12 tiles, Disney+ page, 60 titles
   after scrolling, Séries, back link, unknown platform. Not verified: on the owner's signed-in server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue platforms: ADN and Arte (v2026.12.18.1, uncommitted)
@@ -279,7 +286,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 347/347 tests (Arte and ADN asserted in the platform test). `kino-requests` restarted; real TMDb: ADN 85 films /
   349 series (Akira, The End of Evangelion; Hunter x Hunter…), Arte 107 / 35 (Le Nom de la rose; Twin Peaks…), Crunchyroll
   123 / 1,170. Not verified: on the owner's server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue: platforms, Japanese animated films; two rows removed (v2026.12.18.1, uncommitted)
@@ -295,7 +302,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 347/347 tests. `kino-requests` restarted; real TMDb: Japanese animated films 463 (Le Voyage de Chihiro, Your
   Name.…); every platform returns films and series (Netflix 5,557 / 2,521, Apple TV+ 107 / 178, Crunchyroll 85 / 1,143…).
   In a separate tab: rows in order, platform buttons, Netflix shows its two rows. Not verified: on the owner's server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · « Animés » beside Films and Séries in the catalogue (v2026.12.18.1, uncommitted)
@@ -308,7 +315,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 345/345 tests (1 service, 2 client). `kino-requests` restarted; real TMDb: all anime 1,080 titles (Doraemon,
   Pokémon, Bleach…), Drame 375 (Les Carnets de l'apothicaire, Frieren…), Comédie 492. In a separate tab: buttons, « Tous »
   first, Drame, links open the series page. Not verified: on the owner's signed-in server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Changing genre no longer scrolls the page up (v2026.12.18.1, uncommitted)
@@ -321,7 +328,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 342/342 tests (1 new). In a separate tab, scrolled to the bottom: changing genre, then Films → Séries, left
   the page where it was (no scroll at all); two quick clicks showed only the last genre. Not verified: on the owner's
   signed-in server.
-- State: uncommitted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue rows dragged with the mouse (v2026.12.18.1, uncommitted)
@@ -333,7 +340,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   accueil… maintien du clic enfoncé et glisser vers la gauche, ou vers la droite ».
 - Verified: 341/341 tests (2 new). In a separate tab with a real mouse: a drag across a poster moved the row (with glide)
   and opened nothing; a plain click then opened the title. Not verified: with the owner's mouse on their signed-in server.
-- State: uncommitted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue rows: ‹ › buttons for the mouse (v2026.12.18.1, uncommitted)
@@ -345,7 +352,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 339/339 tests (2 new). In a separate tab: real mouse click on › moves the row, ‹ appears, the next page loads,
   › disappears at the end (40 of 40 titles); phone size (touch emulated): no buttons, no scrollbar. Not verified: on the
   owner's signed-in server and with their mouse.
-- State: uncommitted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; page live after a reload.
 - Next: the owner tries the catalogue with the mouse.
 
 ### 2026-12-18 · Claude · Endless rows in « Explorer le catalogue » (v2026.12.18.1, uncommitted)
@@ -358,7 +365,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   TMDb: trending 263 titles (33 repeats dropped), popular films 300, series of the week 239, soon in cinemas 120 (6 pages),
   new series 73, a genre 300. In a separate tab with stubbed pages: only page 1 at first, more on scrolling, stops at the
   last page, a failed page is asked again, no title twice. Not verified: on the owner's signed-in server.
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner looks at the catalogue again.
 
 ### 2026-12-18 · Claude · « Explorer le catalogue » in Souhaits (v2026.12.18.1, uncommitted)
@@ -376,7 +383,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
   data stubbed in: rows, posters, badges, links, a failing row says why, genres (films / series), arrows move along a row,
   phone width with no sideways overflow, English. Not verified: the page on the owner's signed-in server (real
   `/requests-api/discover` calls through nginx).
-- State: uncommitted; kino-requests restarted; page live after a reload.
+- State: committed `bd0f174`, pushed, released v2026.12.18.1; kino-requests restarted; page live after a reload.
 - Next: the owner opens Souhaits › Explorer le catalogue. Then, from the Seerr comparison: auto-approval for trusted
   members, « Signaler un problème ».
 

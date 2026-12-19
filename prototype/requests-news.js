@@ -23,7 +23,7 @@
 
   function itemHTML(item) {
     const owned = R.inLibrary(item);
-    const href = owned ? `#/film/${owned.id}` : '#/wishlist';
+    const href = owned ? `#/film/${owned.id}` : '#/wishlist/demandes';
     const poster = item.poster ? `<img src="${esc(item.poster)}" alt="" loading="lazy" decoding="async">`
       : `<span class="req-poster-blank" aria-hidden="true">${esc(String(item.title || '?').slice(0, 1))}</span>`;
     return `<li><a class="req-news-item" href="${esc(href)}">

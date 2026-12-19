@@ -201,7 +201,7 @@ in an envelope: `{ "ok": true, "data": … }` or `{ "ok": false, "error": "Frenc
 
 Optional module (`compose.downloads.yaml`), designed in [requests-contract.md](design/requests-contract.md).
 
-1. A user searches outside the library (TMDb), or browses « Explorer le catalogue » (`GET /discover?list=` with a
+1. A user searches outside the library (TMDb), or browses « Catalogues » (`#/wishlist`, the first tab of Souhaits; « Mes demandes » is `#/wishlist/demandes`) (`GET /discover?list=` with a
    fixed set of lists, `lib.mjs discoverQuery`; « Animés » = Japanese animated series, `list=anime`, one page of ~20 a call up to `DISCOVER_MAX_PAGES` = 15, each page
    kept 6 h in memory; `GET /discover/genres`; `list=platform` with a platform key from the fixed `lib.mjs PLATFORMS`
    (TMDb watch providers, French catalogue, American for Hulu and Peacock), `GET /discover/platforms` (tiles: name, TMDb logo, size of the catalogue, kept 6 h); page `#/wishlist/explorer/<key>` (`sort` popular|newest|oldest|rated, `genre`); a row asks for its next page within a screen of its end), and asks for a title;

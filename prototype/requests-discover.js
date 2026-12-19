@@ -1,4 +1,4 @@
-// Kino prototype: « Explorer », the catalogue to browse inside Souhaits (#/wishlist/explorer).
+// Kino prototype: « Catalogues », the catalogue to browse, first tab of Souhaits (#/wishlist).
 // A tile per streaming platform (its page #/wishlist/explorer/<key>: its films or series, a grid that keeps filling),
 // the week's trending titles, and one row per genre on demand. A title already in the library opens its page; the others open
 // #/decouvrir, to be requested.
@@ -270,12 +270,12 @@
     if (!alive()) return;
     if (!platform) {
       root.innerHTML = `<p class="muted" role="alert">${t('Cette plateforme n’existe pas.')}</p>
-        <p><a class="btn" href="#/wishlist/explorer">${t('Toutes les plateformes')}</a></p>`;
+        <p><a class="btn" href="#/wishlist">${t('Toutes les plateformes')}</a></p>`;
       return;
     }
     let filters = { kind: 'movie', sort: 'popular', genre: '' };
     let genres = null;
-    root.innerHTML = `<p class="small"><a href="#/wishlist/explorer">‹ ${t('Toutes les plateformes')}</a></p>
+    root.innerHTML = `<p class="small"><a href="#/wishlist">‹ ${t('Toutes les plateformes')}</a></p>
       <header class="req-platform-head">
         <span class="req-platform-logo">${platform.logo ? `<img src="${esc(platform.logo)}" alt="">` : ''}</span>
         <h2 class="display req-platform-title">${esc(platform.name)}</h2></header>

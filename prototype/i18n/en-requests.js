@@ -286,7 +286,7 @@ KinoI18n.add({
   'Par genre': 'By genre',
   'Séries · {genre}': 'Series · {genre}',
   'Films · {genre}': 'Films · {genre}',
-  'Explorer le catalogue': 'Explore the catalogue',
+  'Catalogues': 'Catalogues',
   'Ce qui sort et ce qui plaît en ce moment. Choisis un titre pour le demander.': 'What’s coming out and what people like right now. Pick a title to ask for it.',
   'Titres précédents': 'Previous titles',
   'Titres suivants': 'Next titles',

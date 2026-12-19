@@ -1,10 +1,10 @@
 // Kino prototype: the requests pages (docs/design/requests-contract.md).
 //   #/decouvrir/<movie|tv>/<tmdbId>  a title outside the library, with « Demander le téléchargement »
-//   #/wishlist                       « Souhaits »: the user's requests and where each one stands
-//   #/wishlist/explorer              « Explorer »: the catalogue to browse (requests-discover.js)
-//   #/wishlist/explorer/<platform>   one streaming platform's films and series
+//   #/wishlist                       « Souhaits » opens on « Catalogues »: the catalogue to browse (requests-discover.js)
+//   #/wishlist/explorer/<platform>   one streaming platform's films and series (#/wishlist/explorer: the catalogue)
+//   #/wishlist/demandes              « Mes demandes »: the user's requests and where each one stands
 // The old « Se procurer » list becomes requests the first time Souhaits opens (KinoRequests.migrateWishes).
-// API: window.KinoRequestsPage = { renderTitle(kind, tmdbId), renderList(tab, platform) }.
+// API: window.KinoRequestsPage = { renderTitle(kind, tmdbId), renderList(tab, platform), viewOf, tabsHTML }.
 (function () {
   'use strict';
 
@@ -14,7 +14,8 @@
   const { esc } = window.KinoArt;
   const { t, n } = window.KinoI18n;
 
-  const LIST_HASH = '#/wishlist';
+  const LIST_HASH = '#/wishlist/demandes';
+  const CATALOGUE_HASH = '#/wishlist';
   const LIVE_MS = 30_000;   // the Souhaits page follows downloads under way
   const KIND_LABEL = { movie: t('Film'), tv: t('Série') };
   const dateLong = new Intl.DateTimeFormat(window.KinoI18n.locale, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -93,7 +94,7 @@
   function askFormHTML(details, label) {
     return `<form class="req-form">${seasonsFormHTML(details)}
       <button class="btn btn-primary" type="submit">${UI.ICONS.plus} ${esc(label)}</button>
-      <p class="small muted">${t('L’administrateur valide chaque demande. Tu suis où elle en est dans {link}.', { link: `<a href="#/wishlist">${t('Souhaits')}</a>` })}</p></form>`;
+      <p class="small muted">${t('L’administrateur valide chaque demande. Tu suis où elle en est dans {link}.', { link: `<a href="${LIST_HASH}">${t('Souhaits')}</a>` })}</p></form>`;
   }
 
   const ALL_THERE = `<p class="small muted req-all-there">${t('Tu as déjà tous les épisodes : la série est terminée.')}</p>`;
@@ -280,11 +281,25 @@
     return `<p class="small muted">${n(items.length, '{n} demande', '{n} demandes')}</p><ul class="req-list">${items.map(itemHTML).join('')}</ul>`;
   }
 
-  const EXPLORE_HASH = '#/wishlist/explorer';
-  /** « Mes demandes » | « Explorer », as links so Back and the remote move between them. */
+  /** Which view an address of Souhaits shows: the catalogue (one platform's page too) unless it asks for the requests. */
+  function viewOf(tab, platform) {
+    if (tab === 'demandes') return { view: 'requests', platform: '' };
+    return { view: 'catalogue', platform: tab === 'explorer' && platform ? String(platform) : '' };
+  }
+
+  /** « Catalogues » | « Mes demandes », as links so Back and the remote move between them. */
   const tabsHTML = (explore) => `<nav class="req-tabs" aria-label="${t('Souhaits')}">
-      <a class="req-tab" href="${LIST_HASH}"${explore ? '' : ' aria-current="page"'}>${t('Mes demandes')}</a>
-      <a class="req-tab" href="${EXPLORE_HASH}"${explore ? ' aria-current="page"' : ''}>${t('Explorer le catalogue')}</a></nav>`;
+      <a class="req-tab" href="${CATALOGUE_HASH}"${explore ? ' aria-current="page"' : ''}>${t('Catalogues')}</a>
+      <a class="req-tab" href="${LIST_HASH}"${explore ? '' : ' aria-current="page"'}>${t('Mes demandes')}<span class="nav-count nav-count--inline" data-tab-news hidden></span></a></nav>`;
+
+  /** What arrived since the user last looked, shown on « Mes demandes » while the catalogue is open. */
+  async function paintTabNews() {
+    const count = (await R.news().catch(() => [])).length;
+    const badge = document.querySelector('#main [data-tab-news]');
+    if (!badge) return;
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.hidden = !count;
+  }
 
   const listPage = (body, explore = false) => `<div class="page">
     <header class="page-head"><div><h1 class="display">${t('Souhaits')}</h1>
@@ -293,7 +308,7 @@
       <button class="btn" type="button" data-action="search">${UI.ICONS.search} ${t('Chercher un titre')}</button></header>
     ${tabsHTML(explore)}
     <p class="small req-live" id="req-status" role="status"></p>
-    <section class="${explore ? 'req-discover' : 'req-section'}" aria-label="${explore ? t('Explorer le catalogue') : t('Mes demandes')}">${body}</section>
+    <section class="${explore ? 'req-discover' : 'req-section'}" aria-label="${explore ? t('Catalogues') : t('Mes demandes')}">${body}</section>
   </div>`;
 
   /** The catalogue, or one platform's page (#/wishlist/explorer/<platform>). */
@@ -307,6 +322,7 @@
     if (location.hash !== hash || !document.contains(root)) return;
     if (platform) window.KinoRequestsDiscover.mountPlatform(root, decodeURIComponent(platform));
     else window.KinoRequestsDiscover.mount(root);
+    paintTabNews();
   }
 
   /** Brings the old « Se procurer » list in once per user and session; says what happened. */
@@ -322,7 +338,12 @@
   }
 
   async function renderList(tab, platform) {
-    if (tab === 'explorer') return renderExplore(platform);
+    const { view, platform: shown } = viewOf(tab, platform);
+    if (view === 'catalogue') return renderExplore(shown);
+    return renderRequests();
+  }
+
+  async function renderRequests() {
     clearTimeout(liveTimer);
     UI.page('wishlist', listPage(`<p class="shelf-empty" role="status">${t('Chargement…')}</p>`));
     S.setAmbient(null);
@@ -340,7 +361,7 @@
       if (location.hash !== LIST_HASH || !section()) return;
       section().innerHTML = `<div class="req-empty" role="alert"><p><strong>${t('Tes demandes n’ont pas pu être chargées.')}</strong></p>
         <p class="muted">${esc(err.message)}</p><p><button class="btn btn-primary" type="button" data-retry>${t('Réessayer')}</button></p></div>`;
-      section().querySelector('[data-retry]').addEventListener('click', renderList);
+      section().querySelector('[data-retry]').addEventListener('click', renderRequests);
       return;
     }
     section().addEventListener('click', async (e) => {
@@ -362,5 +383,5 @@
     });
   }
 
-  window.KinoRequestsPage = { renderTitle, renderList };
+  window.KinoRequestsPage = { renderTitle, renderList, viewOf, tabsHTML };
 })();

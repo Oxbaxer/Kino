@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.18.1",
+  "version": "2026.12.19",
   "history": [
+    {
+      "version": "2026.12.19",
+      "items": [
+        "Souhaits s’ouvre maintenant sur « Catalogues » (l’ancien « Explorer le catalogue »), avec les plateformes, les tendances et les genres ; tes demandes sont dans l’onglet « Mes demandes », qui affiche le nombre de nouveautés arrivées."
+      ]
+    },
     {
       "version": "2026.12.18.1",
       "items": [

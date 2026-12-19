@@ -69,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (352 tests as of 2026-12-18); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (354 tests as of 2026-12-19); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -229,6 +229,20 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-19 · Claude · Souhaits opens on « Catalogues » (v2026.12.19, uncommitted)
+- What: `pages-requests.js`: `#/wishlist` now shows the catalogue, renamed « Catalogues » (was « Explorer le catalogue »),
+  first tab; « Mes demandes » moved to `#/wishlist/demandes` (`viewOf`, `tabsHTML`; `#/wishlist/explorer[/<platform>]`
+  still work) and shows the count of what arrived (`paintTabNews`), since the nav badge no longer lands on that list.
+  Links that meant the requests list point to it (request form note, `requests-news.js`); the retry button reloads the
+  list, not the catalogue. New `tests/pages-requests.test.mjs`. English « Catalogues ».
+- Why: the owner: « Quand on clique sur Souhaits on arrive d'abord sur la liste mes demandes, je préfère que Explorer le
+  catalogue arrive en premier; de plus, renomme explorer le catalogue par Catalogues ».
+- Verified: 354/354 tests (2 new, failing first). In a separate tab: Souhaits in the menu opens Catalogues (active tab),
+  « Mes demandes » with its count, then its list at its own address, Back to Catalogues, a platform page and its link back.
+  Not verified: on the owner's signed-in server.
+- State: committed, pushed, released v2026.12.19; page live after a reload.
+- Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue committed, pushed and released (v2026.12.18.1)
 - What: committed `bd0f174` (all the « Explorer le catalogue » entries below) and pushed.

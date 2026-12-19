@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.19** (Souhaits opens on « Catalogues »; `271ff44`). Before it, **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -230,6 +230,14 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
 
+### 2026-12-19 · Claude · « Catalogues » committed, pushed and released (v2026.12.19)
+- What: committed `271ff44` and pushed. The first push got 403: the active `gh` account had become another one again;
+  with the owner's OK (« Oui, envoie »), `gh auth switch --user Oxbaxer`, then pushed.
+- Why: the owner: « Commitez les modifications… », then « Oui, envoie ».
+- Verified: tests run `50476399898` and release run `50476400037` green, release `v2026.12.19` published.
+- State: pushed and released.
+- Next: the owner tries it; if a push gets 403 again, check `gh auth status` first.
+
 ### 2026-12-19 · Claude · Souhaits opens on « Catalogues » (v2026.12.19, uncommitted)
 - What: `pages-requests.js`: `#/wishlist` now shows the catalogue, renamed « Catalogues » (was « Explorer le catalogue »),
   first tab; « Mes demandes » moved to `#/wishlist/demandes` (`viewOf`, `tabsHTML`; `#/wishlist/explorer[/<platform>]`
@@ -241,7 +249,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 354/354 tests (2 new, failing first). In a separate tab: Souhaits in the menu opens Catalogues (active tab),
   « Mes demandes » with its count, then its list at its own address, Back to Catalogues, a platform page and its link back.
   Not verified: on the owner's signed-in server.
-- State: committed, pushed, released v2026.12.19; page live after a reload.
+- State: committed `271ff44`, pushed, released v2026.12.19; page live after a reload.
 - Next: the owner tries it.
 
 ### 2026-12-18 · Claude · Catalogue committed, pushed and released (v2026.12.18.1)

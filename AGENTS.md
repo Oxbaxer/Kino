@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.20** (a delivered title the server missed gets a library scan; uncommitted). Before it, **v2026.12.19** (Souhaits opens on « Catalogues »; `271ff44`). Before it, **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.20** (a delivered title the server missed gets a library scan; `16a252a`). Before it, **v2026.12.19** (Souhaits opens on « Catalogues »; `271ff44`). Before it, **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -240,7 +240,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Why: the owner: « c'est top, continue sur la page des séries ».
 - Verified: in a separate tab: The Bear S2 É4, season change, countdown card, chain to É5, page updated
   (« Reprendre · S2 É5 », « 4 sur 10 vus »), phone width with no sideways overflow, no console error.
-- State: uncommitted in Kino-v2.
+- State: committed `9374e8e` in Kino-v2, pushed.
 - Next: the owner looks at it.
 
 ### 2026-12-20 · Claude · Kino v2: new repository and interactive mockup
@@ -269,7 +269,7 @@ Newest first. Earlier history is summarised from the git log; each entry from no
 - Verified: 359/359 tests (6 new, failing first). `kino-requests` restarted twice; with the full scan the log says
   « a delivered title is missing … scanning » and « Manga — Séries » now holds the series and its 11 episodes. Not verified:
   the owner seeing it in Kino.
-- State: uncommitted; kino-requests restarted.
+- State: committed `16a252a`, pushed; tests run `50687716093` and release run `50687716070` green, release `v2026.12.20` published; kino-requests restarted.
 - Next: the owner opens Nia Liston in Kino.
 
 ### 2026-12-20 · Claude · « Nia Liston » downloaded but not in Kino (investigation, read-only)

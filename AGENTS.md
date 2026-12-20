@@ -69,7 +69,7 @@ Design contracts: `docs/design/*.md`. Install guide for the owner: [README.md](R
 - Buttons that write to the real server are clicked by the owner, not by an agent.
 
 **Quality**
-- Tests: `node --test prototype/tests/ services/` must pass (354 tests as of 2026-12-19); GitHub runs
+- Tests: `node --test prototype/tests/ services/` must pass (359 tests as of 2026-12-20); GitHub runs
   them on every push (`.github/workflows/tests.yml`), check the run is green after a push. New behaviour
   comes with a test written first. Pure logic lives in `lib.mjs` / pure functions so it can be tested.
 - Test UI changes in a **separate browser tab** (the static prototype or stubs), never in the owner's tab.
@@ -119,7 +119,7 @@ _Nothing claimed._
 ## 5. Current state
 
 As of **2026-12-09**:
-- Latest version: **v2026.12.19** (Souhaits opens on « Catalogues »; `271ff44`). Before it, **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
+- Latest version: **v2026.12.20** (a delivered title the server missed gets a library scan; uncommitted). Before it, **v2026.12.19** (Souhaits opens on « Catalogues »; `271ff44`). Before it, **v2026.12.18.1** (« Explorer le catalogue »: streaming platforms, trending, genres; `bd0f174`). Before it, **v2026.12.18** (Administration in English, plain refusal reasons). Before it, **v2026.12.14.10** (some seasons of a series; with v2026.12.14.9, the film in a corner). Before it, **v2026.12.14.8** (English interface and small window on phones). Before it, **v2026.12.14.6** (offline downloads in the Android app; `aacc536`). Before it, **v2026.12.14.5** (invitations; `cfa32b3`). Before it, **v2026.12.14.4** (versions of one film: choice on the film page; `4214d97`).
   Before it, **v2026.12.14.3** (Android/TV app: audio the TV accepts over HDMI sent untouched; `f2c475b`).
   Before it, **v2026.12.14.2** (a series already complete is not offered for download again; `e117bcb`).
   Before it, **v2026.12.14.1** (Administration › Programmes: versions, update and rollback per program;
@@ -229,6 +229,61 @@ Code review follow-ups remaining (optional / lower priority; Lots 1 & 2 high/med
 ## 9. Log
 
 Newest first. Earlier history is summarised from the git log; each entry from now on follows §4.
+
+### 2026-12-20 · Claude · Kino v2 mockup: the series page
+- What: in Kino-v2, new `web/js/series.js` (seasons and episodes of the demo series, where the viewer is, saved in
+  `localStorage kino2.series`) and `web/css/series.css`: the title page of a series shows « Reprendre · S2 É4 », a
+  season lens, a strip of 16:9 episode stills (seen dimmed with a check, « À suivre » ringed in the series' colour,
+  « Il reste 11 min »), sliding when the season changes. Player: episode title, « Épisode suivant » button, a countdown
+  card in the last 20 s, next episode chained; leaving saves the position and the page follows. Player's own
+  listeners now bound once (they piled up on each opening).
+- Why: the owner: « c'est top, continue sur la page des séries ».
+- Verified: in a separate tab: The Bear S2 É4, season change, countdown card, chain to É5, page updated
+  (« Reprendre · S2 É5 », « 4 sur 10 vus »), phone width with no sideways overflow, no console error.
+- State: uncommitted in Kino-v2.
+- Next: the owner looks at it.
+
+### 2026-12-20 · Claude · Kino v2: new repository and interactive mockup
+- What: new private repository `Oxbaxer/Kino-v2` (folder `C:\Claude\Projets\Kino-v2`), first commit `28028e3`: a
+  mockup in plain HTML/CSS/JS (`web/`: glass in three tiers intense / léger / opaque, the room tinted by the film,
+  View Transitions poster → title page, CSS springs from `spring.js`, glass player, search Ctrl K, remote navigation,
+  generated posters, 20 demo titles), `docs/DESIGN.md`, `docs/ARCHITECTURE.md` (Rust: one `kino-core` binary to replace
+  the Node services step by step; not for the interface). Kino v1 is unchanged.
+- Why: the owner: « proposer une maquette pouvant inscrire ce soft dans l'air du temps… Réalise sous github un nouveau
+  Repo : "Kino v2" ».
+- Verified: in a separate tab (port 4620, `kino-v2` in `.claude/launch.json`): home, title page, filters, search,
+  player, Ambiance settings, intense glass with refraction, phone width; no console error. A sonnet sub-agent reviewed
+  it; listener leaks, focus scope, contrast, player semantics and TV costs fixed. Not verified: Safari, Firefox, a real
+  TV box, a phone.
+- State: Kino-v2 committed and pushed (private). The Nia Liston fix above is still uncommitted in this repository.
+- Next: the owner looks at the mockup and says what to keep.
+
+### 2026-12-20 · Claude · A delivered title the server missed gets a library scan (v2026.12.20, uncommitted)
+- What: new `services/requests/library.mjs` (`ownedKeys`: what the server shows by TMDb / IMDb / TVDB id; `scansDue`:
+  requests available in the last 2 days the server does not show, mapped to the library holding their category folder,
+  each library at most every 30 min) + `library.test.mjs`. `server.mjs checkLibrary` (every 2 min, only while such a
+  title is recent, from `watch`, also when nothing is followed) reads `/Items` and `/Library/VirtualFolders` with the
+  server key and asks `POST /Library/Refresh`. A refresh of only that library (`/Items/<id>/Refresh`) was tried first
+  on the real server and did nothing: the server had never linked the folder to the library; the full scan did.
+- Why: « Nia Liston » (entry below); the owner: « Oui, corrige ».
+- Verified: 359/359 tests (6 new, failing first). `kino-requests` restarted twice; with the full scan the log says
+  « a delivered title is missing … scanning » and « Manga — Séries » now holds the series and its 11 episodes. Not verified:
+  the owner seeing it in Kino.
+- State: uncommitted; kino-requests restarted.
+- Next: the owner opens Nia Liston in Kino.
+
+### 2026-12-20 · Claude · « Nia Liston » downloaded but not in Kino (investigation, read-only)
+- What: the request (TMDb 312850, category « Manga ») is « available », 11/11 episodes imported by Sonarr at 17:04–17:09
+  into `/media/Manga/Series/Nia Liston - The Merciless Maiden/Saison 01`. Jellyfin has a « Manga — Séries » library on
+  that folder (real-time monitoring on) but it holds 0 items: at its 13:02 start Jellyfin watched `/media/Manga/Films`,
+  `/media/Film` and `/media/serie`, not `/media/Manga/Series` (empty until then, Sonarr warned « root folder is
+  empty »), and Sonarr's « Kino serveur » notice on each import (onDownload, updateLibrary) did not make it appear.
+  It is the first series ever filed in « Manga ».
+- Why: the owner: « je viens de télécharger une série d'animation… mais impossible de la retrouver ».
+- Verified: requests.json, categories.json, files on disk, Jellyfin library options and log, Sonarr notification settings
+  (read-only). Nothing changed.
+- State: nothing changed on the server.
+- Next: fixed in the entry above.
 
 ### 2026-12-19 · Claude · « Catalogues » committed, pushed and released (v2026.12.19)
 - What: committed `271ff44` and pushed. The first push got 403: the active `gh` account had become another one again;

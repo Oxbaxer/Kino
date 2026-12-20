@@ -1,6 +1,12 @@
 {
-  "version": "2026.12.19",
+  "version": "2026.12.20",
   "history": [
+    {
+      "version": "2026.12.20",
+      "items": [
+        "Un titre téléchargé apparaît maintenant à coup sûr dans ta bibliothèque : si le serveur ne l’a pas repéré tout seul (c’est arrivé avec la première série rangée dans « Manga »), Kino lui demande d’analyser les médiathèques."
+      ]
+    },
     {
       "version": "2026.12.19",
       "items": [

@@ -76,7 +76,8 @@ applications Jellyfin continuent de fonctionner avec votre serveur.
   finissez un film, et vous suit sur tous vos appareils.
 - **Souhaits et demandes** : notez les films et séries que vous aimeriez voir ; s'ils ne sont pas dans la collection,
   demandez-les au propriétaire. Un bandeau « Nouveau » vous prévient quand ils arrivent, avec un bouton **Ouvrir**
-  direct dès que le film ou les premiers épisodes sont disponibles.
+  direct dès que le film ou les premiers épisodes sont disponibles. Si le serveur tarde à repérer un titre téléchargé,
+  Kino lui demande lui-même d'analyser les médiathèques.
 - **Catalogues** (premier onglet de Souhaits, avant « Mes demandes ») : en haut, les plateformes de streaming avec leur logo (Netflix, Prime Video,
   Disney+, Apple TV+, Max, Paramount+, Canal+, Crunchyroll, ADN, Arte, Hulu, Peacock) ; cliquer sur l'une d'elles ouvre
   tout son catalogue de films ou de séries, à trier (populaires, plus récents, plus anciens, mieux notés) et à filtrer par

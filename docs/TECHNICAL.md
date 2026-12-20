@@ -210,7 +210,10 @@ Optional module (`compose.downloads.yaml`), designed in [requests-contract.md](d
    lists the releases, ranks them (wanted resolution, French or MULTI audio, seeders, size; `sources.mjs`) and grabs
    the approved one. Quality profiles follow the owner's choice (720p, 1080p, or « 4K, sinon 1080p »).
 3. qBittorrent downloads through the VPN into `Telechargements`; Radarr / Sonarr hardlink the file into the library
-   (one copy on disk) and notify the server, which refreshes the library.
+   (one copy on disk) and notify the server, which refreshes the library. The server can still miss a title (seen with
+   the first series filed in a category folder that was empty when it started): for two days after a request becomes
+   available, the service checks the server shows it (TMDb, IMDb or TVDB id) and otherwise asks a full library scan,
+   at most once per library every 30 min (`library.mjs`).
 4. The service follows each request (every 30 s) and publishes news (« Nouveau » banner, menu badges).
 5. Finished files keep seeding for the time the owner chose (`seedingDays`, qBittorrent's seeding limit).
 

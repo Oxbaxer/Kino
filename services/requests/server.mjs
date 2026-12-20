@@ -52,11 +52,13 @@ import {
   ensureTitle, seasonsOf, seasonDetailsOf, notAiredOf, releasesFor, indexerStatuses, retestIndexers, searchProwlarrSeries, startDownload, removeTitle, freeBytes, healthOf, queues, snapshotOf, moveTitle, prepareRoots, rescan,
 } from "./arr.mjs";
 import { createReader } from "../keys/stored.mjs";
+import { ownedKeys, recentlyAvailable, scansDue, CHECK_MS } from "./library.mjs";
 
 const cfg = loadConfig(process.env);
 // The TMDb key saved in Kino (Administration › Clés et services) wins over docker/.env, read hot.
 const readKeys = createReader();
 const tmdbKey = () => readKeys().tmdb || cfg.tmdbKey;
+const serverKey = () => readKeys().kino || process.env.KINO_API_KEY || "";
 const FILE = path.join(cfg.dataDir, "requests.json");
 const SETTINGS_FILE = path.join(cfg.dataDir, "settings.json");
 const NEWS_FILE = path.join(cfg.dataDir, "news.json");
@@ -642,7 +644,7 @@ async function watch() {
   watching = true;
   try {
     const followed = requests.filter(isFollowed);
-    if (!followed.length) return;
+    if (!followed.length) { await checkLibrary(); return; }
     rescanMissing(followed);
     const all = await queues();
     for (const r of followed) {
@@ -654,10 +656,51 @@ async function watch() {
         await update(r.id, (x) => followRequest(x, snap, now));
       }
     }
+    await checkLibrary();
   } catch (err) {
     console.error(`watch: ${err.message}`);
   } finally {
     watching = false;
+  }
+}
+
+const scannedAt = new Map();   // server library ItemId → last scan asked (ms)
+let libraryCheckedAt = 0;
+
+/** The server, with its own key (never a user's): read its library, ask a scan. */
+async function serverCall(route, method = "GET") {
+  const res = await fetch(`${cfg.kinoUrl}${route}`, {
+    method,
+    headers: { Authorization: `MediaBrowser Token="${serverKey()}"` },
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`server ${method} ${route.split("?")[0]}: ${res.status}`);
+  return res.status === 204 ? null : res.json().catch(() => null);
+}
+
+/**
+ * A title just delivered that the server does not show (it missed the import): the server is asked to scan
+ * its libraries (library.mjs decides, at most once per library every SCAN_MS). Read every CHECK_MS, and only while such a title is recent.
+ */
+async function checkLibrary() {
+  const now = Date.now();
+  if (now - libraryCheckedAt < CHECK_MS || !serverKey() || !recentlyAvailable(requests, now).length) return;
+  libraryCheckedAt = now;
+  try {
+    const [items, folders] = await Promise.all([
+      serverCall("/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds&EnableImages=false"),
+      serverCall("/Library/VirtualFolders"),
+    ]);
+    const rootOf = (r) => rootFor(categoryOf(r, categories), r.kind);
+    const due = scansDue(requests, ownedKeys(items?.Items), folders || [], rootOf, scannedAt, now);
+    if (!due.length) return;
+    // The whole scan (« Analyser toutes les médiathèques »): scanning only that library does not help when the
+    // server never linked its folder (seen with a category's folder still empty when the server started).
+    for (const id of due) scannedAt.set(id, now);
+    console.log(`library: a delivered title is missing (library ${due.join(", ")}), scanning the server's libraries`);
+    await serverCall("/Library/Refresh", "POST");
+  } catch (err) {
+    console.error(`library: ${err.message}`);
   }
 }
 

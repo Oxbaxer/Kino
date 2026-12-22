@@ -39,3 +39,8 @@ Inspiration/
 # Claude Code local settings and private assets
 .claude/
 art/avatar-github.png
+
+# Working notes of the AI agents: on this computer only
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
